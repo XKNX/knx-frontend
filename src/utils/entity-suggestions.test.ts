@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import type { EntitySuggestion, EntitySuggestionsResult } from "../types/websocket";
+import type { EntitySuggestion, EntitySuggestionsResult, KNXProject } from "../types/websocket";
 import {
+  activeSuggestionFilterCount,
+  EMPTY_SUGGESTION_FILTER,
+  matchesSuggestionFilter,
+  projectSpaceIndex,
+  suggestionFacets,
+  suggestionFilterCounts,
   projectReimportSuggested,
   suggestionProviders,
   suggestionsByProvider,
@@ -111,5 +117,112 @@ describe("suggestionsByProvider", () => {
 
   it("returns nothing without suggestions", () => {
     expect(suggestionsByProvider([])).toEqual([]);
+  });
+});
+
+describe("suggestion filters", () => {
+  const project = {
+    devices: {
+      "1.1.1": { application: "M-1_A-1" },
+      "1.1.2": { application: null },
+    },
+    locations: {
+      House: {
+        identifier: "P-1",
+        name: "House",
+        devices: ["1.1.2"],
+        spaces: {
+          Kitchen: { identifier: "P-2", name: "Kitchen", devices: ["1.1.1"], spaces: {} },
+        },
+      },
+    },
+  } as unknown as KNXProject;
+  const spaceIndex = projectSpaceIndex(project.locations);
+  const channel = {
+    ...suggestion("fb_1", "fb"),
+    platform_options: ["light", "switch"],
+    metadata: { functional_blocks: ["417", "418"] },
+  } as EntitySuggestion;
+  const fn = { ...suggestion("fn_1", "fn", "P-2", "Kitchen"), metadata: { function_type: "FT-6" } };
+
+  it("indexes spaces by identifier and devices by their innermost space", () => {
+    expect(spaceIndex).toEqual({
+      spaces: {
+        "P-1": { name: "House", parents: [] },
+        "P-2": { name: "Kitchen", parents: ["House"] },
+      },
+      spaceByDevice: { "1.1.1": "P-2", "1.1.2": "P-1" },
+    });
+    expect(projectSpaceIndex(undefined)).toEqual({ spaces: {}, spaceByDevice: {} });
+  });
+
+  it("derives the facets of a device and of a space group", () => {
+    expect(suggestionFacets(channel, project, spaceIndex)).toEqual({
+      source: ["fb"],
+      platform: ["light", "switch"],
+      space: ["P-2"],
+      application: ["M-1_A-1"],
+      functionType: ["417", "418"],
+    });
+    expect(suggestionFacets(fn, project, spaceIndex)).toEqual({
+      source: ["fn"],
+      platform: ["switch"],
+      space: ["P-2"],
+      application: [],
+      functionType: ["FT-6"],
+    });
+    // without project data only what the suggestion itself tells is known
+    expect(suggestionFacets(channel, null, projectSpaceIndex(null))).toEqual({
+      source: ["fb"],
+      platform: ["light", "switch"],
+      space: [],
+      application: [],
+      functionType: ["417", "418"],
+    });
+  });
+
+  it("matches any option of a filter, and every active filter", () => {
+    const facets = suggestionFacets(channel, project, spaceIndex);
+    const matches = (filter: Partial<typeof EMPTY_SUGGESTION_FILTER>) =>
+      matchesSuggestionFilter(facets, { ...EMPTY_SUGGESTION_FILTER, ...filter });
+    expect(matches({})).toBe(true);
+    expect(matches({ platform: ["switch", "cover"] })).toBe(true);
+    expect(matches({ platform: ["cover"] })).toBe(false);
+    expect(matches({ source: ["fn", "cfg"] })).toBe(false);
+    expect(matches({ source: ["fb"], platform: ["light"] })).toBe(true);
+    expect(matches({ platform: ["light"], space: ["P-1"] })).toBe(false);
+    expect(matches({ platform: ["light"], space: ["P-2"], functionType: ["418"] })).toBe(true);
+    // a suggestion of no device doesn't match an application
+    expect(
+      matchesSuggestionFilter(suggestionFacets(fn, project, spaceIndex), {
+        ...EMPTY_SUGGESTION_FILTER,
+        application: ["M-1_A-1"],
+      }),
+    ).toBe(false);
+  });
+
+  it("counts active filters and the suggestions per option", () => {
+    expect(activeSuggestionFilterCount(EMPTY_SUGGESTION_FILTER)).toBe(0);
+    expect(activeSuggestionFilterCount({ ...EMPTY_SUGGESTION_FILTER, space: ["P-1", "P-2"] })).toBe(
+      1,
+    );
+    const counts = suggestionFilterCounts(
+      [channel, fn].map((item) => suggestionFacets(item, project, spaceIndex)),
+    );
+    expect([...counts.source]).toEqual([
+      ["fb", 1],
+      ["fn", 1],
+    ]);
+    expect([...counts.platform]).toEqual([
+      ["light", 1],
+      ["switch", 2],
+    ]);
+    expect([...counts.space]).toEqual([["P-2", 2]]);
+    expect([...counts.application]).toEqual([["M-1_A-1", 1]]);
+    expect([...counts.functionType]).toEqual([
+      ["417", 1],
+      ["418", 1],
+      ["FT-6", 1],
+    ]);
   });
 });
