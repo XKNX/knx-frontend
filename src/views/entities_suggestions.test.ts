@@ -112,7 +112,7 @@ describe("KNXEntitiesSuggestions", () => {
     // the panel toggles itself - the view is disconnected, so set what a click would
     panel.expanded = false;
     // filtering out the provider listed before it rebuilds the list
-    Reflect.set(view, "_hiddenProviders", new Set(["fb"]));
+    Reflect.set(view, "_filter", { ...EMPTY_SUGGESTION_FILTER, source: ["fn", "cfg"] });
     update();
     expect(panels(host).map((item) => item.getAttribute("data-provider-id"))).toEqual([
       "fn",
@@ -153,7 +153,7 @@ describe("KNXEntitiesSuggestions", () => {
     expect(deselectAll().disabled).toBe(false);
 
     // a filtered out provider keeps its selection
-    Reflect.set(view, "_hiddenProviders", new Set(["cfg"]));
+    Reflect.set(view, "_filter", { ...EMPTY_SUGGESTION_FILTER, source: ["fb", "fn"] });
     update();
     deselectAll().click();
     update();
@@ -206,7 +206,7 @@ describe("KNXEntitiesSuggestions", () => {
     const { view } = draw(RESULT);
     const keys = () =>
       view["_filterOptions"](RESULT.suggestions, view["_projectData"], "en").map(({ key }) => key);
-    expect(keys()).toEqual(["platform"]);
+    expect(keys()).toEqual(["source", "platform"]);
     Reflect.set(view, "_projectData", {
       ...PROJECT,
       devices: {
@@ -216,8 +216,8 @@ describe("KNXEntitiesSuggestions", () => {
     });
     const result = [...RESULT.suggestions, suggestion("fb_3", "fb", "1.1.2", "Dimmer")];
     const filters = view["_filterOptions"](result, view["_projectData"], "en");
-    expect(filters.map(({ key }) => key)).toEqual(["platform", "application"]);
-    expect(filters[1]!.options).toEqual([
+    expect(filters.map(({ key }) => key)).toEqual(["source", "platform", "application"]);
+    expect(filters[2]!.options).toEqual([
       { id: "M-1_A-1", count: 4, name: "Switch actuator", secondary: "ACME" },
       { id: "M-1_A-2", count: 1, name: "Switch actuator", secondary: "ACME" },
     ]);

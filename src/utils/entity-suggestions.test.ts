@@ -158,12 +158,14 @@ describe("suggestion filters", () => {
 
   it("derives the facets of a device and of a space group", () => {
     expect(suggestionFacets(channel, project, spaceIndex)).toEqual({
+      source: ["fb"],
       platform: ["light", "switch"],
       space: ["P-2"],
       application: ["M-1_A-1"],
       functionType: ["417", "418"],
     });
     expect(suggestionFacets(fn, project, spaceIndex)).toEqual({
+      source: ["fn"],
       platform: ["switch"],
       space: ["P-2"],
       application: [],
@@ -171,6 +173,7 @@ describe("suggestion filters", () => {
     });
     // without project data only what the suggestion itself tells is known
     expect(suggestionFacets(channel, null, projectSpaceIndex(null))).toEqual({
+      source: ["fb"],
       platform: ["light", "switch"],
       space: [],
       application: [],
@@ -185,6 +188,8 @@ describe("suggestion filters", () => {
     expect(matches({})).toBe(true);
     expect(matches({ platform: ["switch", "cover"] })).toBe(true);
     expect(matches({ platform: ["cover"] })).toBe(false);
+    expect(matches({ source: ["fn", "cfg"] })).toBe(false);
+    expect(matches({ source: ["fb"], platform: ["light"] })).toBe(true);
     expect(matches({ platform: ["light"], space: ["P-1"] })).toBe(false);
     expect(matches({ platform: ["light"], space: ["P-2"], functionType: ["418"] })).toBe(true);
     // a suggestion of no device doesn't match an application
@@ -204,6 +209,10 @@ describe("suggestion filters", () => {
     const counts = suggestionFilterCounts(
       [channel, fn].map((item) => suggestionFacets(item, project, spaceIndex)),
     );
+    expect([...counts.source]).toEqual([
+      ["fb", 1],
+      ["fn", 1],
+    ]);
     expect([...counts.platform]).toEqual([
       ["light", 1],
       ["switch", 2],

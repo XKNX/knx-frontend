@@ -31,7 +31,6 @@
   "suggestions_provider_cfg_description": "The configuration of entities you already set up, applied to channels wired like them.",
   "suggestions_provider_count": "{count, plural, one {# suggestion} other {# suggestions}}",
   "suggestions_provider_none": "No suggestions available.",
-  "suggestions_provider_show": "Show suggestions of {provider}",
   "suggestions_platform": "Entity type",
   "suggestions_select_all": "Select all suggestions of this device",
   "suggestions_select_all_space": "Select all suggestions of this room",

@@ -84,6 +84,8 @@ export const suggestionsByProvider = (suggestions: EntitySuggestion[]): Provider
 
 /** Selected option ids per filter - an empty list doesn't filter. */
 export interface SuggestionFilter {
+  // id of the provider a suggestion originates from
+  source: string[];
   // HA domain an entity can be created for
   platform: string[];
   // identifier of a space of the ETS building structure
@@ -95,6 +97,7 @@ export interface SuggestionFilter {
 }
 
 export const EMPTY_SUGGESTION_FILTER: SuggestionFilter = {
+  source: [],
   platform: [],
   space: [],
   application: [],
@@ -152,6 +155,7 @@ export const suggestionFacets = (
       : undefined;
   const { functional_blocks: functionalBlocks, function_type: functionType } = suggestion.metadata;
   return {
+    source: [suggestion.source],
     platform: suggestion.platform_options,
     space: space ? [space] : [],
     application: device?.application ? [device.application] : [],
@@ -181,6 +185,7 @@ export const suggestionFilterCounts = (
   facets: Iterable<SuggestionFacets>,
 ): Record<keyof SuggestionFilter, Map<string, number>> => {
   const counts = {
+    source: new Map<string, number>(),
     platform: new Map<string, number>(),
     space: new Map<string, number>(),
     application: new Map<string, number>(),

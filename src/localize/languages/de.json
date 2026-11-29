@@ -31,7 +31,6 @@
   "suggestions_provider_cfg_description": "Die Konfiguration bereits eingerichteter Entitäten, übertragen auf gleich verknüpfte Kanäle.",
   "suggestions_provider_count": "{count, plural, one {# Vorschlag} other {# Vorschläge}}",
   "suggestions_provider_none": "Keine Vorschläge verfügbar.",
-  "suggestions_provider_show": "Vorschläge von {provider} anzeigen",
   "suggestions_platform": "Entitätstyp",
   "suggestions_select_all": "Alle Vorschläge dieses Geräts auswählen",
   "suggestions_select_all_space": "Alle Vorschläge dieses Raums auswählen",

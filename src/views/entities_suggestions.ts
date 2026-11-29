@@ -24,7 +24,6 @@ import "@ha/components/ha-label";
 import "@ha/components/ha-selector/ha-selector-select";
 import "@ha/components/ha-spinner";
 import "@ha/components/ha-svg-icon";
-import "@ha/components/ha-switch";
 import "@ha/components/input/ha-input";
 import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
@@ -147,9 +146,6 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   @state() private _creating = false;
 
-  // ids of providers whose suggestions are filtered out
-  @state() private _hiddenProviders: ReadonlySet<string> = new Set();
-
   // device and building structure details the suggestions are filtered by
   @consume({ context: knxProjectContext, subscribe: true })
   private _projectData: KNXProject | null = null;
@@ -198,23 +194,20 @@ export class KNXEntitiesSuggestions extends LitElement {
     (
       suggestions: EntitySuggestion[],
       project: KNXProject | null,
-      hiddenProviders: ReadonlySet<string>,
       filter: SuggestionFilter,
     ): EntitySuggestion[] => {
       const facets = this._facets(suggestions, project);
-      return suggestions.filter(
-        (suggestion) =>
-          !hiddenProviders.has(suggestion.source) &&
-          matchesSuggestionFilter(facets.get(suggestion.id)!, filter),
+      return suggestions.filter((suggestion) =>
+        matchesSuggestionFilter(facets.get(suggestion.id)!, filter),
       );
     },
   );
 
-  /** Suggestions matching the filters, of the providers that are not filtered out. */
+  /** Suggestions matching the filters. */
   private _visibleSuggestions(): EntitySuggestion[] {
     const suggestions = this._suggestionsTask.value?.suggestions;
     if (!suggestions) return [];
-    return this._filtered(suggestions, this._projectData, this._hiddenProviders, this._filter);
+    return this._filtered(suggestions, this._projectData, this._filter);
   }
 
   /** Shown suggestions not created yet - the ones there are to select. */
@@ -359,6 +352,11 @@ export class KNXEntitiesSuggestions extends LitElement {
       ): FilterOption[] => [...counts[key]].map(([id, count]) => ({ id, count, ...describe(id) }));
       return [
         {
+          key: "source" as const,
+          title: this.knx.localize("suggestions_providers_title"),
+          options: options("source", (id) => ({ name: this._providerName(id) })),
+        },
+        {
           key: "platform" as const,
           title: this.knx.localize("suggestions_platform"),
           options: options("platform", (id) => ({
@@ -468,16 +466,14 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   /** Every source of suggestions - what it does and what it has to offer. */
   private _renderProviders(providers: SuggestionProviderInfo[]): TemplateResult {
-    // filtering is only of use if there is more than one source to choose from
-    const filterable = providers.filter((provider) => provider.count).length > 1;
     return html`
       <ha-card outlined .header=${this.knx.localize("suggestions_providers_title")}>
-        ${providers.map((provider) => this._renderProvider(provider, filterable))}
+        ${providers.map((provider) => this._renderProvider(provider))}
       </ha-card>
     `;
   }
 
-  private _renderProvider(provider: SuggestionProviderInfo, filterable: boolean): TemplateResult {
+  private _renderProvider(provider: SuggestionProviderInfo): TemplateResult {
     const texts = PROVIDER_TEXTS[provider.id];
     const name = this._providerName(provider.id);
     const outdatedParser = provider.hints?.state === "outdated_parser";
@@ -494,18 +490,6 @@ export class KNXEntitiesSuggestions extends LitElement {
             ${this._providerStatus(provider)}
           </div>
         </div>
-        ${
-          filterable && provider.count
-            ? html`<ha-switch
-                data-provider-id=${provider.id}
-                .checked=${!this._hiddenProviders.has(provider.id)}
-                .disabled=${this._creating}
-                title=${this.knx.localize("suggestions_provider_show", { provider: name })}
-                aria-label=${this.knx.localize("suggestions_provider_show", { provider: name })}
-                @change=${this._providerVisibilityChanged}
-              ></ha-switch>`
-            : nothing
-        }
       </div>
     `;
   }
@@ -846,18 +830,6 @@ export class KNXEntitiesSuggestions extends LitElement {
       this._expandedFilter = null;
     }
   }
-
-  private _providerVisibilityChanged = (ev: Event) => {
-    const providerId = (ev.currentTarget as HTMLElement).getAttribute("data-provider-id");
-    if (!providerId) return;
-    const hiddenProviders = new Set(this._hiddenProviders);
-    if ((ev.target as HTMLInputElement).checked) {
-      hiddenProviders.delete(providerId);
-    } else {
-      hiddenProviders.add(providerId);
-    }
-    this._hiddenProviders = hiddenProviders;
-  };
 
   private _rowNameChanged = (ev: Event) => {
     const suggestion = this._suggestionOfEvent(ev);
