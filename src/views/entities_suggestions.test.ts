@@ -223,19 +223,36 @@ describe("KNXEntitiesSuggestions", () => {
     ]);
   });
 
-  it("hides the notes about sources and the parser version while a filter is active", () => {
+  it("hides the notes about sources and the parser version once a filter is set", () => {
     const { view } = draw(RESULT);
     const host = document.createElement("div");
-    const update = () => render(view["_renderResult"](RESULT), host, { host: view });
-    update();
-    expect(host.querySelector("ha-alert")).not.toBeNull();
-    expect(host.querySelectorAll(".row.provider")).toHaveLength(3);
-    expect(host.querySelectorAll("knx-sticky-expansion-panel")).toHaveLength(3);
+    const shown = () => {
+      render(view["_renderResult"](RESULT), host, { host: view });
+      return host.querySelectorAll("ha-alert, .row.provider").length > 0;
+    };
+    const select = (value: string[]) => {
+      const filter = document.createElement("div");
+      filter.setAttribute("data-filter", "source");
+      filter.addEventListener("selection-changed", (ev) =>
+        view["_filterSelectionChanged"](ev as never),
+      );
+      filter.dispatchEvent(new CustomEvent("selection-changed", { detail: { value } }));
+    };
+    expect(shown()).toBe(true);
 
-    Reflect.set(view, "_filter", { ...EMPTY_SUGGESTION_FILTER, source: ["fb"] });
-    update();
-    expect(host.querySelector("ha-alert")).toBeNull();
-    expect(host.querySelectorAll(".row.provider")).toHaveLength(0);
+    select(["fb"]);
+    expect(shown()).toBe(false);
     expect(host.querySelectorAll("knx-sticky-expansion-panel")).toHaveLength(1);
+
+    // brought back by the user, they stay while the filter changes
+    view["_toggleInfo"]();
+    expect(shown()).toBe(true);
+    select(["fb", "fn"]);
+    expect(shown()).toBe(true);
+
+    // clearing the filter doesn't bring them back
+    view["_toggleInfo"]();
+    view["_clearFilters"]();
+    expect(shown()).toBe(false);
   });
 });

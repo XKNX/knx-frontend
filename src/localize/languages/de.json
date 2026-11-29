@@ -23,6 +23,8 @@
   "suggestions_no_ui_entities": "Hier wurden noch keine Entitäten eingerichtet. Sobald ein Kanal eines Geräts konfiguriert ist, wird dieselbe Konfiguration für dessen andere Kanäle und für gleich programmierte Geräte vorgeschlagen.",
   "suggestions_no_similar_channels": "In diesem ETS-Projekt wurden keine weiteren Kanäle gefunden, die wie deine bestehenden Entitäten verknüpft sind.",
   "suggestions_providers_title": "Quellen",
+  "suggestions_show_info": "Informationen zu den Quellen einblenden",
+  "suggestions_hide_info": "Informationen zu den Quellen ausblenden",
   "suggestions_provider_fb_name": "Funktionsblöcke",
   "suggestions_provider_fb_description": "Entitäten aus den Funktionsblock-Informationen der Geräte-Applikationsprogramme.",
   "suggestions_provider_fn_name": "Gebäudefunktionen",

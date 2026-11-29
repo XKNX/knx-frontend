@@ -3,6 +3,7 @@ import {
   mdiCheckboxMultipleBlankOutline,
   mdiCheckboxMultipleMarkedOutline,
   mdiCheckCircle,
+  mdiInformationOutline,
   mdiOpenInNew,
   mdiPlus,
 } from "@mdi/js";
@@ -154,6 +155,10 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   @state() private _showFilters = false;
 
+  // notes about the sources and the parser version - hidden once a filter is set,
+  // from then on only the user brings them back
+  @state() private _showInfo = true;
+
   // only one filter is expanded at a time
   @state() private _expandedFilter: FilterKey | null = "platform";
 
@@ -246,7 +251,17 @@ export class KNXEntitiesSuggestions extends LitElement {
         </span>
         ${
           hasSuggestions
-            ? html`${this._renderSelectionActions()}
+            ? html`<ha-icon-button
+                  slot="toolbar-icon"
+                  class="info-toggle"
+                  .path=${mdiInformationOutline}
+                  .label=${this.knx.localize(
+                    this._showInfo ? "suggestions_hide_info" : "suggestions_show_info",
+                  )}
+                  aria-pressed=${this._showInfo ? "true" : "false"}
+                  @click=${this._toggleInfo}
+                ></ha-icon-button>
+                ${this._renderSelectionActions()}
                 <div slot="filter-pane">${this._renderFilters()}</div>`
             : nothing
         }
@@ -445,8 +460,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         this._renderProjectUploadButton(),
       );
     }
-    // a filtered list is about its matches - the general notes make way for them
-    if (activeSuggestionFilterCount(this._filter)) return html`${this._renderSuggestions()}`;
+    if (!this._showInfo) return html`${this._renderSuggestions()}`;
     return html`
       ${this._renderReimportNote()}${this._renderProviders(providers)}${this._renderSuggestions()}
     `;
@@ -815,13 +829,22 @@ export class KNXEntitiesSuggestions extends LitElement {
     this._showFilters = ev.detail.value;
   }
 
+  private _toggleInfo(): void {
+    this._showInfo = !this._showInfo;
+  }
+
   private _clearFilters(): void {
     this._filter = EMPTY_SUGGESTION_FILTER;
   }
 
   private _filterSelectionChanged(ev: HASSDomEvent<ListFilterSelectionChangedEvent>): void {
     const key = (ev.currentTarget as HTMLElement).getAttribute("data-filter") as FilterKey;
-    this._filter = { ...this._filter, [key]: ev.detail.value };
+    const filter = { ...this._filter, [key]: ev.detail.value };
+    // a filtered list is about its matches - the general notes make way for them
+    if (!activeSuggestionFilterCount(this._filter) && activeSuggestionFilterCount(filter)) {
+      this._showInfo = false;
+    }
+    this._filter = filter;
   }
 
   private _filterExpandedChanged(ev: HASSDomEvent<ListFilterExpandedChangedEvent>): void {
@@ -945,6 +968,10 @@ export class KNXEntitiesSuggestions extends LitElement {
       flex-direction: column;
       flex: 1;
       min-height: 0;
+    }
+
+    .info-toggle[aria-pressed="true"] {
+      color: var(--primary-color);
     }
 
     .toolbar-actions {
