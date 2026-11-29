@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { html, render } from "lit";
-import type { IconOverflowMenuItem } from "@ha/components/ha-icon-overflow-menu";
 import type { HomeAssistant } from "@ha/types";
 import type { KnxStickyExpansionPanel } from "../components/knx-sticky-expansion-panel";
 import type { KNX } from "../types/knx";
-import type { EntitySuggestion, EntitySuggestionsResult } from "../types/websocket";
+import type { EntitySuggestion, EntitySuggestionsResult, KNXProject } from "../types/websocket";
+import { EMPTY_SUGGESTION_FILTER } from "../utils/entity-suggestions";
 import { KNXEntitiesSuggestions } from "./entities_suggestions";
 
 const suggestion = (
@@ -52,6 +52,27 @@ const RESULT: EntitySuggestionsResult = {
   ],
   providers: { fb: { state: "ok" }, fn: { state: "ok" }, cfg: { state: "ok" } },
 };
+
+const PROJECT = {
+  devices: {
+    "1.1.1": {
+      name: "Actuator",
+      hardware_name: "Switch actuator",
+      manufacturer_name: "ACME",
+      application: "M-1_A-1",
+    },
+  },
+  locations: {
+    House: {
+      identifier: "P-1",
+      name: "House",
+      devices: [],
+      spaces: {
+        Kitchen: { identifier: "P-2", name: "Kitchen", devices: ["1.1.1"], spaces: {} },
+      },
+    },
+  },
+} as unknown as KNXProject;
 
 const panels = (host: ShadowRoot) => [
   ...host.querySelectorAll<KnxStickyExpansionPanel>("knx-sticky-expansion-panel"),
@@ -121,10 +142,10 @@ describe("KNXEntitiesSuggestions", () => {
 
   it("selects and deselects every shown suggestion from the toolbar", () => {
     const { view, host, update } = draw(RESULT);
-    const menu = host.querySelector<HTMLElement & { items: IconOverflowMenuItem[] }>(
-      "ha-icon-overflow-menu",
-    )!;
-    const [selectAll, deselectAll] = [0, 1].map((index) => () => menu.items[index]!);
+    const button = (action: string) =>
+      host.querySelector<HTMLButtonElement>(`ha-icon-button[data-action="${action}"]`)!;
+    const selectAll = () => button("select-all");
+    const deselectAll = () => button("deselect-all");
     const selected = (id: string) =>
       view["_rowState"](RESULT.suggestions.find((item) => item.id === id)!).selected;
     // everything starts selected - there is nothing more to select
@@ -134,7 +155,7 @@ describe("KNXEntitiesSuggestions", () => {
     // a filtered out provider keeps its selection
     Reflect.set(view, "_hiddenProviders", new Set(["cfg"]));
     update();
-    deselectAll().action();
+    deselectAll().click();
     update();
     expect(selected("fb_1")).toBe(false);
     expect(selected("fb_2")).toBe(false);
@@ -143,11 +164,62 @@ describe("KNXEntitiesSuggestions", () => {
     expect(selectAll().disabled).toBe(false);
     expect(deselectAll().disabled).toBe(true);
 
-    selectAll().action();
+    selectAll().click();
     update();
     expect(selected("fb_1")).toBe(true);
     expect(selected("fb_2")).toBe(true);
     expect(selected("fn_1")).toBe(true);
     expect(selectAll().disabled).toBe(true);
+  });
+
+  it("shows only suggestions matching the filters and leaves the others as they are", () => {
+    const { view, host, update } = draw(RESULT);
+    Reflect.set(view, "_projectData", PROJECT);
+    Reflect.set(view, "_filter", { ...EMPTY_SUGGESTION_FILTER, space: ["P-2"] });
+    update();
+    // the room of the function is the one the device is placed in
+    expect(
+      [...host.querySelectorAll(".row ha-checkbox")].map((row) =>
+        row.getAttribute("data-suggestion-id"),
+      ),
+    ).toEqual(["fb_1", "fb_2", "fn_1", "cfg_1", "cfg_2"]);
+    expect(host.querySelector(".hidden-count")).toBeNull();
+
+    Reflect.set(view, "_filter", { ...EMPTY_SUGGESTION_FILTER, application: ["M-1_A-1"] });
+    update();
+    expect(panels(host).map((panel) => panel.getAttribute("data-provider-id"))).toEqual([
+      "fb",
+      "cfg",
+    ]);
+    expect(host.querySelector(".hidden-count")).not.toBeNull();
+    host.querySelector<HTMLButtonElement>('ha-icon-button[data-action="deselect-all"]')!.click();
+    expect(view["_rowState"](RESULT.suggestions[0]!).selected).toBe(false);
+    expect(view["_rowState"](RESULT.suggestions[2]!).selected).toBe(true);
+
+    Reflect.set(view, "_filter", { ...EMPTY_SUGGESTION_FILTER, platform: ["light"] });
+    update();
+    expect(panels(host)).toHaveLength(0);
+    expect(host.querySelector(".info-card")).not.toBeNull();
+  });
+
+  it("offers a filter only if it has options to choose from", () => {
+    const { view } = draw(RESULT);
+    const keys = () =>
+      view["_filterOptions"](RESULT.suggestions, view["_projectData"], "en").map(({ key }) => key);
+    expect(keys()).toEqual(["platform"]);
+    Reflect.set(view, "_projectData", {
+      ...PROJECT,
+      devices: {
+        ...PROJECT.devices,
+        "1.1.2": { ...PROJECT.devices["1.1.1"], application: "M-1_A-2" },
+      },
+    });
+    const result = [...RESULT.suggestions, suggestion("fb_3", "fb", "1.1.2", "Dimmer")];
+    const filters = view["_filterOptions"](result, view["_projectData"], "en");
+    expect(filters.map(({ key }) => key)).toEqual(["platform", "application"]);
+    expect(filters[1]!.options).toEqual([
+      { id: "M-1_A-1", count: 4, name: "Switch actuator", secondary: "ACME" },
+      { id: "M-1_A-2", count: 1, name: "Switch actuator", secondary: "ACME" },
+    ]);
   });
 });

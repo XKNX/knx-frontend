@@ -12,15 +12,14 @@ import { customElement, property, state } from "lit/decorators";
 import { consume } from "@lit/context";
 import { Task } from "@lit/task";
 import { repeat } from "lit/directives/repeat";
+import memoize from "memoize-one";
 
 import "@ha/layouts/hass-loading-screen";
-import "@ha/layouts/hass-subpage";
 import "@ha/components/ha-alert";
 import "@ha/components/ha-button";
 import "@ha/components/ha-card";
 import "@ha/components/ha-checkbox";
 import "@ha/components/ha-icon-button";
-import "@ha/components/ha-icon-overflow-menu";
 import "@ha/components/ha-label";
 import "@ha/components/ha-selector/ha-selector-select";
 import "@ha/components/ha-spinner";
@@ -28,32 +27,49 @@ import "@ha/components/ha-svg-icon";
 import "@ha/components/ha-switch";
 import "@ha/components/input/ha-input";
 import { navigate } from "@ha/common/navigate";
-import type { IconOverflowMenuItem } from "@ha/components/ha-icon-overflow-menu";
+import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import type { HomeAssistant, Route } from "@ha/types";
 
 import "../components/knx-sticky-expansion-panel";
+import "../components/data-table/filter/knx-list-filter";
+import "../layouts/knx-tabs-subpage-data";
 import { createEntity, getEntitySuggestions, validateEntity } from "services/websocket.service";
 import type { EntityData, SupportedPlatform } from "types/entity_data";
+import type {
+  Config as ListFilterConfig,
+  ExpandedChangedEvent as ListFilterExpandedChangedEvent,
+  SelectionChangedEvent as ListFilterSelectionChangedEvent,
+} from "../components/data-table/filter/knx-list-filter";
 
 import { showKnxProjectUploadDialog } from "../dialogs/show-knx-project-upload-dialog";
 import {
   entitiesByGroupContext,
   type EntitiesByGroupContextValue,
 } from "../data/knx-entities-by-group-context";
+import { knxProjectContext } from "../data/knx-project-context";
 import type { LocalKnxKey } from "../localize/localize";
 import { getPlatformStyle } from "../utils/common";
 import { exitFlow } from "../utils/navigation";
 import {
+  activeSuggestionFilterCount,
+  EMPTY_SUGGESTION_FILTER,
+  FUNCTIONAL_BLOCK_NAMES,
+  matchesSuggestionFilter,
   projectReimportSuggested,
+  projectSpaceIndex,
+  suggestionFacets,
+  suggestionFilterCounts,
   suggestionProviders,
   suggestionsByProvider,
   type ProviderSuggestions,
+  type SuggestionFacets,
+  type SuggestionFilter,
   type SuggestionGroup,
   type SuggestionProviderInfo,
 } from "../utils/entity-suggestions";
 import { KNXLogger } from "../tools/knx-logger";
 import type { KNX } from "../types/knx";
-import type { EntitySuggestion, EntitySuggestionsResult } from "../types/websocket";
+import type { EntitySuggestion, EntitySuggestionsResult, KNXProject } from "../types/websocket";
 
 const logger = new KNXLogger("knx-entities-suggestions");
 
@@ -79,6 +95,30 @@ const PROVIDER_TEXTS: Record<string, { name: LocalKnxKey; description: LocalKnxK
 const PROVIDER_GROUPS: Record<string, { selectAll: LocalKnxKey }> = {
   fn: { selectAll: "suggestions_select_all_space" },
 };
+
+// function types of the ETS master data - others are shown by their id
+const FUNCTION_TYPE_NAMES: Record<string, LocalKnxKey> = {
+  "FT-1": "suggestions_function_type_ft_1",
+  "FT-2": "suggestions_function_type_ft_2",
+  "FT-3": "suggestions_function_type_ft_3",
+  "FT-4": "suggestions_function_type_ft_4",
+  "FT-5": "suggestions_function_type_ft_5",
+  "FT-6": "suggestions_function_type_ft_6",
+  "FT-7": "suggestions_function_type_ft_7",
+  "FT-8": "suggestions_function_type_ft_8",
+  "FT-9": "suggestions_function_type_ft_9",
+  "FT-10": "suggestions_function_type_ft_10",
+};
+
+type FilterKey = keyof SuggestionFilter;
+
+interface FilterOption {
+  id: string;
+  name: string;
+  secondary?: string;
+  // number of suggestions
+  count: number;
+}
 
 interface RowState {
   selected: boolean;
@@ -110,6 +150,17 @@ export class KNXEntitiesSuggestions extends LitElement {
   // ids of providers whose suggestions are filtered out
   @state() private _hiddenProviders: ReadonlySet<string> = new Set();
 
+  // device and building structure details the suggestions are filtered by
+  @consume({ context: knxProjectContext, subscribe: true })
+  private _projectData: KNXProject | null = null;
+
+  @state() private _filter: SuggestionFilter = EMPTY_SUGGESTION_FILTER;
+
+  @state() private _showFilters = false;
+
+  // only one filter is expanded at a time
+  @state() private _expandedFilter: FilterKey | null = "platform";
+
   private _suggestionsTask = new Task(this, {
     // generated anew when another project file was imported
     args: () => [this.knx.projectInfo] as const,
@@ -127,11 +178,43 @@ export class KNXEntitiesSuggestions extends LitElement {
     );
   }
 
-  /** Suggestions of the providers that are not filtered out. */
+  /** What every suggestion can be filtered by - key: suggestion id. */
+  private _facets = memoize(
+    (
+      suggestions: EntitySuggestion[],
+      project: KNXProject | null,
+    ): Map<string, SuggestionFacets> => {
+      const spaceIndex = projectSpaceIndex(project?.locations);
+      return new Map(
+        suggestions.map((suggestion) => [
+          suggestion.id,
+          suggestionFacets(suggestion, project, spaceIndex),
+        ]),
+      );
+    },
+  );
+
+  private _filtered = memoize(
+    (
+      suggestions: EntitySuggestion[],
+      project: KNXProject | null,
+      hiddenProviders: ReadonlySet<string>,
+      filter: SuggestionFilter,
+    ): EntitySuggestion[] => {
+      const facets = this._facets(suggestions, project);
+      return suggestions.filter(
+        (suggestion) =>
+          !hiddenProviders.has(suggestion.source) &&
+          matchesSuggestionFilter(facets.get(suggestion.id)!, filter),
+      );
+    },
+  );
+
+  /** Suggestions matching the filters, of the providers that are not filtered out. */
   private _visibleSuggestions(): EntitySuggestion[] {
-    return (this._suggestionsTask.value?.suggestions ?? []).filter(
-      (suggestion) => !this._hiddenProviders.has(suggestion.source),
-    );
+    const suggestions = this._suggestionsTask.value?.suggestions;
+    if (!suggestions) return [];
+    return this._filtered(suggestions, this._projectData, this._hiddenProviders, this._filter);
   }
 
   /** Shown suggestions not created yet - the ones there are to select. */
@@ -149,62 +232,202 @@ export class KNXEntitiesSuggestions extends LitElement {
   }
 
   protected render(): TemplateResult {
+    const hasSuggestions = !!this._suggestionsTask.value?.suggestions.length;
     return html`
-      <hass-subpage
+      <knx-tabs-subpage-data
         .hass=${this.hass}
         .narrow=${this.narrow!}
+        .route=${this.route!}
         .backPath=${this.backPath}
         .backCallback=${this._exitSuggestions}
+        .hasFilters=${hasSuggestions}
+        .filters=${activeSuggestionFilterCount(this._filter)}
+        .showFilters=${this._showFilters}
+        .resultCount=${this._visibleSuggestions().length}
+        @show-filters-changed=${this._showFiltersChanged}
+        @clear-filter=${this._clearFilters}
       >
         <span slot="header" class="header">
           ${this.knx.localize("suggestions_title")}
           <ha-label dense class="beta">${this.knx.localize("suggestions_beta")}</ha-label>
         </span>
-        ${this._renderSelectionActions()}
-        <div class="content">
-          ${this._suggestionsTask.render({
-            initial: () => html`<hass-loading-screen no-toolbar></hass-loading-screen>`,
-            pending: () => html`<hass-loading-screen no-toolbar></hass-loading-screen>`,
-            error: (err) => this._renderInfo(`${err}`),
-            complete: (result) => this._renderResult(result),
-          })}
+        ${
+          hasSuggestions
+            ? html`${this._renderSelectionActions()}
+                <div slot="filter-pane">${this._renderFilters()}</div>`
+            : nothing
+        }
+        <div class="scroller">
+          <div class="content">
+            ${this._suggestionsTask.render({
+              initial: () => html`<hass-loading-screen no-toolbar></hass-loading-screen>`,
+              pending: () => html`<hass-loading-screen no-toolbar></hass-loading-screen>`,
+              error: (err) => this._renderInfo(`${err}`),
+              complete: (result) => this._renderResult(result),
+            })}
+          </div>
         </div>
-      </hass-subpage>
+      </knx-tabs-subpage-data>
     `;
   }
 
-  /** Toolbar actions selecting or deselecting every shown suggestion at once - icons, or a menu when narrow. */
+  /** Toolbar actions selecting or deselecting every shown suggestion at once. */
   private _renderSelectionActions(): TemplateResult {
-    return html`
-      <ha-icon-overflow-menu
-        slot="toolbar-icon"
-        .narrow=${this.narrow}
-        .label=${this.hass.localize("ui.common.overflow_menu")}
-        .items=${this._selectionActions()}
-      ></ha-icon-overflow-menu>
-    `;
-  }
-
-  private _selectionActions(): IconOverflowMenuItem[] {
-    // suggestions of filtered out providers are left as they are
+    // suggestions that are filtered out are left as they are
     const selectable = this._selectableSuggestions();
     const selectedCount = selectable.filter(
       (suggestion) => this._rowState(suggestion).selected,
     ).length;
-    return [
-      {
-        path: mdiCheckboxMultipleMarkedOutline,
-        label: this.hass.localize("ui.components.subpage-data-table.select_all"),
-        disabled: this._creating || selectedCount === selectable.length,
-        action: this._selectAllClicked,
-      },
-      {
-        path: mdiCheckboxMultipleBlankOutline,
-        label: this.hass.localize("ui.components.media-browser.file_management.deselect_all"),
-        disabled: this._creating || !selectedCount,
-        action: this._deselectAllClicked,
-      },
-    ];
+    const hiddenCount =
+      (this._suggestionsTask.value?.suggestions.length ?? 0) - this._visibleSuggestions().length;
+    return html`
+      <div slot="toolbar-trailing" class="toolbar-actions">
+        ${
+          hiddenCount
+            ? html`<span class="hidden-count">
+                ${this.hass.localize("ui.components.data-table.hidden", { number: hiddenCount })}
+              </span>`
+            : nothing
+        }
+        <ha-icon-button
+          data-action="select-all"
+          .path=${mdiCheckboxMultipleMarkedOutline}
+          .label=${this.hass.localize("ui.components.subpage-data-table.select_all")}
+          .disabled=${this._creating || selectedCount === selectable.length}
+          @click=${this._selectAllClicked}
+        ></ha-icon-button>
+        <ha-icon-button
+          data-action="deselect-all"
+          .path=${mdiCheckboxMultipleBlankOutline}
+          .label=${this.hass.localize("ui.components.media-browser.file_management.deselect_all")}
+          .disabled=${this._creating || !selectedCount}
+          @click=${this._deselectAllClicked}
+        ></ha-icon-button>
+      </div>
+    `;
+  }
+
+  private _filterConfig = memoize((_language: string): ListFilterConfig<FilterOption> => ({
+    idField: {
+      filterable: false,
+      sortable: false,
+      mapper: (item: FilterOption) => item.id,
+    },
+    primaryField: {
+      fieldName: this.knx.localize("ui.common.name"),
+      filterable: true,
+      sortable: true,
+      sortAscendingText: this.knx.localize("component.knx.config_panel.common.sort.ascending"),
+      sortDescendingText: this.knx.localize("component.knx.config_panel.common.sort.descending"),
+      sortDefaultDirection: "asc",
+      mapper: (item: FilterOption) => item.name,
+    },
+    secondaryField: {
+      filterable: true,
+      sortable: false,
+      mapper: (item: FilterOption) => item.secondary,
+    },
+    badgeField: {
+      filterable: false,
+      sortable: false,
+      mapper: (item: FilterOption) => String(item.count),
+    },
+  }));
+
+  /** The options of every filter that has something to offer, with their number of suggestions. */
+  private _filterOptions = memoize(
+    (
+      suggestions: EntitySuggestion[],
+      project: KNXProject | null,
+      _language: string,
+    ): { key: FilterKey; title: string; options: FilterOption[] }[] => {
+      const counts = suggestionFilterCounts(this._facets(suggestions, project).values());
+      const spaces = projectSpaceIndex(project?.locations).spaces;
+      const applicationDevices = new Map<string, { names: Set<string>; manufacturer: string }>();
+      Object.values(project?.devices ?? {}).forEach((device) => {
+        if (!device.application || !counts.application.has(device.application)) return;
+        const application = applicationDevices.get(device.application) ?? {
+          names: new Set<string>(),
+          manufacturer: device.manufacturer_name,
+        };
+        application.names.add(device.hardware_name || device.name);
+        applicationDevices.set(device.application, application);
+      });
+      const options = (
+        key: FilterKey,
+        describe: (id: string) => { name: string; secondary?: string },
+      ): FilterOption[] => [...counts[key]].map(([id, count]) => ({ id, count, ...describe(id) }));
+      return [
+        {
+          key: "platform" as const,
+          title: this.knx.localize("suggestions_platform"),
+          options: options("platform", (id) => ({
+            name: this._platformLabel(id as SupportedPlatform),
+          })),
+        },
+        {
+          key: "space" as const,
+          title: this.knx.localize("component.knx.config_panel.project.devices.locations"),
+          options: options("space", (id) => ({
+            name: spaces[id].name,
+            secondary: spaces[id].parents.join(" → ") || undefined,
+          })),
+        },
+        {
+          key: "application" as const,
+          title: this.knx.localize("suggestions_filter_application"),
+          options: options("application", (id) => ({
+            // devices of one application program may be of different hardware
+            name: [...(applicationDevices.get(id)?.names ?? [])].join(", ") || id,
+            secondary: applicationDevices.get(id)?.manufacturer || undefined,
+          })),
+        },
+        {
+          key: "functionType" as const,
+          title: this.knx.localize("suggestions_filter_function_type"),
+          options: options("functionType", (id) => {
+            const functionType = FUNCTION_TYPE_NAMES[id];
+            if (functionType) {
+              return {
+                name: this.knx.localize(functionType),
+                secondary: this._providerName("fn"),
+              };
+            }
+            const functionalBlock = FUNCTIONAL_BLOCK_NAMES[id];
+            return functionalBlock
+              ? { name: functionalBlock, secondary: `FB ${id}` }
+              : { name: id };
+          }),
+        },
+        // a filter of a single option has nothing to choose from - the platform always shows
+      ].filter(({ key, options: items }) => key === "platform" || items.length > 1);
+    },
+  );
+
+  private _renderFilters(): TemplateResult {
+    const config = this._filterConfig(this.hass.language);
+    const filters = this._filterOptions(
+      this._suggestionsTask.value?.suggestions ?? [],
+      this._projectData,
+      this.hass.language,
+    );
+    return html`${filters.map(
+      ({ key, title, options }) => html`
+        <knx-list-filter
+          data-filter=${key}
+          .hass=${this.hass}
+          .knx=${this.knx}
+          .data=${options}
+          .config=${config}
+          .selectedOptions=${this._filter[key]}
+          .expanded=${this._expandedFilter === key}
+          .narrow=${this.narrow}
+          .filterTitle=${title}
+          @selection-changed=${this._filterSelectionChanged}
+          @expanded-changed=${this._filterExpandedChanged}
+        ></knx-list-filter>
+      `,
+    )}`;
   }
 
   private _renderInfo(text: string, action?: TemplateResult): TemplateResult {
@@ -349,6 +572,11 @@ export class KNXEntitiesSuggestions extends LitElement {
     ).length;
 
     return html`
+      ${
+        suggestions.length
+          ? nothing
+          : this._renderInfo(this.knx.localize("suggestions_no_match_filter"))
+      }
       ${repeat(
         suggestionsByProvider(suggestions),
         // the panel owns its expansion - the key keeps it with its provider
@@ -597,6 +825,28 @@ export class KNXEntitiesSuggestions extends LitElement {
     this._rowStates = rowStates;
   }
 
+  private _showFiltersChanged(ev: HASSDomEvent<HASSDomEvents["show-filters-changed"]>): void {
+    this._showFilters = ev.detail.value;
+  }
+
+  private _clearFilters(): void {
+    this._filter = EMPTY_SUGGESTION_FILTER;
+  }
+
+  private _filterSelectionChanged(ev: HASSDomEvent<ListFilterSelectionChangedEvent>): void {
+    const key = (ev.currentTarget as HTMLElement).getAttribute("data-filter") as FilterKey;
+    this._filter = { ...this._filter, [key]: ev.detail.value };
+  }
+
+  private _filterExpandedChanged(ev: HASSDomEvent<ListFilterExpandedChangedEvent>): void {
+    const key = (ev.currentTarget as HTMLElement).getAttribute("data-filter") as FilterKey;
+    if (ev.detail.expanded) {
+      this._expandedFilter = key;
+    } else if (this._expandedFilter === key) {
+      this._expandedFilter = null;
+    }
+  }
+
   private _providerVisibilityChanged = (ev: Event) => {
     const providerId = (ev.currentTarget as HTMLElement).getAttribute("data-provider-id");
     if (!providerId) return;
@@ -643,7 +893,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   }
 
   private async _createSelected() {
-    // suggestions of a filtered out provider are not created
+    // suggestions that are filtered out are not created
     const suggestions = this._visibleSuggestions();
     this._creating = true;
     try {
@@ -704,6 +954,37 @@ export class KNXEntitiesSuggestions extends LitElement {
   }
 
   static styles = css`
+    :host {
+      display: block;
+      height: 100%;
+    }
+
+    /* the layout leaves scrolling to its content */
+    .scroller {
+      height: 100%;
+      overflow-y: auto;
+    }
+
+    /* Expanded list filters divide the available pane/dialog height as flex children. */
+    [slot="filter-pane"] {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--ha-space-4, 16px);
+      white-space: nowrap;
+      color: var(--secondary-text-color);
+    }
+
+    .hidden-count {
+      font-size: 0.85rem;
+    }
+
     .content {
       margin: 20px auto 80px;
       max-width: 820px;

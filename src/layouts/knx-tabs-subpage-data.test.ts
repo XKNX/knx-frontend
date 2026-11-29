@@ -21,6 +21,14 @@ describe("KnxTabsSubpageData", () => {
     expect(host.querySelector("hass-tabs-subpage")!.backPath).toBe("/knx");
   });
 
+  it("forwards the back callback to HA", () => {
+    const view = new KnxTabsSubpageData();
+    const backCallback = () => undefined;
+    Reflect.set(view, "backCallback", backCallback);
+    const host = draw(view);
+    expect(host.querySelector("hass-tabs-subpage")!.backCallback).toBe(backCallback);
+  });
+
   it("renders the HA page and forwards free content without a table", () => {
     const host = draw(new KnxTabsSubpageData());
     expect(host.querySelector("hass-tabs-subpage")).not.toBeNull();
