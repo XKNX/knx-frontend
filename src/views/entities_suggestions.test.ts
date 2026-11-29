@@ -222,4 +222,20 @@ describe("KNXEntitiesSuggestions", () => {
       { id: "M-1_A-2", count: 1, name: "Switch actuator", secondary: "ACME" },
     ]);
   });
+
+  it("hides the notes about sources and the parser version while a filter is active", () => {
+    const { view } = draw(RESULT);
+    const host = document.createElement("div");
+    const update = () => render(view["_renderResult"](RESULT), host, { host: view });
+    update();
+    expect(host.querySelector("ha-alert")).not.toBeNull();
+    expect(host.querySelectorAll(".row.provider")).toHaveLength(3);
+    expect(host.querySelectorAll("knx-sticky-expansion-panel")).toHaveLength(3);
+
+    Reflect.set(view, "_filter", { ...EMPTY_SUGGESTION_FILTER, source: ["fb"] });
+    update();
+    expect(host.querySelector("ha-alert")).toBeNull();
+    expect(host.querySelectorAll(".row.provider")).toHaveLength(0);
+    expect(host.querySelectorAll("knx-sticky-expansion-panel")).toHaveLength(1);
+  });
 });

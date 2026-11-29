@@ -445,6 +445,8 @@ export class KNXEntitiesSuggestions extends LitElement {
         this._renderProjectUploadButton(),
       );
     }
+    // a filtered list is about its matches - the general notes make way for them
+    if (activeSuggestionFilterCount(this._filter)) return html`${this._renderSuggestions()}`;
     return html`
       ${this._renderReimportNote()}${this._renderProviders(providers)}${this._renderSuggestions()}
     `;
