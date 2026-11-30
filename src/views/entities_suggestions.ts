@@ -37,7 +37,7 @@ import type { HomeAssistant, Route } from "@ha/types";
 
 import "../components/knx-sticky-expansion-panel";
 import { createEntity, getEntitySuggestions, validateEntity } from "services/websocket.service";
-import type { CreateEntityData, EntityData, SupportedPlatform } from "types/entity_data";
+import type { EntityData, EntityRegistryOptions, SupportedPlatform } from "types/entity_data";
 
 import { showKnxProjectUploadDialog } from "../dialogs/show-knx-project-upload-dialog";
 import {
@@ -550,8 +550,8 @@ export class KNXEntitiesSuggestions extends LitElement {
     done: boolean,
   ): TemplateResult | typeof nothing {
     if (suggestion.suggested_area === undefined) return nothing;
-    const area = this._area(suggestion, rowState);
-    const newArea = area.suggested_area;
+    const registry = this._registry(suggestion, rowState);
+    const newArea = registry?.area_from_space ? suggestion.suggested_area : undefined;
     // a replaced suggestion can be brought back
     const undo = !newArea && rowState.areaId !== undefined && !!suggestion.suggested_area;
     // a new area isn't selectable yet - its name shows instead of an empty field, in full on hover
@@ -571,7 +571,7 @@ export class KNXEntitiesSuggestions extends LitElement {
       <div class="area">
         <ha-area-picker
           data-suggestion-id=${suggestion.id}
-          .value=${area.area_id}
+          .value=${registry?.area_id}
           .label=${newAreaLabel}
           title=${ifDefined(newAreaTitle)}
           .disabled=${this._creating || done}
@@ -597,19 +597,19 @@ export class KNXEntitiesSuggestions extends LitElement {
     `;
   }
 
-  /** The area for `knx/create_entity` - an existing one, or the suggested one to create. */
-  private _area(
+  /** The registry options of a new entity - an existing area, or the suggested one to create. */
+  private _registry(
     suggestion: EntitySuggestion,
     rowState: RowState,
-  ): Pick<CreateEntityData, "area_id" | "suggested_area"> {
+  ): EntityRegistryOptions | undefined {
     if (rowState.areaId !== undefined) {
-      return rowState.areaId ? { area_id: rowState.areaId } : {};
+      return rowState.areaId ? { area_id: rowState.areaId } : undefined;
     }
     const suggested = suggestion.suggested_area;
-    if (!suggested) return {};
+    if (!suggested || !suggestion.space_id) return undefined;
     return suggested.area_id
       ? { area_id: suggested.area_id }
-      : { suggested_area: { name: suggested.name, floor: suggested.floor } };
+      : { area_from_space: suggestion.space_id };
   }
 
   private _platformLabel(platform: SupportedPlatform): string {
@@ -744,6 +744,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         const createData = {
           platform: rowState.platform,
           data: this._entityData(suggestion, rowState),
+          registry: this._registry(suggestion, rowState),
         };
         try {
           // validate before creation for proper error messages
@@ -759,11 +760,7 @@ export class KNXEntitiesSuggestions extends LitElement {
             continue;
           }
           // eslint-disable-next-line no-await-in-loop
-          const result = await createEntity(this.hass, {
-            ...createData,
-            // not for validation - `knx/validate_entity` doesn't take an area
-            ...this._area(suggestion, rowState),
-          });
+          const result = await createEntity(this.hass, createData);
           if (result.success === false) {
             this._updateRowState(suggestion, {
               status: "error",

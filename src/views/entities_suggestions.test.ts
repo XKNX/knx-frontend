@@ -154,6 +154,7 @@ describe("KNXEntitiesSuggestions", () => {
   describe("areas", () => {
     const withArea = (id: string, area: EntitySuggestion["suggested_area"]): EntitySuggestion => ({
       ...suggestion(id, "fn", "space", "Room"),
+      space_id: `space_${id}`,
       suggested_area: area,
     });
     const AREA_RESULT: EntitySuggestionsResult = {
@@ -201,17 +202,13 @@ describe("KNXEntitiesSuggestions", () => {
 
     it("creates entities in their suggested area", async () => {
       const { created, validated } = await createAll();
-      expect(created.new.suggested_area).toEqual({ name: "Kitchen", floor: "Ground floor" });
-      expect(created.new.area_id).toBeUndefined();
-      expect(created.existing.area_id).toBe("bath");
-      expect(created.existing.suggested_area).toBeUndefined();
-      for (const id of ["none", "old"]) {
-        expect(created[id].area_id).toBeUndefined();
-        expect(created[id].suggested_area).toBeUndefined();
-      }
-      // `knx/validate_entity` doesn't take an area
-      expect(validated.every((msg) => !("area_id" in msg) && !("suggested_area" in msg))).toBe(
-        true,
+      expect(created.new.registry).toEqual({ area_from_space: "space_new" });
+      expect(created.existing.registry).toEqual({ area_id: "bath" });
+      expect(created.none.registry).toBeUndefined();
+      expect(created.old.registry).toBeUndefined();
+      // validated with the same registry options - they are checked before anything is created
+      expect(validated.map((msg) => msg.registry)).toEqual(
+        Object.values(created).map((msg) => msg.registry),
       );
     });
 
@@ -224,19 +221,19 @@ describe("KNXEntitiesSuggestions", () => {
         )!;
       const button = () =>
         host.querySelector<HTMLElement>("ha-icon-button[data-suggestion-id='new']")!;
-      const area = (item: EntitySuggestion) => view["_area"](item, view["_rowState"](item));
+      const area = (item: EntitySuggestion) => view["_registry"](item, view["_rowState"](item));
 
       // the localize stub returns the key - the name is a placeholder of it
       expect(picker("new").label).toBe("suggestions_new_area");
       expect(button().hasAttribute("data-undo")).toBe(false);
       button().click();
       update();
-      expect(area(newArea)).toEqual({});
+      expect(area(newArea)).toBeUndefined();
       expect(picker("new").label).toBeUndefined();
       expect(button().hasAttribute("data-undo")).toBe(true);
       button().click();
       update();
-      expect(area(newArea)).toEqual({ suggested_area: { name: "Kitchen", floor: "Ground floor" } });
+      expect(area(newArea)).toEqual({ area_from_space: "space_new" });
 
       // an existing area replaced by another one can be brought back too
       view["_updateRowState"](existing, { areaId: "office" });
@@ -282,9 +279,8 @@ describe("KNXEntitiesSuggestions", () => {
         view["_updateRowState"](newArea, { areaId: null });
         view["_updateRowState"](existing, { areaId: "office" });
       });
-      expect(created.new.suggested_area).toBeUndefined();
-      expect(created.new.area_id).toBeUndefined();
-      expect(created.existing.area_id).toBe("office");
+      expect(created.new.registry).toBeUndefined();
+      expect(created.existing.registry).toEqual({ area_id: "office" });
     });
   });
 });

@@ -94,6 +94,8 @@ export interface EntitySuggestion {
   existing_entity_ids: string[];
   // provider specific details about where the suggestion comes from
   metadata: Record<string, unknown>;
+  // space of the ETS building structure the suggestion is placed in; added like `suggested_area`
+  space_id?: string | null;
   // area of the ETS building structure - null if not placed in a room; added by
   // https://github.com/home-assistant/core/pull/195147, undefined on older backends
   suggested_area?: SuggestedArea | null;
