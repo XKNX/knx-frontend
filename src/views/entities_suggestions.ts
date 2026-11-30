@@ -3,24 +3,20 @@ import {
   mdiCheckboxMultipleBlankOutline,
   mdiCheckboxMultipleMarkedOutline,
   mdiCheckCircle,
-  mdiClose,
   mdiInformationOutline,
   mdiOpenInNew,
   mdiPlus,
-  mdiUndo,
 } from "@mdi/js";
 import type { TemplateResult } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators";
 import { consume } from "@lit/context";
 import { Task } from "@lit/task";
-import { ifDefined } from "lit/directives/if-defined";
 import { repeat } from "lit/directives/repeat";
 import memoize from "memoize-one";
 
 import "@ha/layouts/hass-loading-screen";
 import "@ha/components/ha-alert";
-import "@ha/components/ha-area-picker";
 import "@ha/components/ha-button";
 import "@ha/components/ha-card";
 import "@ha/components/ha-checkbox";
@@ -34,10 +30,16 @@ import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import type { HomeAssistant, Route } from "@ha/types";
 
+import "../components/knx-area-picker";
 import "../components/knx-sticky-expansion-panel";
 import "../components/data-table/filter/knx-list-filter";
 import "../layouts/knx-tabs-subpage-data";
-import { createEntity, getEntitySuggestions, validateEntity } from "services/websocket.service";
+import {
+  createEntity,
+  getEntitySuggestions,
+  getSuggestedAreas,
+  validateEntity,
+} from "services/websocket.service";
 import type { EntityData, EntityRegistryOptions, SupportedPlatform } from "types/entity_data";
 import type {
   Config as ListFilterConfig,
@@ -131,7 +133,7 @@ interface RowState {
   status: "idle" | "creating" | "created" | "error";
   errorMessage?: string;
   // the area picked - undefined: the suggested one, null: none
-  areaId?: string | null;
+  area?: EntityRegistryOptions | null;
 }
 
 @customElement("knx-entities-suggestions")
@@ -172,6 +174,16 @@ export class KNXEntitiesSuggestions extends LitElement {
     // generated anew when another project file was imported
     args: () => [this.knx.projectInfo] as const,
     task: () => getEntitySuggestions(this.hass),
+  });
+
+  // areas of the building structure for the area pickers - undefined if the backend has none
+  private _projectAreasTask = new Task(this, {
+    args: () => [this.knx.projectInfo] as const,
+    task: () =>
+      getSuggestedAreas(this.hass).catch((err) => {
+        logger.debug("no suggested areas", err);
+        return undefined;
+      }),
   });
 
   private _rowState(suggestion: EntitySuggestion): RowState {
@@ -771,73 +783,39 @@ export class KNXEntitiesSuggestions extends LitElement {
     });
   }
 
-  /** The area picker of a row - only if the backend suggests areas, so it takes one too. */
+  /** The area picker of a row - only if the backend has areas, so it takes one too. */
   private _renderArea(
     suggestion: EntitySuggestion,
     rowState: RowState,
     done: boolean,
   ): TemplateResult | typeof nothing {
-    if (suggestion.suggested_area === undefined) return nothing;
-    const registry = this._registry(suggestion, rowState);
-    const newArea = registry?.area_from_space ? suggestion.suggested_area : undefined;
-    // a replaced suggestion can be brought back
-    const undo = !newArea && rowState.areaId !== undefined && !!suggestion.suggested_area;
-    // a new area isn't selectable yet - its name shows instead of an empty field, in full on hover
-    const newAreaLabel = newArea
-      ? this.knx.localize("suggestions_new_area", { area: newArea.name })
-      : undefined;
-    const newAreaTitle = newArea
-      ? this.knx.localize("ui.components.area-picker.add_new_suggestion", {
-          // the floor only if the name doesn't start with it already, eg. "Ground floor / Kitchen"
-          name:
-            newArea.floor && !newArea.name.startsWith(`${newArea.floor} / `)
-              ? `${newArea.name} (${newArea.floor})`
-              : newArea.name,
-        })
-      : undefined;
+    const projectAreas = this._projectAreasTask.value;
+    if (!projectAreas) return nothing;
     return html`
-      <div class="area">
-        <ha-area-picker
-          data-suggestion-id=${suggestion.id}
-          .value=${registry?.area_id}
-          .label=${newAreaLabel}
-          title=${ifDefined(newAreaTitle)}
-          .disabled=${this._creating || done}
-          @value-changed=${this._rowAreaChanged}
-        ></ha-area-picker>
-        ${
-          (newArea || undo) && !done
-            ? html`<ha-icon-button
-                data-suggestion-id=${suggestion.id}
-                ?data-undo=${undo}
-                .label=${
-                  undo
-                    ? this.knx.localize("ui.common.undo")
-                    : this.knx.localize("ui.components.target-picker.remove_area_id")
-                }
-                .path=${undo ? mdiUndo : mdiClose}
-                .disabled=${this._creating}
-                @click=${this._rowAreaButtonClicked}
-              ></ha-icon-button>`
-            : nothing
-        }
-      </div>
+      <knx-area-picker
+        data-suggestion-id=${suggestion.id}
+        .hass=${this.hass}
+        .knx=${this.knx}
+        .projectAreas=${projectAreas}
+        .value=${this._registry(suggestion, rowState)}
+        .disabled=${this._creating || done}
+        @value-changed=${this._rowAreaChanged}
+      ></knx-area-picker>
     `;
   }
 
-  /** The registry options of a new entity - an existing area, or the suggested one to create. */
+  /** The registry options of a new entity - the area picked, or the suggested one. */
   private _registry(
     suggestion: EntitySuggestion,
     rowState: RowState,
   ): EntityRegistryOptions | undefined {
-    if (rowState.areaId !== undefined) {
-      return rowState.areaId ? { area_id: rowState.areaId } : undefined;
-    }
+    if (rowState.area !== undefined) return rowState.area ?? undefined;
     const suggested = suggestion.suggested_area;
     if (!suggested || !suggestion.space_id) return undefined;
-    return suggested.area_id
-      ? { area_id: suggested.area_id }
-      : { area_from_space: suggestion.space_id };
+    if (suggested.area_id) return { area_id: suggested.area_id };
+    // the room of the picker's list - the space of a suggestion may be a segment of it
+    const room = this._projectAreasTask.value?.find((area) => area.name === suggested.name);
+    return { area_from_space: room?.space_id ?? suggestion.space_id };
   }
 
   private _platformLabel(platform: SupportedPlatform): string {
@@ -941,15 +919,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   private _rowAreaChanged = (ev: CustomEvent) => {
     const suggestion = this._suggestionOfEvent(ev);
     if (!suggestion) return;
-    this._updateRowState(suggestion, { areaId: ev.detail.value || null });
-  };
-
-  /** Removes the area to create, or brings back the suggested one. */
-  private _rowAreaButtonClicked = (ev: Event) => {
-    const suggestion = this._suggestionOfEvent(ev);
-    if (!suggestion) return;
-    const undo = (ev.currentTarget as HTMLElement).hasAttribute("data-undo");
-    this._updateRowState(suggestion, { areaId: undo ? undefined : null });
+    this._updateRowState(suggestion, { area: ev.detail.value ?? null });
   };
 
   private _rowPlatformChanged = (ev: CustomEvent) => {
@@ -964,7 +934,10 @@ export class KNXEntitiesSuggestions extends LitElement {
     const rowState = this._rowState(suggestion);
     navigate(`/knx/entities/create/${rowState.platform}`, {
       // read from `history.state` by knx-create-entity to prefill the form
-      data: { entityData: this._entityData(suggestion, rowState) },
+      data: {
+        entityData: this._entityData(suggestion, rowState),
+        registry: this._registry(suggestion, rowState),
+      },
     });
   };
 
@@ -1028,6 +1001,8 @@ export class KNXEntitiesSuggestions extends LitElement {
     } finally {
       this._creating = false;
       this._entitiesByGroupCtx?.reload();
+      // areas created meanwhile are Home Assistant areas now
+      this._projectAreasTask.run();
     }
   }
 
@@ -1197,17 +1172,10 @@ export class KNXEntitiesSuggestions extends LitElement {
         min-width: 140px;
       }
 
-      /* a fixed width - the same in every row, button or not, and long names cut off */
-      & .area {
-        display: flex;
-        align-items: center;
-        width: 288px;
+      /* the same width in every row - long names are cut off */
+      & knx-area-picker {
+        width: 240px;
         max-width: 100%;
-      }
-
-      & ha-area-picker {
-        flex: 0 1 240px;
-        min-width: 0;
       }
     }
 

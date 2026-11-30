@@ -15,6 +15,7 @@ import type {
   KNXProject,
   EntitySuggestionsResult,
   GroupMonitorInfoData,
+  ProjectArea,
   KNXBaseData,
   KNXEntityIdentifier,
   TelegramQueryParameters,
@@ -77,6 +78,12 @@ export const getKnxProject = (hass: HomeAssistant): Promise<KNXProject | null> =
 export const getEntitySuggestions = (hass: HomeAssistant): Promise<EntitySuggestionsResult> =>
   hass.callWS({
     type: "knx/get_entity_suggestions",
+  });
+
+/** Areas of the ETS building structure, in project order - fails on backends without it. */
+export const getSuggestedAreas = (hass: HomeAssistant): Promise<ProjectArea[]> =>
+  hass.callWS({
+    type: "knx/get_suggested_areas",
   });
 
 /**

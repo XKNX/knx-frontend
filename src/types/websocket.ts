@@ -109,6 +109,11 @@ export interface SuggestedArea {
   area_id: string | null;
 }
 
+/** A room, corridor, stairway or area of the ETS building structure. */
+export interface ProjectArea extends SuggestedArea {
+  space_id: string;
+}
+
 // provider specific information - every provider reports at least a `state`
 export interface SuggestionProviderHints {
   state?: string;
