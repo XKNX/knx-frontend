@@ -41,6 +41,18 @@ describe("knx-area-picker", () => {
       element["_pickerValue"]({ area_from_space }, element.projectAreas);
     expect(value("room_kitchen")).toBe("knx_space:room_kitchen");
     expect(value("room_bath")).toBe("bath");
+  });
+
+  it("shows a space whose area Home Assistant doesn't list yet as the area to create", () => {
+    const element = picker();
+    element.projectAreas = [
+      { space_id: "room_office", name: "Office", floor: null, area_id: "office" },
+    ];
+    // eg. reloaded right after creating suggestions, before `hass.areas` is updated
+    expect(element["_pickerValue"]({ area_from_space: "room_office" }, element.projectAreas)).toBe(
+      "knx_space:room_office",
+    );
+    expect(element["_getItems"]().map(({ id }) => id)).toContain("knx_space:room_office");
     expect(element["_pickerValue"]({ area_id: "office" }, element.projectAreas)).toBe("office");
   });
 

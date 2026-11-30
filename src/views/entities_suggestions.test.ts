@@ -286,6 +286,7 @@ describe("KNXEntitiesSuggestions", () => {
     /** `projectAreas` null like a backend without `knx/get_suggested_areas` */
     const drawAreas = (projectAreas: ProjectArea[] | null = PROJECT_AREAS) => {
       const drawn = draw(AREA_RESULT);
+      drawn.view.hass = { ...drawn.view.hass, areas: { bath: {} } } as unknown as HomeAssistant;
       const run = vi.fn();
       Reflect.set(drawn.view, "_projectAreasTask", { value: projectAreas ?? undefined, run });
       drawn.update();
@@ -323,20 +324,33 @@ describe("KNXEntitiesSuggestions", () => {
       expect(drawAreas(null).host.querySelectorAll("knx-area-picker")).toHaveLength(0);
     });
 
-    it("preselects the room of the suggested area - existing or not", () => {
+    it("preselects the existing area, or the room of the area to create", () => {
       const { view } = drawAreas();
-      // the space, so Core puts an existing area without a floor on the floor of the room
-      expect(registry(view, "existing")).toEqual({ area_from_space: "room_bath" });
+      expect(registry(view, "existing")).toEqual({ area_id: "bath" });
       // the room listed in the picker, not the space of the suggestion within it
       expect(registry(view, "new")).toEqual({ area_from_space: "room_kitchen" });
       expect(registry(view, "none")).toBeUndefined();
       expect(registry(view, "old")).toBeUndefined();
     });
 
+    it("takes the area of a room from the areas reloaded after creating", () => {
+      const created = [
+        { ...PROJECT_AREAS[0], area_id: "kitchen" },
+        { ...PROJECT_AREAS[1], area_id: null },
+      ];
+      const { view } = drawAreas(created);
+      // not listed by Home Assistant yet - still the room
+      expect(registry(view, "new")).toEqual({ area_from_space: "room_kitchen" });
+      view.hass = { ...view.hass, areas: { kitchen: {} } } as unknown as HomeAssistant;
+      expect(registry(view, "new")).toEqual({ area_id: "kitchen" });
+      // the stale area id of the suggestion doesn't count
+      expect(registry(view, "existing")).toEqual({ area_from_space: "room_bath" });
+    });
+
     it("creates entities in their area and refreshes the areas afterwards", async () => {
       const { created, validated, run } = await createAll();
       expect(created.new.registry).toEqual({ area_from_space: "room_kitchen" });
-      expect(created.existing.registry).toEqual({ area_from_space: "room_bath" });
+      expect(created.existing.registry).toEqual({ area_id: "bath" });
       expect(created.none.registry).toBeUndefined();
       // validated with the same registry options - they are checked before anything is created
       expect(validated.map((msg) => msg.registry)).toEqual(

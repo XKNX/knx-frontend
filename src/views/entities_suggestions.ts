@@ -812,9 +812,10 @@ export class KNXEntitiesSuggestions extends LitElement {
     if (rowState.area !== undefined) return rowState.area ?? undefined;
     const suggested = suggestion.suggested_area;
     if (!suggested || !suggestion.space_id) return undefined;
-    // also for an existing area - Core puts it on the floor of the space if it has none;
-    // the room of the picker's list - the space of a suggestion may be a segment of it
+    // the room of the picker's list - reloaded after creating, and the space of a
+    // suggestion may be a segment of it
     const room = this._projectAreasTask.value?.find((area) => area.name === suggested.name);
+    if (room?.area_id && this.hass.areas[room.area_id]) return { area_id: room.area_id };
     return { area_from_space: room?.space_id ?? suggestion.space_id };
   }
 

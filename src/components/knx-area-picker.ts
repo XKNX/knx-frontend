@@ -66,8 +66,8 @@ export class KnxAreaPicker extends LitElement {
     ): PickerComboBoxItem[] => [
       ...getAreas(areas, floors, this.hass.devices, this.hass.entities, this.hass.states),
       ...projectAreas
-        // existing ones are listed as Home Assistant areas
-        .filter((area) => !area.area_id)
+        // existing ones are listed as Home Assistant areas - once Home Assistant lists them
+        .filter((area) => !area.area_id || !areas[area.area_id])
         .map((area) => ({
           id: SPACE_PREFIX + area.space_id,
           primary: area.name,
@@ -142,7 +142,10 @@ export class KnxAreaPicker extends LitElement {
   ): string | undefined {
     if (!value?.area_from_space) return value?.area_id;
     const area = projectAreas.find((candidate) => candidate.space_id === value.area_from_space);
-    return area?.area_id ?? SPACE_PREFIX + value.area_from_space;
+    // switches together with the list - the picker marks a value it doesn't list as unknown
+    return area?.area_id && this.hass.areas[area.area_id]
+      ? area.area_id
+      : SPACE_PREFIX + value.area_from_space;
   }
 
   private _notFoundLabel = (term: string) =>
