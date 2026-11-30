@@ -483,15 +483,36 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   private _renderArea(): TemplateResult | typeof nothing {
     const projectAreas = this._projectAreasTask.value;
     if (!projectAreas) return nothing;
+    const deviceArea = this._takesDeviceArea();
     return html`<ha-card outlined slot="registry" class="registry-card">
       <knx-area-picker
         .hass=${this.hass}
         .knx=${this.knx}
         .projectAreas=${projectAreas}
-        .value=${this._registry}
+        .value=${this._registryOptions()}
+        .disabled=${deviceArea}
+        .helper=${
+          deviceArea
+            ? this.knx.localize("ui.dialogs.entity_registry.editor.use_device_area_required", {
+                link: this.knx.localize(
+                  "ui.dialogs.entity_registry.editor.change_device_area_link",
+                ),
+              })
+            : undefined
+        }
         @value-changed=${this._registryChanged}
       ></knx-area-picker>
     </ha-card>`;
+  }
+
+  /** An entity named after its device takes the area of the device - Core refuses an own one. */
+  private _takesDeviceArea(): boolean {
+    const entity = this._config?.entity;
+    return !!entity?.device_info && !entity.name;
+  }
+
+  private _registryOptions(): EntityRegistryOptions | undefined {
+    return this._takesDeviceArea() ? undefined : this._registry;
   }
 
   private _registryChanged(ev: CustomEvent) {
@@ -522,6 +543,8 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     ev.stopPropagation();
     logger.debug("configChanged", ev.detail);
     this._config = ev.detail;
+    // edited in place - the area picker depends on its device and name
+    this.requestUpdate();
     // `knx-configure-entity` edits the config in place, so track a snapshot of it
     this._updateDirtyState(deepClone(this._config!));
     if (this._validationErrors) {
@@ -593,7 +616,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     validateEntity(this.hass, {
       platform: this.entityPlatform,
       data: this._config,
-      registry: this._registry,
+      registry: this._registryOptions(),
     })
       .then((createEntityResult) => {
         this._handleValidationError(createEntityResult, false);
@@ -613,7 +636,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     createEntity(this.hass, {
       platform: this.entityPlatform,
       data: this._config,
-      registry: this._registry,
+      registry: this._registryOptions(),
     })
       .then(async (createEntityResult) => {
         if (this._handleValidationError(createEntityResult, true)) return;

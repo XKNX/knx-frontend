@@ -53,5 +53,6 @@
   "suggestions_template_entity": "Configured like {entity}",
   "suggestions_open_in_editor": "Open in editor",
   "suggestions_create_selected": "{count, plural, one {Create # entity} other {Create # entities}}",
-  "suggestions_new_area": "{area} (new)"
+  "suggestions_new_area": "New area",
+  "suggestions_new_area_on_floor": "New area · {floor}"
 }

@@ -53,5 +53,6 @@
   "suggestions_template_entity": "Konfiguriert wie {entity}",
   "suggestions_open_in_editor": "Im Editor öffnen",
   "suggestions_create_selected": "{count, plural, one {# Entität anlegen} other {# Entitäten anlegen}}",
-  "suggestions_new_area": "{area} (neu)"
+  "suggestions_new_area": "Neuer Bereich",
+  "suggestions_new_area_on_floor": "Neuer Bereich · {floor}"
 }

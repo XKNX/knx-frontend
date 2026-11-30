@@ -323,9 +323,10 @@ describe("KNXEntitiesSuggestions", () => {
       expect(drawAreas(null).host.querySelectorAll("knx-area-picker")).toHaveLength(0);
     });
 
-    it("preselects the existing area, or the room of the area to create", () => {
+    it("preselects the room of the suggested area - existing or not", () => {
       const { view } = drawAreas();
-      expect(registry(view, "existing")).toEqual({ area_id: "bath" });
+      // the space, so Core puts an existing area without a floor on the floor of the room
+      expect(registry(view, "existing")).toEqual({ area_from_space: "room_bath" });
       // the room listed in the picker, not the space of the suggestion within it
       expect(registry(view, "new")).toEqual({ area_from_space: "room_kitchen" });
       expect(registry(view, "none")).toBeUndefined();
@@ -335,7 +336,7 @@ describe("KNXEntitiesSuggestions", () => {
     it("creates entities in their area and refreshes the areas afterwards", async () => {
       const { created, validated, run } = await createAll();
       expect(created.new.registry).toEqual({ area_from_space: "room_kitchen" });
-      expect(created.existing.registry).toEqual({ area_id: "bath" });
+      expect(created.existing.registry).toEqual({ area_from_space: "room_bath" });
       expect(created.none.registry).toBeUndefined();
       // validated with the same registry options - they are checked before anything is created
       expect(validated.map((msg) => msg.registry)).toEqual(

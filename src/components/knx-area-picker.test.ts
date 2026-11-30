@@ -15,7 +15,8 @@ const picker = () => {
     states: {},
   } as unknown as HomeAssistant;
   element.knx = {
-    localize: (key: string, args?: { area?: string }) => (args?.area ? `${args.area} (new)` : key),
+    localize: (key: string, args?: { floor?: string }) =>
+      args?.floor ? `New · ${args.floor}` : key,
   } as unknown as KNX;
   element.projectAreas = [
     { space_id: "room_bath", name: "Bath", floor: null, area_id: "bath" },
@@ -30,8 +31,33 @@ describe("knx-area-picker", () => {
     expect(items.map(({ id, primary, secondary }) => ({ id, primary, secondary }))).toEqual([
       expect.objectContaining({ id: "bath", primary: "Bath" }),
       // an existing one only once - as Home Assistant area
-      { id: "knx_space:room_kitchen", primary: "Kitchen (new)", secondary: "Ground floor" },
+      { id: "knx_space:room_kitchen", primary: "Kitchen", secondary: "New · Ground floor" },
     ]);
+  });
+
+  it("shows a space whose area exists by now as that area", () => {
+    const element = picker();
+    const value = (area_from_space: string) =>
+      element["_pickerValue"]({ area_from_space }, element.projectAreas);
+    expect(value("room_kitchen")).toBe("knx_space:room_kitchen");
+    expect(value("room_bath")).toBe("bath");
+    expect(element["_pickerValue"]({ area_id: "office" }, element.projectAreas)).toBe("office");
+  });
+
+  it("picks an area created in the dialog once Home Assistant lists it", () => {
+    const element = picker();
+    const changed = vi.fn();
+    element.addEventListener("value-changed", (ev) => changed((ev as CustomEvent).detail.value));
+    Reflect.set(element, "_pendingAreaId", "office");
+    element["willUpdate"](new Map([["hass", element.hass]]));
+    expect(changed).not.toHaveBeenCalled();
+
+    element.hass = {
+      ...element.hass,
+      areas: { ...element.hass.areas, office: { area_id: "office", name: "Office" } },
+    } as unknown as HomeAssistant;
+    element["willUpdate"](new Map([["hass", element.hass]]));
+    expect(changed).toHaveBeenCalledWith({ area_id: "office" });
   });
 
   it("tells the registry options of the area picked", () => {

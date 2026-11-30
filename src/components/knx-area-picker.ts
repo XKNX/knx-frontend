@@ -4,12 +4,13 @@
  * Its value are the registry options of `knx/create_entity`, not an area id.
  */
 import { mdiPlus, mdiTextureBox } from "@mdi/js";
-import type { TemplateResult } from "lit";
+import type { PropertyValues, TemplateResult } from "lit";
 import { LitElement, html, nothing } from "lit";
-import { customElement, property } from "lit/decorators";
+import { customElement, property, state } from "lit/decorators";
 import memoizeOne from "memoize-one";
 
 import "@ha/components/ha-generic-picker";
+import "@ha/components/ha-icon";
 import "@ha/components/ha-svg-icon";
 import type { PickerComboBoxItem } from "@ha/components/ha-picker-combo-box";
 import type { PickerValueRenderer } from "@ha/components/ha-picker-field";
@@ -41,6 +42,22 @@ export class KnxAreaPicker extends LitElement {
 
   @property({ type: Boolean }) public disabled = false;
 
+  @property() public helper?: string;
+
+  // an area just created in the dialog - picked once `hass.areas` lists it
+  @state() private _pendingAreaId?: string;
+
+  protected willUpdate(changedProperties: PropertyValues) {
+    if (
+      this._pendingAreaId &&
+      changedProperties.has("hass") &&
+      this.hass.areas[this._pendingAreaId]
+    ) {
+      this._setValue({ area_id: this._pendingAreaId });
+      this._pendingAreaId = undefined;
+    }
+  }
+
   private _items = memoizeOne(
     (
       areas: HomeAssistant["areas"],
@@ -53,8 +70,11 @@ export class KnxAreaPicker extends LitElement {
         .filter((area) => !area.area_id)
         .map((area) => ({
           id: SPACE_PREFIX + area.space_id,
-          primary: this.knx.localize("suggestions_new_area", { area: area.name }),
-          secondary: area.floor ?? undefined,
+          primary: area.name,
+          // not appended to the name - long names are cut off
+          secondary: area.floor
+            ? this.knx.localize("suggestions_new_area_on_floor", { floor: area.floor })
+            : this.knx.localize("suggestions_new_area"),
           icon_path: mdiPlus,
         })),
     ],
@@ -81,7 +101,14 @@ export class KnxAreaPicker extends LitElement {
       (id) => {
         const item = items.find((candidate) => candidate.id === id);
         return html`
-          <ha-svg-icon slot="start" .path=${item?.icon_path ?? mdiTextureBox}></ha-svg-icon>
+          ${
+            item?.icon
+              ? html`<ha-icon slot="start" .icon=${item.icon}></ha-icon>`
+              : html`<ha-svg-icon
+                  slot="start"
+                  .path=${item?.icon_path ?? mdiTextureBox}
+                ></ha-svg-icon>`
+          }
           <span slot="headline"
             >${item?.primary ?? this.knx.localize("ui.components.area-picker.unknown")}</span
           >
@@ -97,11 +124,8 @@ export class KnxAreaPicker extends LitElement {
         .emptyLabel=${this.knx.localize("ui.components.area-picker.no_areas")}
         .notFoundLabel=${this._notFoundLabel}
         .disabled=${this.disabled}
-        .value=${
-          this.value?.area_from_space
-            ? SPACE_PREFIX + this.value.area_from_space
-            : this.value?.area_id
-        }
+        .helper=${this.helper}
+        .value=${this._pickerValue(this.value, this.projectAreas)}
         .getItems=${this._getItems}
         .getAdditionalItems=${this._getAdditionalItems}
         .valueRenderer=${this._valueRenderer(this._getItems())}
@@ -109,6 +133,16 @@ export class KnxAreaPicker extends LitElement {
         @value-changed=${this._valueChanged}
       ></ha-generic-picker>
     `;
+  }
+
+  /** The item of a value - a space whose area exists by now is that area. */
+  private _pickerValue(
+    value: EntityRegistryOptions | undefined,
+    projectAreas: ProjectArea[],
+  ): string | undefined {
+    if (!value?.area_from_space) return value?.area_id;
+    const area = projectAreas.find((candidate) => candidate.space_id === value.area_from_space);
+    return area?.area_id ?? SPACE_PREFIX + value.area_from_space;
   }
 
   private _notFoundLabel = (term: string) =>
@@ -137,7 +171,12 @@ export class KnxAreaPicker extends LitElement {
       createEntry: async (values) => {
         try {
           const area = await createAreaRegistryEntry(this.hass, values);
-          this._setValue({ area_id: area.area_id });
+          // the picker tells an area it doesn't list as unknown - and doesn't check again
+          if (this.hass.areas[area.area_id]) {
+            this._setValue({ area_id: area.area_id });
+          } else {
+            this._pendingAreaId = area.area_id;
+          }
         } catch (err: unknown) {
           showAlertDialog(this, {
             title: this.knx.localize("ui.components.area-picker.failed_create_area"),
