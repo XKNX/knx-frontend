@@ -16,7 +16,10 @@ script/upgrade-frontend [tag]
 ```
 
 Note the old and new tag the script prints. If it reports that the submodule is already on
-the requested tag, stop and say so - there is nothing to do.
+the requested tag, stop and say so - there is nothing to do. Without an argument the script
+takes the newest upstream tag, which can be a beta; name the tag in the summary.
+
+Do not use `make update-submodule`: it re-clones the submodule onto upstream's `dev` branch.
 
 The script updates the submodule, `.nvmrc`, `.browserslistrc`, `package.json`,
 `pnpm-workspace.yaml` and the lockfile. Never edit files inside `homeassistant-frontend/`.
@@ -32,10 +35,24 @@ reinstall so the build and tests run on the version upstream uses:
 ```
 
 nvm is a shell function, so it has to be sourced in every command that needs it - prefix the
-verification commands in step 4 the same way. Without nvm, carry on with the installed Node
+verification commands in step 5 the same way. Without nvm, carry on with the installed Node
 and mention the mismatch in the summary.
 
-## 2. Adapt mirrored build files
+## 2. Check the dependency overrides
+
+`script/merge_requirements.js` replaces the dependencies with upstream's and then applies
+`dependenciesOverride` / `devDependenciesOverride` from `package.json`. Compare every
+override with `homeassistant-frontend/package.json`:
+
+- Not in upstream: a KNX-only dependency, keep it.
+- In upstream at the same or a newer version: the override now holds the package back. Drop
+  it unless `git log -S'"<package>"' -- package.json` shows a reason that still applies, then
+  run `node script/merge_requirements.js && pnpm install && pnpm dedupe`.
+
+When upstream removed a package that KNX code or build scripts still import, port upstream's
+replacement instead of re-adding the package.
+
+## 3. Adapt mirrored build files
 
 These files are adapted copies of upstream's and are not touched by the script:
 `build-scripts/`, `rspack.config.cjs`, `gulpfile.js`, `eslint.config.mjs`, `tsconfig.json`,
@@ -51,7 +68,11 @@ Apply each upstream change to the local counterpart where it applies. The local 
 build the KNX panel, so changes to the app, demo, cast, gallery, landing page or e2e targets
 are skipped. Keep line endings as they are - `tsconfig.json` uses CRLF.
 
-## 3. Adapt to changed components
+`build-scripts/stubs.cjs` replaces upstream modules by path. Check that every `ha(...)` and
+`haDirectory(...)` path still exists under `homeassistant-frontend/src/` - a stub whose
+target moved matches nothing, silently, and the panel grows.
+
+## 4. Adapt to changed components
 
 List the upstream files that changed between the tags and intersect them with what this
 repository imports (`@ha/...` maps to `homeassistant-frontend/src/...`; also check
@@ -65,7 +86,7 @@ renamed or removed ones - check `src/translations/en.json` in the upstream diff 
 Do not adopt new upstream features on your own. List the ones that could be useful for the
 KNX panel in the summary and let the maintainer decide.
 
-## 4. Verify
+## 5. Verify
 
 Build first: `tsc` fails until the build has generated the icon and translation JSON files.
 
@@ -75,11 +96,12 @@ pnpm run lint
 pnpm test
 ```
 
-`lint:lit` prints warnings; only errors matter. Report anything that fails.
+`lint:lit` prints warnings; only errors matter. Report anything that fails. None of these exercise the panel inside Home Assistant; say in
+the summary that this smoke test is still open.
 
-## 5. Commit
+## 6. Commit
 
 Commit as `Update HA frontend to <new tag>`. Keep follow-up changes that go beyond what the
 update requires in separate commits. Open a pull request only when asked; its description
 links `https://github.com/home-assistant/frontend/compare/<old>..<new>` and lists what was
-adapted, what needed no change, and the optional new features found in step 3.
+adapted, what needed no change, and the optional new features found in step 4.
