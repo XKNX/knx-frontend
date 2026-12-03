@@ -22,7 +22,8 @@ import "@ha/components/ha-card";
 import "@ha/components/ha-checkbox";
 import "@ha/components/ha-icon-button";
 import "@ha/components/ha-label";
-import "@ha/components/ha-selector/ha-selector-select";
+import "@ha/components/ha-select";
+import type { HaSelectOption, HaSelectSelectEvent } from "@ha/components/ha-select";
 import "@ha/components/ha-spinner";
 import "@ha/components/ha-svg-icon";
 import "@ha/components/input/ha-input";
@@ -687,16 +688,15 @@ export class KNXEntitiesSuggestions extends LitElement {
             ${
               suggestion.platform_options.length > 1
                 ? html`
-                    <ha-selector-select
+                    <ha-select
                       data-suggestion-id=${suggestion.id}
-                      .hass=${this.hass}
                       .label=${this.knx.localize("suggestions_platform")}
                       .disabled=${this._creating || done}
-                      .selector=${this._platformSelector(suggestion)}
+                      .options=${this._platformOptions(suggestion)}
                       .value=${rowState.platform}
-                      .required=${true}
-                      @value-changed=${this._rowPlatformChanged}
-                    ></ha-selector-select>
+                      required
+                      @selected=${this._rowPlatformChanged}
+                    ></ha-select>
                   `
                 : html`
                     <span class="platform">
@@ -773,16 +773,12 @@ export class KNXEntitiesSuggestions extends LitElement {
     return this.hass.localize(`component.${platform}.title`) || platform;
   }
 
-  private _platformSelector(suggestion: EntitySuggestion) {
-    return {
-      select: {
-        mode: "dropdown" as const,
-        options: suggestion.platform_options.map((platform) => ({
-          value: platform,
-          label: this._platformLabel(platform),
-        })),
-      },
-    };
+  private _platformOptions(suggestion: EntitySuggestion): HaSelectOption[] {
+    return suggestion.platform_options.map((platform) => ({
+      value: platform,
+      label: this._platformLabel(platform),
+      iconPath: getPlatformStyle(platform).iconPath,
+    }));
   }
 
   private _suggestionOfEvent(ev: Event): EntitySuggestion | undefined {
@@ -867,7 +863,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     this._updateRowState(suggestion, { name: (ev.target as HTMLInputElement).value });
   };
 
-  private _rowPlatformChanged = (ev: CustomEvent) => {
+  private _rowPlatformChanged = (ev: HaSelectSelectEvent<SupportedPlatform>) => {
     const suggestion = this._suggestionOfEvent(ev);
     if (!suggestion) return;
     this._updateRowState(suggestion, { platform: ev.detail.value });
@@ -1101,13 +1097,16 @@ export class KNXEntitiesSuggestions extends LitElement {
       flex-wrap: wrap;
       align-items: center;
       gap: 8px 16px;
+      padding-bottom: 8px;
 
       & ha-input {
         flex-grow: 1;
         min-width: 200px;
+        /* its space below would push the field off the center line of the row */
+        --ha-input-padding-bottom: 0;
       }
 
-      & ha-selector-select {
+      & ha-select {
         min-width: 140px;
       }
     }
