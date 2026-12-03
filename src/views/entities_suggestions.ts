@@ -22,7 +22,8 @@ import "@ha/components/ha-card";
 import "@ha/components/ha-checkbox";
 import "@ha/components/ha-icon-button";
 import "@ha/components/ha-label";
-import "@ha/components/ha-selector/ha-selector-select";
+import "@ha/components/ha-select";
+import type { HaSelectOption, HaSelectSelectEvent } from "@ha/components/ha-select";
 import "@ha/components/ha-spinner";
 import "@ha/components/ha-svg-icon";
 import "@ha/components/ha-tooltip";
@@ -178,7 +179,8 @@ export class KNXEntitiesSuggestions extends LitElement {
     task: () => getEntitySuggestions(this.hass),
   });
 
-  private _rowState(suggestion: EntitySuggestion): RowState {
+  /** The state of a row as the user left it - whatever is filtered. */
+  private _storedRowState(suggestion: EntitySuggestion): RowState {
     return (
       this._rowStates[suggestion.id] ?? {
         selected: !suggestion.existing_entity_ids.length,
@@ -187,6 +189,22 @@ export class KNXEntitiesSuggestions extends LitElement {
         status: "idle",
       }
     );
+  }
+
+  /** The state of a row as shown - its platform is one the platform filter includes. */
+  private _rowState(suggestion: EntitySuggestion): RowState {
+    const rowState = this._storedRowState(suggestion);
+    const platforms = this._offeredPlatforms(suggestion);
+    if (rowState.status === "created" || platforms.includes(rowState.platform)) return rowState;
+    return { ...rowState, platform: platforms[0] };
+  }
+
+  /** The platforms of a suggestion to choose from - a platform filter disables the others. */
+  private _offeredPlatforms(suggestion: EntitySuggestion): SupportedPlatform[] {
+    const filter = this._filter.platform;
+    if (!filter.length) return suggestion.platform_options;
+    const platforms = suggestion.platform_options.filter((platform) => filter.includes(platform));
+    return platforms.length ? platforms : suggestion.platform_options;
   }
 
   /** What every suggestion can be filtered by - key: suggestion id. */
@@ -235,7 +253,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   private _updateRowState(suggestion: EntitySuggestion, update: Partial<RowState>) {
     this._rowStates = {
       ...this._rowStates,
-      [suggestion.id]: { ...this._rowState(suggestion), ...update },
+      [suggestion.id]: { ...this._storedRowState(suggestion), ...update },
     };
   }
 
@@ -731,7 +749,7 @@ export class KNXEntitiesSuggestions extends LitElement {
           entities: suggestion.existing_entity_ids.join(", "),
         })
       : undefined;
-    const templateEntityInfo = this._templateEntityInfo(suggestion);
+    const templateEntityInfo = this._templateEntityInfo(suggestion, rowState.platform);
     return html`
       <div class="row">
         <ha-checkbox
@@ -752,16 +770,15 @@ export class KNXEntitiesSuggestions extends LitElement {
             ${
               suggestion.platform_options.length > 1
                 ? html`
-                    <ha-selector-select
+                    <ha-select
                       data-suggestion-id=${suggestion.id}
-                      .hass=${this.hass}
                       .label=${this.knx.localize("suggestions_platform")}
                       .disabled=${this._creating || done}
-                      .selector=${this._platformSelector(suggestion)}
+                      .options=${this._platformOptions(suggestion)}
                       .value=${rowState.platform}
-                      .required=${true}
-                      @value-changed=${this._rowPlatformChanged}
-                    ></ha-selector-select>
+                      required
+                      @selected=${this._rowPlatformChanged}
+                    ></ha-select>
                   `
                 : html`
                     <span class="platform">
@@ -790,7 +807,7 @@ export class KNXEntitiesSuggestions extends LitElement {
           </div>
           ${
             templateEntityInfo
-              ? html`<div class="row-secondary">${templateEntityInfo}</div>`
+              ? html`<div class="row-secondary template-entity">${templateEntityInfo}</div>`
               : nothing
           }
           ${
@@ -828,9 +845,14 @@ export class KNXEntitiesSuggestions extends LitElement {
     `;
   }
 
-  /** The entity a suggestion copies its configuration from, if it has one. */
-  private _templateEntityInfo(suggestion: EntitySuggestion): string | undefined {
-    const entityId = suggestion.metadata.template_entity_id;
+  /** The entity a suggestion copies its configuration of a platform from, if it has one. */
+  private _templateEntityInfo(
+    suggestion: EntitySuggestion,
+    platform: SupportedPlatform,
+  ): string | undefined {
+    const templateEntityIds = suggestion.metadata.template_entity_ids;
+    if (typeof templateEntityIds !== "object" || templateEntityIds === null) return undefined;
+    const entityId = (templateEntityIds as Record<string, unknown>)[platform];
     if (typeof entityId !== "string") return undefined;
     return this.knx.localize("suggestions_template_entity", {
       entity: this.hass.states[entityId]?.attributes.friendly_name ?? entityId,
@@ -841,16 +863,15 @@ export class KNXEntitiesSuggestions extends LitElement {
     return this.hass.localize(`component.${platform}.title`) || platform;
   }
 
-  private _platformSelector(suggestion: EntitySuggestion) {
-    return {
-      select: {
-        mode: "dropdown" as const,
-        options: suggestion.platform_options.map((platform) => ({
-          value: platform,
-          label: this._platformLabel(platform),
-        })),
-      },
-    };
+  private _platformOptions(suggestion: EntitySuggestion): HaSelectOption[] {
+    const offered = this._offeredPlatforms(suggestion);
+    return suggestion.platform_options.map((platform) => ({
+      value: platform,
+      label: this._platformLabel(platform),
+      iconPath: getPlatformStyle(platform).iconPath,
+      // filtered out by the platform filter
+      disabled: !offered.includes(platform),
+    }));
   }
 
   private _suggestionOfEvent(ev: Event): EntitySuggestion | undefined {
@@ -893,7 +914,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     const rowStates = { ...this._rowStates };
     this._selectableSuggestions().forEach((suggestion) => {
       if (!matches(suggestion)) return;
-      rowStates[suggestion.id] = { ...this._rowState(suggestion), selected };
+      rowStates[suggestion.id] = { ...this._storedRowState(suggestion), selected };
     });
     this._rowStates = rowStates;
   }
@@ -935,7 +956,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     this._updateRowState(suggestion, { name: (ev.target as HTMLInputElement).value });
   };
 
-  private _rowPlatformChanged = (ev: CustomEvent) => {
+  private _rowPlatformChanged = (ev: HaSelectSelectEvent<SupportedPlatform>) => {
     const suggestion = this._suggestionOfEvent(ev);
     if (!suggestion) return;
     this._updateRowState(suggestion, { platform: ev.detail.value });
@@ -998,7 +1019,12 @@ export class KNXEntitiesSuggestions extends LitElement {
             continue;
           }
           logger.debug("created entity", result.entity_id, "for", suggestion.id);
-          this._updateRowState(suggestion, { status: "created", selected: false });
+          this._updateRowState(suggestion, {
+            status: "created",
+            selected: false,
+            // the one it was created as - whatever is filtered later
+            platform: rowState.platform,
+          });
         } catch (err) {
           logger.error("Error creating entity", err);
           this._updateRowState(suggestion, {
@@ -1169,13 +1195,16 @@ export class KNXEntitiesSuggestions extends LitElement {
       flex-wrap: wrap;
       align-items: center;
       gap: 8px 16px;
+      padding-bottom: 8px;
 
       & ha-input {
         flex-grow: 1;
         min-width: 200px;
+        /* its space below would push the field off the center line of the row */
+        --ha-input-padding-bottom: 0;
       }
 
-      & ha-selector-select {
+      & ha-select {
         min-width: 140px;
       }
     }

@@ -126,7 +126,8 @@ export interface EntitySuggestionProviderHints {
   // added by https://github.com/home-assistant/core/pull/192342
   fn?: FunctionProviderHints;
   // suggestions for channels wired like an existing entity;
-  // `metadata.template_entity_id` of its suggestions is that entity
+  // `metadata.template_entity_ids` of its suggestions maps each of their
+  // platforms to that entity - or to null
   cfg?: ExistingConfigProviderHints;
   // providers this panel doesn't know yet are listed generically
   [providerId: string]: SuggestionProviderHints | undefined;
