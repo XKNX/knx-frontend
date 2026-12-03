@@ -98,6 +98,19 @@ afterEach(() => {
 });
 
 describe("knx-group-address-selector", () => {
+  it("focuses the send address input", async () => {
+    const { element } = await createSelector({});
+    const single = element.shadowRoot!.querySelector("knx-single-address-selector") as any;
+    await single.updateComplete;
+    const input = single.shadowRoot.querySelector("ha-input") as HTMLElement;
+    const focus = vi.fn();
+    input.focus = focus;
+
+    element.focus();
+
+    expect(focus).toHaveBeenCalledOnce();
+  });
+
   describe("with a DPT derived from the group address", () => {
     it("narrows the search to that DPT by default", async () => {
       const selector = await createSelector({});

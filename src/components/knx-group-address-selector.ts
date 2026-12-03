@@ -2,7 +2,7 @@ import { mdiAlertCircleOutline, mdiClose, mdiInformationOutline } from "@mdi/js"
 import type { TemplateResult, PropertyValues, HTMLTemplateResult } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { consume } from "@lit/context";
-import { customElement, property, state } from "lit/decorators";
+import { customElement, property, query, state } from "lit/decorators";
 import { classMap } from "lit/directives/class-map";
 import memoize from "memoize-one";
 
@@ -176,6 +176,13 @@ export class GroupAddressSelector extends LitElement {
     this._validGADropTarget = this._dragDropContext?.groupAddress
       ? this.filteredGroupAddresses.includes(this._dragDropContext.groupAddress)
       : undefined;
+  }
+
+  @query("knx-single-address-selector") private _firstAddressSelector?: HTMLElement;
+
+  /** Focuses the first address input, so `autofocus` works in dialogs. */
+  public override focus(options?: FocusOptions): void {
+    this._firstAddressSelector?.focus(options);
   }
 
   protected render(): TemplateResult {

@@ -93,6 +93,7 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
           .content=${this._backendLocalize("description")}
         ></ha-markdown>
         <knx-group-address-selector
+          autofocus
           .hass=${this.hass}
           .knx=${this.knx}
           .label=${this.knx.localize("component.knx.config_panel.common.group_address")}
