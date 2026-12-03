@@ -1,0 +1,114 @@
+---
+name: update-ha-frontend
+description: Updates the homeassistant-frontend submodule with script/upgrade-frontend and adapts this repository to upstream changes in build scripts and used components. Use when asked to update, upgrade or bump the HA frontend. Takes an optional upstream tag.
+---
+
+# Update the Home Assistant frontend
+
+Bump the `homeassistant-frontend` submodule and bring this repository back in line with it.
+An optional argument is the upstream tag to update to; without one the latest tag is used.
+
+## 1. Run the script
+
+```bash
+git submodule update --init
+script/upgrade-frontend [tag]
+```
+
+Note the old and new tag the script prints. If it reports that the submodule is already on
+the requested tag, stop and say so - there is nothing to do. Without an argument the script
+takes the newest upstream tag, which can be a beta; name the tag in the summary.
+
+Do not use `make update-submodule`: it re-clones the submodule onto upstream's `dev` branch.
+
+The script updates the submodule, `.nvmrc`, `.browserslistrc`, `package.json`,
+`pnpm-workspace.yaml` and the lockfile. Never edit files inside `homeassistant-frontend/`.
+
+### Node version
+
+The script installs dependencies before anything can switch Node, so compare `node -v`
+with `.nvmrc` once it has finished. If they differ and nvm is installed, switch and
+reinstall so the build and tests run on the version upstream uses:
+
+```bash
+. "$NVM_DIR/nvm.sh" && nvm install && nvm use && pnpm install
+```
+
+nvm is a shell function, so it has to be sourced in every command that needs it - prefix the
+verification commands in step 5 the same way. Without nvm, carry on with the installed Node
+and mention the mismatch in the summary.
+
+## 2. Check the dependency overrides
+
+`script/merge_requirements.js` replaces the dependencies with upstream's and then applies
+`dependenciesOverride` / `devDependenciesOverride` from `package.json`. Compare every
+override with `homeassistant-frontend/package.json`:
+
+- Not in upstream: a KNX-only dependency, keep it.
+- In upstream at the same or a newer version: the override now holds the package back. Drop
+  it unless `git log -S'"<package>"' -- package.json` shows a reason that still applies, then
+  run `node script/merge_requirements.js && pnpm install && pnpm dedupe`.
+
+When upstream removed a package that KNX code or build scripts still import, port upstream's
+replacement instead of re-adding the package.
+
+## 3. Adapt mirrored build files
+
+These files are adapted copies of upstream's and are not touched by the script:
+`build-scripts/`, `rspack.config.cjs`, `gulpfile.js`, `eslint.config.mjs`, `tsconfig.json`,
+`vitest.config.ts`.
+
+Inside the submodule, diff the same paths between the two tags:
+
+```bash
+git diff <old> <new> -- build-scripts rspack.config.cjs gulpfile.js eslint.config.mjs tsconfig.json vitest.config.ts
+```
+
+Apply each upstream change to the local counterpart where it applies. The local copies only
+build the KNX panel, so changes to the app, demo, cast, gallery, landing page or e2e targets
+are skipped. Keep line endings as they are - `tsconfig.json` uses CRLF.
+
+`build-scripts/stubs.cjs` replaces upstream modules by path. Check that every `ha(...)` and
+`haDirectory(...)` path still exists under `homeassistant-frontend/src/` - a stub whose
+target moved matches nothing, silently, and the panel grows.
+
+## 4. Adapt to changed components
+
+List the upstream files that changed between the tags and intersect them with what this
+repository imports (`@ha/...` maps to `homeassistant-frontend/src/...`; also check
+`@home-assistant/components` if `homeassistant-frontend/packages` changed). Read the diff of
+every match and fix KNX code where an API was renamed, removed or changed in behaviour.
+
+Translation keys from Home Assistant are resolved at runtime, so `tsc` does not catch
+renamed or removed ones - check `src/translations/en.json` in the upstream diff against the
+`ui.*` keys used here.
+
+Do not adopt new upstream features on your own. List the ones that could be useful for the
+KNX panel in the summary and let the maintainer decide.
+
+## 5. Verify
+
+Build first: `tsc` fails until the build has generated the icon and translation JSON files.
+
+```bash
+pnpm run build
+pnpm run lint
+pnpm test
+```
+
+`lint:lit` prints warnings; only errors matter. Report anything that fails. None of these exercise the panel inside Home Assistant; say in
+the summary that this smoke test is still open.
+
+## 6. Commit
+
+Commit as `Update HA frontend to <new tag>`. Keep follow-up changes that go beyond what the
+update requires in separate commits. Open a pull request only when asked; its description
+links `https://github.com/home-assistant/frontend/compare/<old>..<new>` and lists what was
+adapted, what needed no change, and the optional new features found in step 4.
+
+## Keep this skill current
+
+This file describes the repository as it was when the skill was last touched. When a step
+no longer matches - a script, file or command was renamed, a mirrored file was added or
+dropped, a check became pointless or a new pitfall cost time during the update - correct the
+skill in a separate commit of the same branch and mention it in the summary.
