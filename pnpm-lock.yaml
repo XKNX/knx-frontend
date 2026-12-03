@@ -292,8 +292,8 @@ importers:
         specifier: 2.1.2
         version: 2.1.2
       '@lit/task':
-        specifier: 1.0.2
-        version: 1.0.2
+        specifier: 1.0.3
+        version: 1.0.3
       '@maplibre/maplibre-gl-leaflet':
         specifier: 0.1.4
         version: 0.1.4(@types/leaflet@1.9.22)(leaflet@1.9.4)(maplibre-gl@6.19.0)
@@ -2332,8 +2332,8 @@ packages:
   '@lit/reactive-element@2.1.2':
     resolution: {integrity: sha512-pbCDiVMnne1lYUIaYNN5wrwQXDtHaYtg7YEFPeW+hws6U47WeFvISGUWekPGKWOP1ygrs0ef0o1VJMk1exos5A==}
 
-  '@lit/task@1.0.2':
-    resolution: {integrity: sha512-ofj/fahKhhS1SpbPSC57OMo2BXMxHG/y4sxH/ahWzXT5dh1kxjex7WqbL8ammb6zIlqbFCj6z2aGFYOh/qCQ+g==}
+  '@lit/task@1.0.3':
+    resolution: {integrity: sha512-1gJGJl8WON+2j0y9xfcD+XsS1rvcy3XDgsIhcdUW++yTR8ESjZW6o7dn8M8a4SZM8NnJe6ynS2cKWwsbfLOurg==}
 
   '@lokalise/node-api@17.0.1':
     resolution: {integrity: sha512-CI2jlIpR5G7z1/pU4wxAKM1uQJllwhN3mXJvMNCsHj6e369W+w55HTQ/n+oiKYx3tC6hosTOvDuLnzWn8yJFSg==}
@@ -10239,7 +10239,7 @@ snapshots:
     dependencies:
       '@lit-labs/ssr-dom-shim': 1.6.0
 
-  '@lit/task@1.0.2':
+  '@lit/task@1.0.3':
     dependencies:
       '@lit/reactive-element': 2.1.2
 
