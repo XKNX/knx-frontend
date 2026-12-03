@@ -680,10 +680,12 @@ export class KNXEntitiesSuggestions extends LitElement {
     tooltip.textContent = chip.dataset.gaName ?? "";
     tooltip.anchor = chip;
     tooltip.open = true;
+    chip.classList.add("active");
     window.addEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
   }
 
   private _hideGaTooltip(): void {
+    this._gaTooltipChip?.classList.remove("active");
     this._gaTooltipChip = undefined;
     window.removeEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
     if (this._gaTooltip?.open) {
@@ -1207,6 +1209,13 @@ export class KNXEntitiesSuggestions extends LitElement {
       font-family: var(--ha-font-family-code, monospace);
       cursor: default;
       -webkit-tap-highlight-color: transparent;
+      transition: background-color 150ms ease-in-out;
+
+      /* the chip the tooltip is shown for */
+      &.active {
+        background-color: rgba(var(--rgb-primary-color), 0.2);
+        color: var(--primary-text-color);
+      }
     }
 
     .row-actions {
