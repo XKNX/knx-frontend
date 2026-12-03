@@ -9,7 +9,7 @@ import {
 } from "@mdi/js";
 import type { TemplateResult } from "lit";
 import { LitElement, html, css, nothing } from "lit";
-import { customElement, property, state } from "lit/decorators";
+import { customElement, property, query, state } from "lit/decorators";
 import { consume } from "@lit/context";
 import { Task } from "@lit/task";
 import { repeat } from "lit/directives/repeat";
@@ -25,6 +25,8 @@ import "@ha/components/ha-label";
 import "@ha/components/ha-selector/ha-selector-select";
 import "@ha/components/ha-spinner";
 import "@ha/components/ha-svg-icon";
+import "@ha/components/ha-tooltip";
+import type { HaTooltip } from "@ha/components/ha-tooltip";
 import "@ha/components/input/ha-input";
 import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
@@ -158,6 +160,14 @@ export class KNXEntitiesSuggestions extends LitElement {
   // notes about the sources and the parser version - hidden once a filter is set,
   // from then on only the user brings them back
   @state() private _showInfo = true;
+
+  // one tooltip shared by all group address chips - it is moved to the active chip
+  @query(".ga-tooltip") private _gaTooltip?: HaTooltip;
+
+  // the chip the tooltip is shown for
+  private _gaTooltipChip?: HTMLElement;
+
+  private _gaTooltipHiding?: Promise<void>;
 
   // only one filter is expanded at a time
   @state() private _expandedFilter: FilterKey | null = "platform";
@@ -583,6 +593,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         (provider) => provider.providerId,
         (provider) => this._renderProviderSuggestions(provider),
       )}
+      <ha-tooltip class="ga-tooltip" trigger="manual"></ha-tooltip>
       <div class="footer">
         <ha-button
           size="l"
@@ -655,6 +666,60 @@ export class KNXEntitiesSuggestions extends LitElement {
     `;
   }
 
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._hideGaTooltip();
+  }
+
+  private async _showGaTooltip(chip: HTMLElement): Promise<void> {
+    this._gaTooltipChip = chip;
+    // the tooltip has to finish hiding before it can be shown again - eg. when moving to the next chip
+    await this._gaTooltipHiding;
+    const tooltip = this._gaTooltip;
+    if (!tooltip || this._gaTooltipChip !== chip) return;
+    tooltip.textContent = chip.dataset.gaName ?? "";
+    tooltip.anchor = chip;
+    tooltip.open = true;
+    chip.classList.add("active");
+    window.addEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
+  }
+
+  private _hideGaTooltip(): void {
+    this._gaTooltipChip?.classList.remove("active");
+    this._gaTooltipChip = undefined;
+    window.removeEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
+    if (this._gaTooltip?.open) {
+      this._gaTooltipHiding = this._gaTooltip.hide();
+    }
+  }
+
+  // mouse: show immediately on hover
+  private _gaChipPointerEnter = (ev: PointerEvent): void => {
+    if (ev.pointerType !== "mouse") return;
+    this._showGaTooltip(ev.currentTarget as HTMLElement);
+  };
+
+  private _gaChipPointerLeave = (ev: PointerEvent): void => {
+    if (ev.pointerType !== "mouse") return;
+    this._hideGaTooltip();
+  };
+
+  // touch / pen: toggle on tap
+  private _gaChipClick = (ev: PointerEvent): void => {
+    if (ev.pointerType === "mouse") return;
+    const chip = ev.currentTarget as HTMLElement;
+    if (this._gaTooltipChip === chip) {
+      this._hideGaTooltip();
+    } else {
+      this._showGaTooltip(chip);
+    }
+  };
+
+  private _gaTooltipOutsidePointerDown = (ev: PointerEvent): void => {
+    if (this._gaTooltipChip && ev.composedPath().includes(this._gaTooltipChip)) return;
+    this._hideGaTooltip();
+  };
+
   private _renderRow(suggestion: EntitySuggestion): TemplateResult {
     const rowState = this._rowState(suggestion);
     const platformSuggestion = suggestion.suggestions[rowState.platform]!;
@@ -712,7 +777,15 @@ export class KNXEntitiesSuggestions extends LitElement {
           <div class="row-secondary">
             <span class="channel-name">${suggestion.secondary_info}</span>
             ${platformSuggestion.matched_group_addresses.map(
-              (ga) => html`<span class="ga-chip" title=${ga.name}>${ga.address}</span>`,
+              (ga) =>
+                html`<span
+                  class="ga-chip"
+                  data-ga-name=${ga.name}
+                  @pointerenter=${this._gaChipPointerEnter}
+                  @pointerleave=${this._gaChipPointerLeave}
+                  @click=${this._gaChipClick}
+                  >${ga.address}</span
+                >`,
             )}
           </div>
           ${
@@ -1134,6 +1207,15 @@ export class KNXEntitiesSuggestions extends LitElement {
       border-radius: 10px;
       padding: 1px 8px;
       font-family: var(--ha-font-family-code, monospace);
+      cursor: default;
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 150ms ease-in-out;
+
+      /* the chip the tooltip is shown for */
+      &.active {
+        background-color: rgba(var(--rgb-primary-color), 0.2);
+        color: var(--primary-text-color);
+      }
     }
 
     .row-actions {
