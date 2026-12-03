@@ -21,6 +21,20 @@ the requested tag, stop and say so - there is nothing to do.
 The script updates the submodule, `.nvmrc`, `.browserslistrc`, `package.json`,
 `pnpm-workspace.yaml` and the lockfile. Never edit files inside `homeassistant-frontend/`.
 
+### Node version
+
+The script installs dependencies before anything can switch Node, so compare `node -v`
+with `.nvmrc` once it has finished. If they differ and nvm is installed, switch and
+reinstall so the build and tests run on the version upstream uses:
+
+```bash
+. "$NVM_DIR/nvm.sh" && nvm install && nvm use && pnpm install
+```
+
+nvm is a shell function, so it has to be sourced in every command that needs it - prefix the
+verification commands in step 4 the same way. Without nvm, carry on with the installed Node
+and mention the mismatch in the summary.
+
 ## 2. Adapt mirrored build files
 
 These files are adapted copies of upstream's and are not touched by the script:
@@ -61,8 +75,7 @@ pnpm run lint
 pnpm test
 ```
 
-`lint:lit` prints warnings; only errors matter. Report anything that fails, and whether the
-Node version in use differs from `.nvmrc`.
+`lint:lit` prints warnings; only errors matter. Report anything that fails.
 
 ## 5. Commit
 
