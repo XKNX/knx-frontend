@@ -22,7 +22,8 @@ import "@ha/components/ha-card";
 import "@ha/components/ha-checkbox";
 import "@ha/components/ha-icon-button";
 import "@ha/components/ha-label";
-import type { HaSelectSelectEvent } from "@ha/components/ha-select";
+import "@ha/components/ha-select";
+import type { HaSelectOption, HaSelectSelectEvent } from "@ha/components/ha-select";
 import "@ha/components/ha-spinner";
 import "@ha/components/ha-svg-icon";
 import "@ha/components/input/ha-input";
@@ -30,7 +31,6 @@ import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import type { HomeAssistant, Route } from "@ha/types";
 
-import "../components/knx-platform-select";
 import "../components/knx-sticky-expansion-panel";
 import "../components/data-table/filter/knx-list-filter";
 import "../layouts/knx-tabs-subpage-data";
@@ -688,16 +688,15 @@ export class KNXEntitiesSuggestions extends LitElement {
             ${
               suggestion.platform_options.length > 1
                 ? html`
-                    <knx-platform-select
+                    <ha-select
                       data-suggestion-id=${suggestion.id}
-                      .hass=${this.hass}
                       .label=${this.knx.localize("suggestions_platform")}
                       .disabled=${this._creating || done}
-                      .platforms=${suggestion.platform_options}
+                      .options=${this._platformOptions(suggestion)}
                       .value=${rowState.platform}
                       required
                       @selected=${this._rowPlatformChanged}
-                    ></knx-platform-select>
+                    ></ha-select>
                   `
                 : html`
                     <span class="platform">
@@ -772,6 +771,14 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   private _platformLabel(platform: SupportedPlatform): string {
     return this.hass.localize(`component.${platform}.title`) || platform;
+  }
+
+  private _platformOptions(suggestion: EntitySuggestion): HaSelectOption[] {
+    return suggestion.platform_options.map((platform) => ({
+      value: platform,
+      label: this._platformLabel(platform),
+      iconPath: getPlatformStyle(platform).iconPath,
+    }));
   }
 
   private _suggestionOfEvent(ev: Event): EntitySuggestion | undefined {
@@ -1099,7 +1106,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         --ha-input-padding-bottom: 0;
       }
 
-      & knx-platform-select {
+      & ha-select {
         min-width: 140px;
       }
     }
