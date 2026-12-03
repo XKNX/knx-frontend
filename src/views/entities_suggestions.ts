@@ -666,7 +666,7 @@ export class KNXEntitiesSuggestions extends LitElement {
           entities: suggestion.existing_entity_ids.join(", "),
         })
       : undefined;
-    const templateEntityInfo = this._templateEntityInfo(suggestion);
+    const templateEntityInfo = this._templateEntityInfo(suggestion, rowState.platform);
     return html`
       <div class="row">
         <ha-checkbox
@@ -717,7 +717,7 @@ export class KNXEntitiesSuggestions extends LitElement {
           </div>
           ${
             templateEntityInfo
-              ? html`<div class="row-secondary">${templateEntityInfo}</div>`
+              ? html`<div class="row-secondary template-entity">${templateEntityInfo}</div>`
               : nothing
           }
           ${
@@ -755,9 +755,14 @@ export class KNXEntitiesSuggestions extends LitElement {
     `;
   }
 
-  /** The entity a suggestion copies its configuration from, if it has one. */
-  private _templateEntityInfo(suggestion: EntitySuggestion): string | undefined {
-    const entityId = suggestion.metadata.template_entity_id;
+  /** The entity a suggestion copies its configuration of a platform from, if it has one. */
+  private _templateEntityInfo(
+    suggestion: EntitySuggestion,
+    platform: SupportedPlatform,
+  ): string | undefined {
+    const templateEntityIds = suggestion.metadata.template_entity_ids;
+    if (typeof templateEntityIds !== "object" || templateEntityIds === null) return undefined;
+    const entityId = (templateEntityIds as Record<string, unknown>)[platform];
     if (typeof entityId !== "string") return undefined;
     return this.knx.localize("suggestions_template_entity", {
       entity: this.hass.states[entityId]?.attributes.friendly_name ?? entityId,

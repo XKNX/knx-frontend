@@ -202,6 +202,65 @@ describe("KNXEntitiesSuggestions", () => {
     expect(host.querySelector(".info-card")).not.toBeNull();
   });
 
+  it("shows the template entity of the platform selected in the row", () => {
+    const platformSuggestion = { knx: {}, matched_group_addresses: [], unmatched: [] };
+    const multiPlatform = {
+      ...suggestion("cfg_1.0.10_Channel B", "cfg", "1.0.10", "Actuator"),
+      platform_options: ["switch", "light"],
+      suggestions: { switch: platformSuggestion, light: platformSuggestion },
+      metadata: { template_entity_ids: { switch: "switch.socket", light: "light.ceiling" } },
+    } as unknown as EntitySuggestion;
+    const partial = {
+      ...multiPlatform,
+      id: "cfg_1.0.10_Channel C",
+      metadata: { template_entity_ids: { switch: null } },
+    };
+    const { view, host, update } = draw({
+      suggestions: [
+        multiPlatform,
+        partial,
+        // a backend not sending the map
+        suggestion("cfg_1.0.10_Channel D", "cfg", "1.0.10", "Actuator"),
+      ],
+      providers: { cfg: { state: "ok" } },
+    });
+    view.hass = {
+      ...view.hass,
+      states: { "light.ceiling": { attributes: { friendly_name: "Ceiling" } } },
+    } as unknown as HomeAssistant;
+    update();
+    const templateInfos = () =>
+      [...host.querySelectorAll(".row")].map(
+        (row) => row.querySelector(".template-entity")?.textContent ?? null,
+      );
+    // the view localizes to the key - the row has the line or it doesn't
+    expect(templateInfos()).toEqual(["suggestions_template_entity", null, null]);
+    const localized: (string | undefined)[] = [];
+    view.knx = {
+      localize: (key: string, values?: Record<string, string>) => {
+        if (key === "suggestions_template_entity") localized.push(values?.entity);
+        return key;
+      },
+    } as unknown as KNX;
+    update();
+    expect(localized).toEqual(["switch.socket"]);
+
+    const selectPlatform = (id: string, value: string) => {
+      host
+        .querySelector(`ha-selector-select[data-suggestion-id="${id}"]`)!
+        .dispatchEvent(new CustomEvent("value-changed", { detail: { value } }));
+      localized.length = 0;
+      update();
+    };
+    selectPlatform(multiPlatform.id, "light");
+    expect(templateInfos()).toEqual(["suggestions_template_entity", null, null]);
+    expect(localized).toEqual(["Ceiling"]);
+    // no template for the platform switched to
+    selectPlatform(partial.id, "light");
+    expect(templateInfos()).toEqual(["suggestions_template_entity", null, null]);
+    expect(localized).toEqual(["Ceiling"]);
+  });
+
   it("offers a filter only if it has options to choose from", () => {
     const { view } = draw(RESULT);
     const keys = () =>
