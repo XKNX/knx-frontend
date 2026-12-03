@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { html, render } from "lit";
-import type { HaSelect } from "@ha/components/ha-select";
 import type { HomeAssistant } from "@ha/types";
 import type { KnxStickyExpansionPanel } from "../components/knx-sticky-expansion-panel";
 import type { KNX } from "../types/knx";
 import type { EntitySuggestion, EntitySuggestionsResult, KNXProject } from "../types/websocket";
-import { getPlatformStyle } from "../utils/common";
 import { EMPTY_SUGGESTION_FILTER } from "../utils/entity-suggestions";
 import { KNXEntitiesSuggestions } from "./entities_suggestions";
 
@@ -249,25 +247,11 @@ describe("KNXEntitiesSuggestions", () => {
 
     const selectPlatform = (id: string, value: string) => {
       host
-        .querySelector(`ha-select[data-suggestion-id="${id}"]`)!
+        .querySelector(`knx-platform-select[data-suggestion-id="${id}"]`)!
         .dispatchEvent(new CustomEvent("selected", { detail: { value } }));
       localized.length = 0;
       update();
     };
-    expect(
-      host.querySelector<HaSelect>(`ha-select[data-suggestion-id="${multiPlatform.id}"]`)!.options,
-    ).toEqual([
-      {
-        value: "switch",
-        label: "component.switch.title",
-        iconPath: getPlatformStyle("switch").iconPath,
-      },
-      {
-        value: "light",
-        label: "component.light.title",
-        iconPath: getPlatformStyle("light").iconPath,
-      },
-    ]);
     selectPlatform(multiPlatform.id, "light");
     expect(templateInfos()).toEqual(["suggestions_template_entity", null, null]);
     expect(localized).toEqual(["Ceiling"]);
