@@ -169,7 +169,8 @@ export class KNXEntitiesSuggestions extends LitElement {
     task: () => getEntitySuggestions(this.hass),
   });
 
-  private _rowState(suggestion: EntitySuggestion): RowState {
+  /** The state of a row as the user left it - whatever is filtered. */
+  private _storedRowState(suggestion: EntitySuggestion): RowState {
     return (
       this._rowStates[suggestion.id] ?? {
         selected: !suggestion.existing_entity_ids.length,
@@ -178,6 +179,22 @@ export class KNXEntitiesSuggestions extends LitElement {
         status: "idle",
       }
     );
+  }
+
+  /** The state of a row as shown - its platform is one the platform filter includes. */
+  private _rowState(suggestion: EntitySuggestion): RowState {
+    const rowState = this._storedRowState(suggestion);
+    const platforms = this._offeredPlatforms(suggestion);
+    if (rowState.status === "created" || platforms.includes(rowState.platform)) return rowState;
+    return { ...rowState, platform: platforms[0] };
+  }
+
+  /** The platforms of a suggestion to choose from - a platform filter excludes the others. */
+  private _offeredPlatforms(suggestion: EntitySuggestion): SupportedPlatform[] {
+    const filter = this._filter.platform;
+    if (!filter.length) return suggestion.platform_options;
+    const platforms = suggestion.platform_options.filter((platform) => filter.includes(platform));
+    return platforms.length ? platforms : suggestion.platform_options;
   }
 
   /** What every suggestion can be filtered by - key: suggestion id. */
@@ -226,7 +243,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   private _updateRowState(suggestion: EntitySuggestion, update: Partial<RowState>) {
     this._rowStates = {
       ...this._rowStates,
-      [suggestion.id]: { ...this._rowState(suggestion), ...update },
+      [suggestion.id]: { ...this._storedRowState(suggestion), ...update },
     };
   }
 
@@ -686,7 +703,7 @@ export class KNXEntitiesSuggestions extends LitElement {
               @change=${this._rowNameChanged}
             ></ha-input>
             ${
-              suggestion.platform_options.length > 1
+              !done && this._offeredPlatforms(suggestion).length > 1
                 ? html`
                     <ha-select
                       data-suggestion-id=${suggestion.id}
@@ -774,7 +791,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   }
 
   private _platformOptions(suggestion: EntitySuggestion): HaSelectOption[] {
-    return suggestion.platform_options.map((platform) => ({
+    return this._offeredPlatforms(suggestion).map((platform) => ({
       value: platform,
       label: this._platformLabel(platform),
       iconPath: getPlatformStyle(platform).iconPath,
@@ -821,7 +838,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     const rowStates = { ...this._rowStates };
     this._selectableSuggestions().forEach((suggestion) => {
       if (!matches(suggestion)) return;
-      rowStates[suggestion.id] = { ...this._rowState(suggestion), selected };
+      rowStates[suggestion.id] = { ...this._storedRowState(suggestion), selected };
     });
     this._rowStates = rowStates;
   }
@@ -926,7 +943,12 @@ export class KNXEntitiesSuggestions extends LitElement {
             continue;
           }
           logger.debug("created entity", result.entity_id, "for", suggestion.id);
-          this._updateRowState(suggestion, { status: "created", selected: false });
+          this._updateRowState(suggestion, {
+            status: "created",
+            selected: false,
+            // the one it was created as - whatever is filtered later
+            platform: rowState.platform,
+          });
         } catch (err) {
           logger.error("Error creating entity", err);
           this._updateRowState(suggestion, {
