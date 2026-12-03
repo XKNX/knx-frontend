@@ -261,11 +261,13 @@ describe("KNXEntitiesSuggestions", () => {
         value: "switch",
         label: "component.switch.title",
         iconPath: getPlatformStyle("switch").iconPath,
+        disabled: false,
       },
       {
         value: "light",
         label: "component.light.title",
         iconPath: getPlatformStyle("light").iconPath,
+        disabled: false,
       },
     ]);
     selectPlatform(multiPlatform.id, "light");
@@ -298,7 +300,11 @@ describe("KNXEntitiesSuggestions", () => {
       update();
     };
     const select = () => host.querySelector<HaSelect>(".row ha-select");
-    const offered = () => select()?.options?.map((option) => (option as HaSelectOption).value);
+    // every platform is listed - the ones filtered out are disabled
+    const offered = () =>
+      (select()!.options as HaSelectOption[])
+        .filter((option) => !option.disabled)
+        .map((option) => option.value);
     const platform = () => view["_rowState"](multiPlatform).platform;
     const templateInfo = () => host.querySelector(".row .template-entity");
     expect(offered()).toEqual(["light", "switch", "fan"]);
@@ -315,10 +321,9 @@ describe("KNXEntitiesSuggestions", () => {
       platformSuggestion.knx,
     );
 
-    // a single platform left has nothing to choose from
     filterPlatforms(["fan"]);
-    expect(select()).toBeNull();
-    expect(host.querySelector(".row .platform")!.textContent).toContain("component.fan.title");
+    expect(select()!.options).toHaveLength(3);
+    expect(offered()).toEqual(["fan"]);
     expect(platform()).toBe("fan");
     // selecting the row doesn't make the platform shown the choice of the user
     const checkbox = host.querySelector<HTMLInputElement>(".row ha-checkbox")!;

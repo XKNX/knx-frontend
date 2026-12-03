@@ -189,7 +189,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     return { ...rowState, platform: platforms[0] };
   }
 
-  /** The platforms of a suggestion to choose from - a platform filter excludes the others. */
+  /** The platforms of a suggestion to choose from - a platform filter disables the others. */
   private _offeredPlatforms(suggestion: EntitySuggestion): SupportedPlatform[] {
     const filter = this._filter.platform;
     if (!filter.length) return suggestion.platform_options;
@@ -703,7 +703,7 @@ export class KNXEntitiesSuggestions extends LitElement {
               @change=${this._rowNameChanged}
             ></ha-input>
             ${
-              !done && this._offeredPlatforms(suggestion).length > 1
+              suggestion.platform_options.length > 1
                 ? html`
                     <ha-select
                       data-suggestion-id=${suggestion.id}
@@ -791,10 +791,13 @@ export class KNXEntitiesSuggestions extends LitElement {
   }
 
   private _platformOptions(suggestion: EntitySuggestion): HaSelectOption[] {
-    return this._offeredPlatforms(suggestion).map((platform) => ({
+    const offered = this._offeredPlatforms(suggestion);
+    return suggestion.platform_options.map((platform) => ({
       value: platform,
       label: this._platformLabel(platform),
       iconPath: getPlatformStyle(platform).iconPath,
+      // filtered out by the platform filter
+      disabled: !offered.includes(platform),
     }));
   }
 
