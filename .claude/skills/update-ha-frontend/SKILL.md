@@ -105,3 +105,10 @@ Commit as `Update HA frontend to <new tag>`. Keep follow-up changes that go beyo
 update requires in separate commits. Open a pull request only when asked; its description
 links `https://github.com/home-assistant/frontend/compare/<old>..<new>` and lists what was
 adapted, what needed no change, and the optional new features found in step 4.
+
+## Keep this skill current
+
+This file describes the repository as it was when the skill was last touched. When a step
+no longer matches - a script, file or command was renamed, a mirrored file was added or
+dropped, a check became pointless or a new pitfall cost time during the update - correct the
+skill in a separate commit of the same branch and mention it in the summary.
