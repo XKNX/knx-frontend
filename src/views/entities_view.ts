@@ -12,7 +12,7 @@ import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators";
 
-import type { HassEntity } from "home-assistant-js-websocket";
+import type { HassEntityState } from "home-assistant-js-websocket";
 import memoize from "memoize-one";
 
 import "@ha/components/data-table/ha-data-table-labels";
@@ -71,7 +71,7 @@ import type { EntityStates } from "../utils/entity-states";
 const logger = new KNXLogger("knx-entities-view");
 
 export interface EntityRow extends EntityRegistryEntry {
-  entityState?: HassEntity;
+  entityState?: HassEntityState;
   friendly_name: string;
   device_name: string;
   area_name: string;
@@ -202,7 +202,7 @@ export class KNXEntitiesView extends LitElement {
       entityStates: EntityStates,
     ): EntityRow[] =>
       entries.map((entry) => {
-        const entityState: HassEntity | undefined = entityStates[entry.entity_id]; // undefined for disabled entities
+        const entityState: HassEntityState | undefined = entityStates[entry.entity_id]; // undefined for disabled entities
         const device = entry.device_id ? this.hass.devices[entry.device_id] : undefined;
         const areaId = entry.area_id ?? device?.area_id;
         const area = areaId ? this.hass.areas[areaId] : undefined;
