@@ -1,6 +1,6 @@
-import type { HassEntities, HassEntity } from "home-assistant-js-websocket";
+import type { HassEntityStates, HassEntityState } from "home-assistant-js-websocket";
 
-export type EntityStates = Record<string, HassEntity | undefined>;
+export type EntityStates = Record<string, HassEntityState | undefined>;
 
 /**
  * Picks the state objects of the given entities out of `hass.states`.
@@ -12,7 +12,7 @@ export type EntityStates = Record<string, HassEntity | undefined>;
  */
 export const selectEntityStates = (
   entityIds: string[],
-  states: HassEntities,
+  states: HassEntityStates,
   previous: EntityStates = {},
 ): EntityStates => {
   const unchanged =
