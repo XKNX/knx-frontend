@@ -90,3 +90,19 @@ describe("KNXCreateEntity YAML mode shortcut", () => {
     expect((editor as any)._yamlErrors).toBeUndefined();
   });
 });
+
+describe("KNXCreateEntity area", () => {
+  it("sends no area for an entity named after its device - it takes the device's area", () => {
+    const view = new KNXCreateEntity();
+    const options = (entity: Record<string, unknown>) => {
+      Reflect.set(view, "_config", { entity, knx: {} });
+      Reflect.set(view, "_registry", { area_from_space: "room" });
+      return view["_registryOptions"]();
+    };
+    expect(options({ device_info: null, name: "Light" })).toEqual({ area_from_space: "room" });
+    expect(options({ device_info: "knx_device", name: "Light" })).toEqual({
+      area_from_space: "room",
+    });
+    expect(options({ device_info: "knx_device", name: "" })).toBeUndefined();
+  });
+});

@@ -23,6 +23,15 @@ export interface EntityData {
 export interface CreateEntityData {
   platform: SupportedPlatform;
   data: EntityData;
+  // applied once to the registry entry of a new entity - added by
+  // https://github.com/home-assistant/core/pull/195147
+  registry?: EntityRegistryOptions;
+}
+
+export interface EntityRegistryOptions {
+  // only one of both - an existing area, or the area of a space of the project to get or create
+  area_id?: string;
+  area_from_space?: string;
 }
 
 export interface UpdateEntityData extends CreateEntityData {

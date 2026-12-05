@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
 import type { HaSelect, HaSelectOption } from "@ha/components/ha-select";
 import type { HomeAssistant } from "@ha/types";
 import type { KnxStickyExpansionPanel } from "../components/knx-sticky-expansion-panel";
 import type { KNX } from "../types/knx";
-import type { EntitySuggestion, EntitySuggestionsResult, KNXProject } from "../types/websocket";
+import type {
+  EntitySuggestion,
+  EntitySuggestionsResult,
+  KNXProject,
+  ProjectArea,
+} from "../types/websocket";
 import { getPlatformStyle } from "../utils/common";
 import { EMPTY_SUGGESTION_FILTER } from "../utils/entity-suggestions";
 import { KNXEntitiesSuggestions } from "./entities_suggestions";
@@ -397,5 +402,129 @@ describe("KNXEntitiesSuggestions", () => {
     view["_toggleInfo"]();
     view["_clearFilters"]();
     expect(shown()).toBe(false);
+  });
+
+  describe("areas", () => {
+    const withArea = (id: string, area: EntitySuggestion["suggested_area"]): EntitySuggestion => ({
+      ...suggestion(id, "fn", "space", "Room"),
+      space_id: `space_${id}`,
+      suggested_area: area,
+    });
+    const AREA_RESULT: EntitySuggestionsResult = {
+      suggestions: [
+        // eg. a segment of the room
+        withArea("new", { name: "Kitchen", floor: "Ground floor", area_id: null }),
+        withArea("existing", { name: "Bath", floor: null, area_id: "bath" }),
+        withArea("none", null),
+        // a backend without suggested areas
+        suggestion("old", "fn", "space", "Room"),
+      ],
+      providers: { fn: { state: "ok" } },
+    };
+    const PROJECT_AREAS: ProjectArea[] = [
+      { space_id: "room_kitchen", name: "Kitchen", floor: "Ground floor", area_id: null },
+      { space_id: "room_bath", name: "Bath", floor: null, area_id: "bath" },
+    ];
+
+    /** `projectAreas` null like a backend without `knx/get_suggested_areas` */
+    const drawAreas = (projectAreas: ProjectArea[] | null = PROJECT_AREAS) => {
+      const drawn = draw(AREA_RESULT);
+      drawn.view.hass = { ...drawn.view.hass, areas: { bath: {} } } as unknown as HomeAssistant;
+      const run = vi.fn();
+      Reflect.set(drawn.view, "_projectAreasTask", { value: projectAreas ?? undefined, run });
+      drawn.update();
+      return { ...drawn, run };
+    };
+    const registry = (view: KNXEntitiesSuggestions, id: string) => {
+      const item = AREA_RESULT.suggestions.find((candidate) => candidate.id === id)!;
+      return view["_registry"](item, view["_rowState"](item));
+    };
+
+    /** Creates all suggestions - returns the `knx/create_entity` messages by suggestion id. */
+    const createAll = async (adjust?: (view: KNXEntitiesSuggestions) => void) => {
+      const { view, run } = drawAreas();
+      const callWS = vi.fn(async (msg: Record<string, unknown>) => ({
+        success: true,
+        entity_id: msg.type === "knx/create_entity" ? "switch.x" : null,
+      }));
+      view.hass = { ...view.hass, callWS } as unknown as HomeAssistant;
+      adjust?.(view);
+      await view["_createSelected"]();
+      const sent = callWS.mock.calls.map(([msg]) => msg);
+      return {
+        run,
+        validated: sent.filter((msg) => msg.type === "knx/validate_entity"),
+        created: Object.fromEntries(
+          sent
+            .filter((msg) => msg.type === "knx/create_entity")
+            .map((msg, index) => [AREA_RESULT.suggestions[index].id, msg]),
+        ),
+      };
+    };
+
+    it("shows an area picker in every row only if the backend has areas", () => {
+      expect(drawAreas().host.querySelectorAll("knx-area-picker")).toHaveLength(4);
+      expect(drawAreas(null).host.querySelectorAll("knx-area-picker")).toHaveLength(0);
+    });
+
+    it("preselects the existing area, or the room of the area to create", () => {
+      const { view } = drawAreas();
+      expect(registry(view, "existing")).toEqual({ area_id: "bath" });
+      // the room listed in the picker, not the space of the suggestion within it
+      expect(registry(view, "new")).toEqual({ area_from_space: "room_kitchen" });
+      expect(registry(view, "none")).toBeUndefined();
+      expect(registry(view, "old")).toBeUndefined();
+    });
+
+    it("takes the area of a room from the areas reloaded after creating", () => {
+      const created = [
+        { ...PROJECT_AREAS[0], area_id: "kitchen" },
+        { ...PROJECT_AREAS[1], area_id: null },
+      ];
+      const { view } = drawAreas(created);
+      // not listed by Home Assistant yet - still the room
+      expect(registry(view, "new")).toEqual({ area_from_space: "room_kitchen" });
+      view.hass = { ...view.hass, areas: { kitchen: {} } } as unknown as HomeAssistant;
+      expect(registry(view, "new")).toEqual({ area_id: "kitchen" });
+      // the stale area id of the suggestion doesn't count
+      expect(registry(view, "existing")).toEqual({ area_from_space: "room_bath" });
+    });
+
+    it("creates entities in their area and refreshes the areas afterwards", async () => {
+      const { created, validated, run } = await createAll();
+      expect(created.new.registry).toEqual({ area_from_space: "room_kitchen" });
+      expect(created.existing.registry).toEqual({ area_id: "bath" });
+      expect(created.none.registry).toBeUndefined();
+      // validated with the same registry options - they are checked before anything is created
+      expect(validated.map((msg) => msg.registry)).toEqual(
+        Object.values(created).map((msg) => msg.registry),
+      );
+      // created areas are Home Assistant areas now
+      expect(run).toHaveBeenCalled();
+    });
+
+    it("creates entities in the area picked - or none", async () => {
+      const { created } = await createAll((view) => {
+        const [newArea, existing, none] = AREA_RESULT.suggestions;
+        view["_updateRowState"](newArea, { area: null });
+        view["_updateRowState"](existing, { area: { area_id: "office" } });
+        view["_updateRowState"](none, { area: { area_from_space: "room_bath" } });
+      });
+      expect(created.new.registry).toBeUndefined();
+      expect(created.existing.registry).toEqual({ area_id: "office" });
+      expect(created.none.registry).toEqual({ area_from_space: "room_bath" });
+    });
+
+    it("takes the area picked from the picker's value-changed event", () => {
+      const { view, host } = drawAreas();
+      host
+        .querySelector("knx-area-picker[data-suggestion-id='new']")!
+        .dispatchEvent(new CustomEvent("value-changed", { detail: { value: undefined } }));
+      expect(registry(view, "new")).toBeUndefined();
+      host
+        .querySelector("knx-area-picker[data-suggestion-id='new']")!
+        .dispatchEvent(new CustomEvent("value-changed", { detail: { value: { area_id: "x" } } }));
+      expect(registry(view, "new")).toEqual({ area_id: "x" });
+    });
   });
 });

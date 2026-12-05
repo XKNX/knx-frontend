@@ -33,11 +33,17 @@ import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import type { HomeAssistant, Route } from "@ha/types";
 
+import "../components/knx-area-picker";
 import "../components/knx-sticky-expansion-panel";
 import "../components/data-table/filter/knx-list-filter";
 import "../layouts/knx-tabs-subpage-data";
-import { createEntity, getEntitySuggestions, validateEntity } from "services/websocket.service";
-import type { EntityData, SupportedPlatform } from "types/entity_data";
+import {
+  createEntity,
+  getEntitySuggestions,
+  getSuggestedAreas,
+  validateEntity,
+} from "services/websocket.service";
+import type { EntityData, EntityRegistryOptions, SupportedPlatform } from "types/entity_data";
 import type {
   Config as ListFilterConfig,
   ExpandedChangedEvent as ListFilterExpandedChangedEvent,
@@ -129,6 +135,8 @@ interface RowState {
   platform: SupportedPlatform;
   status: "idle" | "creating" | "created" | "error";
   errorMessage?: string;
+  // the area picked - undefined: the suggested one, null: none
+  area?: EntityRegistryOptions | null;
 }
 
 @customElement("knx-entities-suggestions")
@@ -177,6 +185,16 @@ export class KNXEntitiesSuggestions extends LitElement {
     // generated anew when another project file was imported
     args: () => [this.knx.projectInfo] as const,
     task: () => getEntitySuggestions(this.hass),
+  });
+
+  // areas of the building structure for the area pickers - undefined if the backend has none
+  private _projectAreasTask = new Task(this, {
+    args: () => [this.knx.projectInfo] as const,
+    task: () =>
+      getSuggestedAreas(this.hass).catch((err) => {
+        logger.debug("no suggested areas", err);
+        return undefined;
+      }),
   });
 
   /** The state of a row as the user left it - whatever is filtered. */
@@ -759,14 +777,28 @@ export class KNXEntitiesSuggestions extends LitElement {
           @change=${this._rowSelectedChanged}
         ></ha-checkbox>
         <div class="row-content">
-          <div class="row-main">
-            <ha-input
-              data-suggestion-id=${suggestion.id}
-              .label=${this.hass.localize("ui.common.name")}
-              .value=${rowState.name}
-              ?disabled=${this._creating || done}
-              @change=${this._rowNameChanged}
-            ></ha-input>
+          <div class="row-header">
+            <div class="row-title">
+              <div class="row-heading">
+                <span class="channel-name">${suggestion.secondary_info}</span>
+                ${platformSuggestion.matched_group_addresses.map(
+                  (ga) =>
+                    html`<span
+                      class="ga-chip"
+                      data-ga-name=${ga.name}
+                      @pointerenter=${this._gaChipPointerEnter}
+                      @pointerleave=${this._gaChipPointerLeave}
+                      @click=${this._gaChipClick}
+                      >${ga.address}</span
+                    >`,
+                )}
+              </div>
+              ${
+                templateEntityInfo
+                  ? html`<div class="row-secondary template-entity">${templateEntityInfo}</div>`
+                  : nothing
+              }
+            </div>
             ${
               suggestion.platform_options.length > 1
                 ? html`
@@ -791,25 +823,16 @@ export class KNXEntitiesSuggestions extends LitElement {
                   `
             }
           </div>
-          <div class="row-secondary">
-            <span class="channel-name">${suggestion.secondary_info}</span>
-            ${platformSuggestion.matched_group_addresses.map(
-              (ga) =>
-                html`<span
-                  class="ga-chip"
-                  data-ga-name=${ga.name}
-                  @pointerenter=${this._gaChipPointerEnter}
-                  @pointerleave=${this._gaChipPointerLeave}
-                  @click=${this._gaChipClick}
-                  >${ga.address}</span
-                >`,
-            )}
+          <div class="row-main">
+            <ha-input
+              data-suggestion-id=${suggestion.id}
+              .label=${this.hass.localize("ui.common.name")}
+              .value=${rowState.name}
+              ?disabled=${this._creating || done}
+              @change=${this._rowNameChanged}
+            ></ha-input>
+            ${this._renderArea(suggestion, rowState, done)}
           </div>
-          ${
-            templateEntityInfo
-              ? html`<div class="row-secondary template-entity">${templateEntityInfo}</div>`
-              : nothing
-          }
           ${
             existingEntitiesInfo
               ? html`<div class="row-secondary existing">${existingEntitiesInfo}</div>`
@@ -857,6 +880,42 @@ export class KNXEntitiesSuggestions extends LitElement {
     return this.knx.localize("suggestions_template_entity", {
       entity: this.hass.states[entityId]?.attributes.friendly_name ?? entityId,
     });
+  }
+
+  /** The area picker of a row - only if the backend has areas, so it takes one too. */
+  private _renderArea(
+    suggestion: EntitySuggestion,
+    rowState: RowState,
+    done: boolean,
+  ): TemplateResult | typeof nothing {
+    const projectAreas = this._projectAreasTask.value;
+    if (!projectAreas) return nothing;
+    return html`
+      <knx-area-picker
+        data-suggestion-id=${suggestion.id}
+        .hass=${this.hass}
+        .knx=${this.knx}
+        .projectAreas=${projectAreas}
+        .value=${this._registry(suggestion, rowState)}
+        .disabled=${this._creating || done}
+        @value-changed=${this._rowAreaChanged}
+      ></knx-area-picker>
+    `;
+  }
+
+  /** The registry options of a new entity - the area picked, or the suggested one. */
+  private _registry(
+    suggestion: EntitySuggestion,
+    rowState: RowState,
+  ): EntityRegistryOptions | undefined {
+    if (rowState.area !== undefined) return rowState.area ?? undefined;
+    const suggested = suggestion.suggested_area;
+    if (!suggested || !suggestion.space_id) return undefined;
+    // the room of the picker's list - reloaded after creating, and the space of a
+    // suggestion may be a segment of it
+    const room = this._projectAreasTask.value?.find((area) => area.name === suggested.name);
+    if (room?.area_id && this.hass.areas[room.area_id]) return { area_id: room.area_id };
+    return { area_from_space: room?.space_id ?? suggestion.space_id };
   }
 
   private _platformLabel(platform: SupportedPlatform): string {
@@ -956,6 +1015,12 @@ export class KNXEntitiesSuggestions extends LitElement {
     this._updateRowState(suggestion, { name: (ev.target as HTMLInputElement).value });
   };
 
+  private _rowAreaChanged = (ev: CustomEvent) => {
+    const suggestion = this._suggestionOfEvent(ev);
+    if (!suggestion) return;
+    this._updateRowState(suggestion, { area: ev.detail.value ?? null });
+  };
+
   private _rowPlatformChanged = (ev: HaSelectSelectEvent<SupportedPlatform>) => {
     const suggestion = this._suggestionOfEvent(ev);
     if (!suggestion) return;
@@ -968,7 +1033,10 @@ export class KNXEntitiesSuggestions extends LitElement {
     const rowState = this._rowState(suggestion);
     navigate(`/knx/entities/create/${rowState.platform}`, {
       // read from `history.state` by knx-create-entity to prefill the form
-      data: { entityData: this._entityData(suggestion, rowState) },
+      data: {
+        entityData: this._entityData(suggestion, rowState),
+        registry: this._registry(suggestion, rowState),
+      },
     });
   };
 
@@ -995,6 +1063,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         const createData = {
           platform: rowState.platform,
           data: this._entityData(suggestion, rowState),
+          registry: this._registry(suggestion, rowState),
         };
         try {
           // validate before creation for proper error messages
@@ -1036,6 +1105,8 @@ export class KNXEntitiesSuggestions extends LitElement {
     } finally {
       this._creating = false;
       this._entitiesByGroupCtx?.reload();
+      // areas created meanwhile are Home Assistant areas now
+      this._projectAreasTask.run();
     }
   }
 
@@ -1190,22 +1261,85 @@ export class KNXEntitiesSuggestions extends LitElement {
       min-width: 0;
     }
 
-    .row-main {
+    /* where a suggestion comes from on the left, its platform on the right */
+    .row-header {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       gap: 8px 16px;
+      min-height: 48px;
       padding-bottom: 8px;
-
-      & ha-input {
-        flex-grow: 1;
-        min-width: 200px;
-        /* its space below would push the field off the center line of the row */
-        --ha-input-padding-bottom: 0;
-      }
 
       & ha-select {
         min-width: 140px;
+      }
+    }
+
+    .row-title {
+      flex-grow: 1;
+      min-width: 0;
+    }
+
+    .row-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+    }
+
+    .row-main {
+      display: flex;
+      gap: 16px;
+      padding-bottom: 8px;
+
+      & ha-input {
+        flex: 3 1 0;
+        min-width: 0;
+        /* its space below would push the field off the line of the area picker */
+        --ha-input-padding-bottom: 0;
+      }
+
+      & knx-area-picker {
+        flex: 2 1 0;
+        min-width: 0;
+      }
+    }
+
+    .device-card {
+      container-type: inline-size;
+    }
+
+    /* narrow cards: checkbox, origin and actions in the first line, then platform,
+       name and area each across the whole row - not indented by the checkbox */
+    @container (max-width: 500px) {
+      .row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 8px;
+      }
+
+      .row-content,
+      .row-header,
+      .row-main {
+        display: contents;
+      }
+
+      .row-content > *,
+      .row-header > *,
+      .row-main > * {
+        grid-column: 1 / -1;
+      }
+
+      .row > ha-checkbox,
+      .row-header > .row-title,
+      .row-actions {
+        grid-row: 1;
+        grid-column: auto;
+      }
+
+      /* on the line of the title and the actions, which are centered too */
+      .row-title,
+      .row > ha-checkbox {
+        align-self: center;
       }
     }
 

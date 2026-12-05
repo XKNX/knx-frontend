@@ -125,6 +125,7 @@ export class KNXConfigureEntity extends LitElement {
         extractValidationErrors(errors, "entity"),
         this._backendLocalize,
       )}
+      <slot name="registry"></slot>
     `;
   }
 
