@@ -777,14 +777,28 @@ export class KNXEntitiesSuggestions extends LitElement {
           @change=${this._rowSelectedChanged}
         ></ha-checkbox>
         <div class="row-content">
-          <div class="row-main">
-            <ha-input
-              data-suggestion-id=${suggestion.id}
-              .label=${this.hass.localize("ui.common.name")}
-              .value=${rowState.name}
-              ?disabled=${this._creating || done}
-              @change=${this._rowNameChanged}
-            ></ha-input>
+          <div class="row-header">
+            <div class="row-title">
+              <div class="row-heading">
+                <span class="channel-name">${suggestion.secondary_info}</span>
+                ${platformSuggestion.matched_group_addresses.map(
+                  (ga) =>
+                    html`<span
+                      class="ga-chip"
+                      data-ga-name=${ga.name}
+                      @pointerenter=${this._gaChipPointerEnter}
+                      @pointerleave=${this._gaChipPointerLeave}
+                      @click=${this._gaChipClick}
+                      >${ga.address}</span
+                    >`,
+                )}
+              </div>
+              ${
+                templateEntityInfo
+                  ? html`<div class="row-secondary template-entity">${templateEntityInfo}</div>`
+                  : nothing
+              }
+            </div>
             ${
               suggestion.platform_options.length > 1
                 ? html`
@@ -808,27 +822,17 @@ export class KNXEntitiesSuggestions extends LitElement {
                     </span>
                   `
             }
+          </div>
+          <div class="row-main">
+            <ha-input
+              data-suggestion-id=${suggestion.id}
+              .label=${this.hass.localize("ui.common.name")}
+              .value=${rowState.name}
+              ?disabled=${this._creating || done}
+              @change=${this._rowNameChanged}
+            ></ha-input>
             ${this._renderArea(suggestion, rowState, done)}
           </div>
-          <div class="row-secondary">
-            <span class="channel-name">${suggestion.secondary_info}</span>
-            ${platformSuggestion.matched_group_addresses.map(
-              (ga) =>
-                html`<span
-                  class="ga-chip"
-                  data-ga-name=${ga.name}
-                  @pointerenter=${this._gaChipPointerEnter}
-                  @pointerleave=${this._gaChipPointerLeave}
-                  @click=${this._gaChipClick}
-                  >${ga.address}</span
-                >`,
-            )}
-          </div>
-          ${
-            templateEntityInfo
-              ? html`<div class="row-secondary template-entity">${templateEntityInfo}</div>`
-              : nothing
-          }
           ${
             existingEntitiesInfo
               ? html`<div class="row-secondary existing">${existingEntitiesInfo}</div>`
@@ -1257,28 +1261,48 @@ export class KNXEntitiesSuggestions extends LitElement {
       min-width: 0;
     }
 
-    .row-main {
+    /* where a suggestion comes from on the left, its platform on the right */
+    .row-header {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 8px 16px;
+      min-height: 48px;
       padding-bottom: 8px;
-
-      & ha-input {
-        flex-grow: 1;
-        min-width: 200px;
-        /* its space below would push the field off the center line of the row */
-        --ha-input-padding-bottom: 0;
-      }
 
       & ha-select {
         min-width: 140px;
       }
+    }
 
-      /* the same width in every row - long names are cut off */
+    /* the platform moves below it once it gets too narrow */
+    .row-title {
+      flex: 1 1 200px;
+      min-width: 0;
+    }
+
+    .row-heading {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+    }
+
+    /* side by side, below each other on narrow screens */
+    .row-main {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      padding-bottom: 8px;
+
+      & ha-input {
+        flex: 3 1 200px;
+        /* its space below would push the field off the line of the area picker */
+        --ha-input-padding-bottom: 0;
+      }
+
       & knx-area-picker {
-        width: 240px;
-        max-width: 100%;
+        flex: 2 1 200px;
       }
     }
 
