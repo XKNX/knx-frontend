@@ -1336,7 +1336,9 @@ export class KNXEntitiesSuggestions extends LitElement {
         grid-column: auto;
       }
 
-      .row-title {
+      /* on the line of the title and the actions, which are centered too */
+      .row-title,
+      .row > ha-checkbox {
         align-self: center;
       }
     }
