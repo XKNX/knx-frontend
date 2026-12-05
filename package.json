@@ -32,7 +32,6 @@
   "type": "module",
   "dependenciesOverride": {
     "compare-versions": "6.1.0",
-    "@lit/task": "1.0.2",
     "typedfastbitset": "0.8.0"
   },
   "dependencies": {
@@ -67,7 +66,7 @@
     "@lit-labs/virtualizer": "2.1.1",
     "@lit/context": "1.1.6",
     "@lit/reactive-element": "2.1.2",
-    "@lit/task": "1.0.2",
+    "@lit/task": "1.0.3",
     "@maplibre/maplibre-gl-leaflet": "0.1.4",
     "@mdi/js": "7.4.47",
     "@mdi/svg": "7.4.47",

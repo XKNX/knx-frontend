@@ -13,7 +13,7 @@ import { consume } from "@lit/context";
 import { customElement, property, state, query } from "lit/decorators";
 import { Task } from "@lit/task";
 
-import type { HassEntity } from "home-assistant-js-websocket";
+import type { HassEntityState } from "home-assistant-js-websocket";
 
 import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-subpage";
@@ -178,7 +178,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
   @state()
   @consumeEntityState({ entityIdPath: ["_entityId"] })
-  private _stateObj?: HassEntity;
+  private _stateObj?: HassEntityState;
 
   @consume({ context: exposeGroupsContext, subscribe: false })
   private _exposeGroupsCtx: ExposeGroupsContextValue | null = null;

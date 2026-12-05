@@ -3,7 +3,7 @@ import { LitElement, html, css, nothing } from "lit";
 import { consume, type ContextType } from "@lit/context";
 import { customElement, property, state } from "lit/decorators";
 
-import type { HassEntities, UnsubscribeFunc } from "home-assistant-js-websocket";
+import type { HassEntityStates, UnsubscribeFunc } from "home-assistant-js-websocket";
 
 import { connectionContext, statesContext } from "@ha/data/context";
 
@@ -38,7 +38,7 @@ export class KnxExposeTemplatePreview extends LitElement {
   @state()
   @consume({ context: statesContext, subscribe: true })
   @transform({
-    transformer: function (this: KnxExposeTemplatePreview, entityStates: HassEntities) {
+    transformer: function (this: KnxExposeTemplatePreview, entityStates: HassEntityStates) {
       return this.attribute
         ? entityStates?.[this.entityId]?.attributes[this.attribute]
         : entityStates?.[this.entityId]?.state || "";

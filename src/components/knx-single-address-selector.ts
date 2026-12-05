@@ -3,7 +3,7 @@ import { mdiTextSearchVariant } from "@mdi/js";
 import type { TemplateResult, HTMLTemplateResult } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { consume } from "@lit/context";
-import { customElement, property, state } from "lit/decorators";
+import { customElement, property, query, state } from "lit/decorators";
 
 import "@ha/components/ha-icon-button";
 import "@ha/components/input/ha-input";
@@ -75,6 +75,12 @@ export class KnxSingleAddressSelector extends LitElement {
         this._currentName = match?.name;
       }
     }
+  }
+
+  @query("ha-input") private _input?: HTMLElement;
+
+  public override focus(options?: FocusOptions): void {
+    this._input?.focus(options);
   }
 
   protected render(): TemplateResult {

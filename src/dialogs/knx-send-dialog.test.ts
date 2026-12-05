@@ -121,6 +121,12 @@ describe("knx-send-dialog", () => {
     click(writeButton(rendered.container));
   });
 
+  it("autofocuses the group address selector", () => {
+    const { container } = createDialog();
+
+    expect(gaSelector(container).hasAttribute("autofocus")).toBe(true);
+  });
+
   it("sends the entered values", () => {
     const rendered = createDialog();
     fillIn(rendered, DIMMER);

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
+import type { HaSelect, HaSelectOption } from "@ha/components/ha-select";
 import type { HomeAssistant } from "@ha/types";
 import type { KnxStickyExpansionPanel } from "../components/knx-sticky-expansion-panel";
 import type { KNX } from "../types/knx";
@@ -9,6 +10,7 @@ import type {
   KNXProject,
   ProjectArea,
 } from "../types/websocket";
+import { getPlatformStyle } from "../utils/common";
 import { EMPTY_SUGGESTION_FILTER } from "../utils/entity-suggestions";
 import { KNXEntitiesSuggestions } from "./entities_suggestions";
 
@@ -205,6 +207,147 @@ describe("KNXEntitiesSuggestions", () => {
     update();
     expect(panels(host)).toHaveLength(0);
     expect(host.querySelector(".info-card")).not.toBeNull();
+  });
+
+  it("shows the template entity of the platform selected in the row", () => {
+    const platformSuggestion = { knx: {}, matched_group_addresses: [], unmatched: [] };
+    const multiPlatform = {
+      ...suggestion("cfg_1.0.10_Channel B", "cfg", "1.0.10", "Actuator"),
+      platform_options: ["switch", "light"],
+      suggestions: { switch: platformSuggestion, light: platformSuggestion },
+      metadata: { template_entity_ids: { switch: "switch.socket", light: "light.ceiling" } },
+    } as unknown as EntitySuggestion;
+    const partial = {
+      ...multiPlatform,
+      id: "cfg_1.0.10_Channel C",
+      metadata: { template_entity_ids: { switch: null } },
+    };
+    const { view, host, update } = draw({
+      suggestions: [
+        multiPlatform,
+        partial,
+        // a backend not sending the map
+        suggestion("cfg_1.0.10_Channel D", "cfg", "1.0.10", "Actuator"),
+      ],
+      providers: { cfg: { state: "ok" } },
+    });
+    view.hass = {
+      ...view.hass,
+      states: { "light.ceiling": { attributes: { friendly_name: "Ceiling" } } },
+    } as unknown as HomeAssistant;
+    update();
+    const templateInfos = () =>
+      [...host.querySelectorAll(".row")].map(
+        (row) => row.querySelector(".template-entity")?.textContent ?? null,
+      );
+    // the view localizes to the key - the row has the line or it doesn't
+    expect(templateInfos()).toEqual(["suggestions_template_entity", null, null]);
+    const localized: (string | undefined)[] = [];
+    view.knx = {
+      localize: (key: string, values?: Record<string, string>) => {
+        if (key === "suggestions_template_entity") localized.push(values?.entity);
+        return key;
+      },
+    } as unknown as KNX;
+    update();
+    expect(localized).toEqual(["switch.socket"]);
+
+    const selectPlatform = (id: string, value: string) => {
+      host
+        .querySelector(`ha-select[data-suggestion-id="${id}"]`)!
+        .dispatchEvent(new CustomEvent("selected", { detail: { value } }));
+      localized.length = 0;
+      update();
+    };
+    expect(
+      host.querySelector<HaSelect>(`ha-select[data-suggestion-id="${multiPlatform.id}"]`)!.options,
+    ).toEqual([
+      {
+        value: "switch",
+        label: "component.switch.title",
+        iconPath: getPlatformStyle("switch").iconPath,
+        disabled: false,
+      },
+      {
+        value: "light",
+        label: "component.light.title",
+        iconPath: getPlatformStyle("light").iconPath,
+        disabled: false,
+      },
+    ]);
+    selectPlatform(multiPlatform.id, "light");
+    expect(templateInfos()).toEqual(["suggestions_template_entity", null, null]);
+    expect(localized).toEqual(["Ceiling"]);
+    // no template for the platform switched to
+    selectPlatform(partial.id, "light");
+    expect(templateInfos()).toEqual(["suggestions_template_entity", null, null]);
+    expect(localized).toEqual(["Ceiling"]);
+  });
+
+  it("offers only the platforms of a row the platform filter includes", () => {
+    const platformSuggestion = { knx: {}, matched_group_addresses: [], unmatched: [] };
+    const multiPlatform = {
+      ...suggestion("cfg_1", "cfg", "1.1.1", "Actuator"),
+      platform_options: ["light", "switch", "fan"],
+      suggestions: {
+        light: platformSuggestion,
+        switch: platformSuggestion,
+        fan: platformSuggestion,
+      },
+      metadata: { template_entity_ids: { light: "light.ceiling", switch: null, fan: null } },
+    } as unknown as EntitySuggestion;
+    const { view, host, update } = draw({
+      suggestions: [multiPlatform],
+      providers: { cfg: { state: "ok" } },
+    });
+    const filterPlatforms = (platform: string[]) => {
+      Reflect.set(view, "_filter", { ...EMPTY_SUGGESTION_FILTER, platform });
+      update();
+    };
+    const select = () => host.querySelector<HaSelect>(".row ha-select");
+    // every platform is listed - the ones filtered out are disabled
+    const offered = () =>
+      (select()!.options as HaSelectOption[])
+        .filter((option) => !option.disabled)
+        .map((option) => option.value);
+    const platform = () => view["_rowState"](multiPlatform).platform;
+    const templateInfo = () => host.querySelector(".row .template-entity");
+    expect(offered()).toEqual(["light", "switch", "fan"]);
+    expect(platform()).toBe("light");
+    expect(templateInfo()).not.toBeNull();
+
+    // the default platform is filtered out - the first one included takes over
+    filterPlatforms(["fan", "switch"]);
+    expect(offered()).toEqual(["switch", "fan"]);
+    expect(platform()).toBe("switch");
+    expect(select()!.value).toBe("switch");
+    expect(templateInfo()).toBeNull();
+    expect(view["_entityData"](multiPlatform, view["_rowState"](multiPlatform)).knx).toBe(
+      platformSuggestion.knx,
+    );
+
+    filterPlatforms(["fan"]);
+    expect(select()!.options).toHaveLength(3);
+    expect(offered()).toEqual(["fan"]);
+    expect(platform()).toBe("fan");
+    // selecting the row doesn't make the platform shown the choice of the user
+    const checkbox = host.querySelector<HTMLInputElement>(".row ha-checkbox")!;
+    checkbox.checked = false;
+    checkbox.dispatchEvent(new Event("change"));
+
+    filterPlatforms([]);
+    expect(offered()).toEqual(["light", "switch", "fan"]);
+    expect(platform()).toBe("light");
+    expect(view["_rowState"](multiPlatform).selected).toBe(false);
+
+    // a platform chosen stays while the filter includes it
+    select()!.dispatchEvent(new CustomEvent("selected", { detail: { value: "fan" } }));
+    filterPlatforms(["fan", "switch"]);
+    expect(platform()).toBe("fan");
+    filterPlatforms(["switch"]);
+    expect(platform()).toBe("switch");
+    filterPlatforms([]);
+    expect(platform()).toBe("fan");
   });
 
   it("offers a filter only if it has options to choose from", () => {

@@ -5,7 +5,7 @@ import { classMap } from "lit/directives/class-map";
 import { ifDefined } from "lit/directives/if-defined";
 import { repeat } from "lit/directives/repeat";
 import { mdiInformationOffOutline } from "@mdi/js";
-import type { HassEntity } from "home-assistant-js-websocket";
+import type { HassEntityState } from "home-assistant-js-websocket";
 
 import "@ha/components/chips/ha-chip-set";
 import "@ha/components/ha-dropdown";
@@ -160,7 +160,7 @@ class KnxDataTableRelatedLabel extends LitElement {
     if (entity.disabled) {
       return html`<ha-svg-icon slot="icon" .path=${mdiInformationOffOutline}></ha-svg-icon>`;
     }
-    const stateObj: HassEntity | undefined = this.hass?.states[entity.entity_id];
+    const stateObj: HassEntityState | undefined = this.hass?.states[entity.entity_id];
     return html`<ha-state-icon
       slot="icon"
       .hass=${this.hass}

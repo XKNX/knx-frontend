@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import type { HassEntities, HassEntity } from "home-assistant-js-websocket";
+import type { HassEntityStates, HassEntityState } from "home-assistant-js-websocket";
 import { selectEntityStates } from "./entity-states";
 
-const state = (entityId: string, value: string): HassEntity =>
-  ({ entity_id: entityId, state: value, attributes: {} }) as HassEntity;
+const state = (entityId: string, value: string): HassEntityState =>
+  ({ entity_id: entityId, state: value, attributes: {} }) as HassEntityState;
 
 describe("selectEntityStates", () => {
-  const states: HassEntities = {
+  const states: HassEntityStates = {
     "light.a": state("light.a", "on"),
     "light.b": state("light.b", "off"),
     "light.other": state("light.other", "on"),
