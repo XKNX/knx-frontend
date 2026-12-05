@@ -1264,7 +1264,6 @@ export class KNXEntitiesSuggestions extends LitElement {
     /* where a suggestion comes from on the left, its platform on the right */
     .row-header {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       gap: 8px 16px;
       min-height: 48px;
@@ -1275,9 +1274,8 @@ export class KNXEntitiesSuggestions extends LitElement {
       }
     }
 
-    /* the platform moves below it once it gets too narrow */
     .row-title {
-      flex: 1 1 200px;
+      flex-grow: 1;
       min-width: 0;
     }
 
@@ -1288,21 +1286,58 @@ export class KNXEntitiesSuggestions extends LitElement {
       gap: 4px 8px;
     }
 
-    /* side by side, below each other on narrow screens */
     .row-main {
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px 16px;
+      gap: 16px;
       padding-bottom: 8px;
 
       & ha-input {
-        flex: 3 1 200px;
+        flex: 3 1 0;
+        min-width: 0;
         /* its space below would push the field off the line of the area picker */
         --ha-input-padding-bottom: 0;
       }
 
       & knx-area-picker {
-        flex: 2 1 200px;
+        flex: 2 1 0;
+        min-width: 0;
+      }
+    }
+
+    .device-card {
+      container-type: inline-size;
+    }
+
+    /* narrow cards: checkbox, origin and actions in the first line, then platform,
+       name and area each across the whole row - not indented by the checkbox */
+    @container (max-width: 500px) {
+      .row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        gap: 8px;
+      }
+
+      .row-content,
+      .row-header,
+      .row-main {
+        display: contents;
+      }
+
+      .row-content > *,
+      .row-header > *,
+      .row-main > * {
+        grid-column: 1 / -1;
+      }
+
+      .row > ha-checkbox,
+      .row-header > .row-title,
+      .row-actions {
+        grid-row: 1;
+        grid-column: auto;
+      }
+
+      .row-title {
+        align-self: center;
       }
     }
 

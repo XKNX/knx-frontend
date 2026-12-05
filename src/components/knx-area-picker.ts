@@ -5,7 +5,7 @@
  */
 import { mdiPlus, mdiTextureBox } from "@mdi/js";
 import type { PropertyValues, TemplateResult } from "lit";
-import { LitElement, html, nothing } from "lit";
+import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators";
 import memoizeOne from "memoize-one";
 
@@ -147,6 +147,18 @@ export class KnxAreaPicker extends LitElement {
       ? area.area_id
       : SPACE_PREFIX + value.area_from_space;
   }
+
+  static styles = css`
+    :host {
+      display: block;
+    }
+
+    /* as wide as the host, like the inputs next to it */
+    ha-generic-picker {
+      display: block;
+      width: 100%;
+    }
+  `;
 
   private _notFoundLabel = (term: string) =>
     this.knx.localize("ui.components.area-picker.no_match", { term });
