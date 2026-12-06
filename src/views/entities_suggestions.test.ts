@@ -437,13 +437,13 @@ describe("KNXEntitiesSuggestions", () => {
     };
     const registry = (view: KNXEntitiesSuggestions, id: string) => {
       const item = AREA_RESULT.suggestions.find((candidate) => candidate.id === id)!;
-      return view["_registry"](item, view["_rowState"](item));
+      return view["_area"](item, view["_rowState"](item));
     };
 
     /** Creates all suggestions - returns the `knx/create_entity` messages by suggestion id. */
     const createAll = async (adjust?: (view: KNXEntitiesSuggestions) => void) => {
       const { view, run } = drawAreas();
-      const callWS = vi.fn(async (msg: Record<string, unknown>) => ({
+      const callWS = vi.fn(async (msg: Record<string, any>) => ({
         success: true,
         entity_id: msg.type === "knx/create_entity" ? "switch.x" : null,
       }));
@@ -492,12 +492,12 @@ describe("KNXEntitiesSuggestions", () => {
 
     it("creates entities in their area and refreshes the areas afterwards", async () => {
       const { created, validated, run } = await createAll();
-      expect(created.new.registry).toEqual({ area_from_space: "room_kitchen" });
-      expect(created.existing.registry).toEqual({ area_id: "bath" });
-      expect(created.none.registry).toBeUndefined();
+      expect(created.new.data.registry).toEqual({ area: { area_from_space: "room_kitchen" } });
+      expect(created.existing.data.registry).toEqual({ area: { area_id: "bath" } });
+      expect(created.none.data.registry).toBeUndefined();
       // validated with the same registry options - they are checked before anything is created
-      expect(validated.map((msg) => msg.registry)).toEqual(
-        Object.values(created).map((msg) => msg.registry),
+      expect(validated.map((msg) => msg.data)).toEqual(
+        Object.values(created).map((msg) => msg.data),
       );
       // created areas are Home Assistant areas now
       expect(run).toHaveBeenCalled();
@@ -510,9 +510,9 @@ describe("KNXEntitiesSuggestions", () => {
         view["_updateRowState"](existing, { area: { area_id: "office" } });
         view["_updateRowState"](none, { area: { area_from_space: "room_bath" } });
       });
-      expect(created.new.registry).toBeUndefined();
-      expect(created.existing.registry).toEqual({ area_id: "office" });
-      expect(created.none.registry).toEqual({ area_from_space: "room_bath" });
+      expect(created.new.data.registry).toBeUndefined();
+      expect(created.existing.data.registry).toEqual({ area: { area_id: "office" } });
+      expect(created.none.data.registry).toEqual({ area: { area_from_space: "room_bath" } });
     });
 
     it("takes the area picked from the picker's value-changed event", () => {

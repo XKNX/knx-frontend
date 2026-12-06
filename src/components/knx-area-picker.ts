@@ -1,7 +1,7 @@
 /**
  * Area picker for a new entity: the areas of Home Assistant and the areas of the
  * ETS building structure that don't exist yet - created with the entity.
- * Its value are the registry options of `knx/create_entity`, not an area id.
+ * Its value is the `area` registry option of `knx/create_entity`, not an area id.
  */
 import { mdiPlus, mdiTextureBox } from "@mdi/js";
 import type { PropertyValues, TemplateResult } from "lit";
@@ -22,7 +22,7 @@ import { showAreaRegistryDetailDialog } from "@ha/panels/config/areas/show-dialo
 import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
 
 import type { KNX } from "../types/knx";
-import type { EntityRegistryOptions } from "../types/entity_data";
+import type { RegistryAreaOption } from "../types/entity_data";
 import type { ProjectArea } from "../types/websocket";
 
 // item ids of areas of the building structure - other items are Home Assistant area ids
@@ -38,7 +38,7 @@ export class KnxAreaPicker extends LitElement {
   /** From `knx/get_suggested_areas` */
   @property({ attribute: false }) public projectAreas: ProjectArea[] = [];
 
-  @property({ attribute: false }) public value?: EntityRegistryOptions;
+  @property({ attribute: false }) public value?: RegistryAreaOption;
 
   @property({ type: Boolean }) public disabled = false;
 
@@ -137,7 +137,7 @@ export class KnxAreaPicker extends LitElement {
 
   /** The item of a value - a space whose area exists by now is that area. */
   private _pickerValue(
-    value: EntityRegistryOptions | undefined,
+    value: RegistryAreaOption | undefined,
     projectAreas: ProjectArea[],
   ): string | undefined {
     if (!value?.area_from_space) return value?.area_id;
@@ -202,7 +202,7 @@ export class KnxAreaPicker extends LitElement {
     });
   }
 
-  private _setValue(value: EntityRegistryOptions | undefined) {
+  private _setValue(value: RegistryAreaOption | undefined) {
     this.value = value;
     fireEvent(this, "value-changed", { value });
   }

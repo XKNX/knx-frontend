@@ -9,7 +9,7 @@ import type {
   ExposeConfigData,
   ExposeResult,
 } from "../types/entity_data";
-import type { SelectorSchema } from "../types/schema";
+import type { PlatformSchema, SelectorSchema } from "../types/schema";
 import type {
   TelegramDict,
   KNXProject,
@@ -89,11 +89,18 @@ export const getSuggestedAreas = (hass: HomeAssistant): Promise<ProjectArea[]> =
 /**
  * Entity store calls.
  */
-export const getSchema = (hass: HomeAssistant, platform: string): Promise<SelectorSchema[]> =>
-  hass.callWS({
-    type: "knx/get_schema",
-    platform,
-  });
+/** Backends before the `registry` schema send the `knx` schema as a plain list. */
+export const normalizePlatformSchema = (
+  schema: PlatformSchema | SelectorSchema[],
+): PlatformSchema => (Array.isArray(schema) ? { knx: schema } : schema);
+
+export const getSchema = (hass: HomeAssistant, platform: string): Promise<PlatformSchema> =>
+  hass
+    .callWS<PlatformSchema | SelectorSchema[]>({
+      type: "knx/get_schema",
+      platform,
+    })
+    .then(normalizePlatformSchema);
 
 export const validateEntity = (
   hass: HomeAssistant,

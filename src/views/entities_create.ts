@@ -26,15 +26,14 @@ import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
 import type { HomeAssistant, Route } from "@ha/types";
 
-import "../components/knx-area-picker";
 import "../components/knx-configure-entity";
+import "../components/knx-form";
 import "../components/knx-project-device-tree";
 
 import {
   createEntity,
   updateEntity,
   getEntityConfig,
-  getSuggestedAreas,
   validateEntity,
 } from "services/websocket.service";
 import type {
@@ -52,12 +51,13 @@ import { getPlatformStyle, yamlModeShortcutHint } from "../utils/common";
 import { setNestedValue } from "../utils/config-helper";
 import { validDPTsForSchema } from "../utils/dpt";
 import { exitFlow, navigateInFlow, navigateToError } from "../utils/navigation";
-import { localizeValidationErrors } from "../utils/validation";
+import { extractValidationErrors, localizeValidationErrors } from "../utils/validation";
 import { PreventUnsavedMixin } from "../mixins/prevent-unsaved-mixin";
 import { KnxGroupAddressUsageProvider } from "../data/knx-group-address-usage-context";
 import { dragDropContext, DragDropContext } from "../utils/drag-drop-context";
 import { KNXLogger } from "../tools/knx-logger";
 import type { KNX } from "../types/knx";
+import type { SelectorSchema } from "../types/schema";
 import type { KNXProject } from "../types/websocket";
 
 const logger = new KNXLogger("knx-create-entity");
@@ -86,9 +86,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
 
   @state() private _yamlErrors?: string;
 
-  // area of a new entity - not part of its config
-  @state() private _registry?: EntityRegistryOptions;
-
   @query("ha-alert") private _alertElement!: HTMLDivElement;
 
   @query("ha-yaml-editor") private _yamlEditor?: HaYamlEditor;
@@ -106,16 +103,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
 
   @consume({ context: entitiesByGroupContext, subscribe: false })
   private _entitiesByGroupContext?: EntitiesByGroupContextValue | null;
-
-  // areas of the building structure for the area picker - undefined if the backend has none
-  private _projectAreasTask = new Task(this, {
-    args: () => [this.knx.projectInfo] as const,
-    task: () =>
-      getSuggestedAreas(this.hass).catch((err) => {
-        logger.debug("no suggested areas", err);
-        return undefined;
-      }),
-  });
 
   private _schemaLoadTask = new Task(this, {
     args: () => [this.entityPlatform] as const,
@@ -184,8 +171,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       this._validationBaseError = undefined;
       this._mode = "gui";
       this._yamlErrors = undefined;
-      // eg. from a suggestion opened in the editor
-      this._registry = intent === "create" ? mainWindow.history.state?.registry : undefined;
 
       if (intent === "create") {
         // knx/entities/create -> path: ""; knx/entities/create/ -> path: "/"
@@ -394,7 +379,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
 
   private _renderEntityConfig(platform: SupportedPlatform): TemplateResult {
     const create = this._intent === "create";
-    const schema = this.knx.schema[platform]!;
+    const { knx: schema, registry: registrySchema } = this.knx.schema[platform]!;
     // back leads to where the form was opened from
     let backCallback = this._exitEntitiesFlow;
     if (create) {
@@ -439,7 +424,8 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
                     .validationErrors=${this._validationErrors}
                     @knx-entity-configuration-changed=${this._configChanged}
                   >
-                    ${this._renderValidationAlert()} ${create ? this._renderArea() : nothing}
+                    ${this._renderValidationAlert()}
+                    ${create ? this._renderRegistry(registrySchema) : nothing}
                   </knx-configure-entity>
                 `
               : html`
@@ -479,29 +465,47 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     </hass-subpage>`;
   }
 
-  /** The area of a new entity - only if the backend has areas, so it takes one too. */
-  private _renderArea(): TemplateResult | typeof nothing {
-    const projectAreas = this._projectAreasTask.value;
-    if (!projectAreas) return nothing;
+  private _backendLocalizeRegistry = (path: string) => {
+    const key = `component.knx.config_panel.entities.create._.registry.${path}` as const;
+    // descriptions are optional - a missing one renders empty instead of being reported
+    return path.endsWith(".description") ? this.hass.localize(key) : this.knx.localize(key);
+  };
+
+  /** Options for the registry entry of a new entity - only if the backend has a schema for them. */
+  private _renderRegistry(schema?: SelectorSchema[]): TemplateResult | typeof nothing {
+    if (!schema?.length) return nothing;
     const deviceArea = this._takesDeviceArea();
     return html`<ha-card outlined slot="registry" class="registry-card">
-      <knx-area-picker
+      <h1 class="card-header">
+        ${this.knx.localize("component.knx.config_panel.entities.create._.registry.title")}
+      </h1>
+      <p class="card-content">
+        ${this.hass.localize("component.knx.config_panel.entities.create._.registry.description")}
+      </p>
+      <knx-form
+        .key=${"registry"}
         .hass=${this.hass}
         .knx=${this.knx}
-        .projectAreas=${projectAreas}
-        .value=${this._registryOptions()}
-        .disabled=${deviceArea}
-        .helper=${
-          deviceArea
-            ? this.knx.localize("ui.dialogs.entity_registry.editor.use_device_area_required", {
+        .config=${this._config?.registry ?? {}}
+        .schema=${deviceArea ? schema.filter((item) => item.type !== "knx_area") : schema}
+        .validationErrors=${extractValidationErrors(
+          extractValidationErrors(this._validationErrors, "data"),
+          "registry",
+        )}
+        .backendLocalize=${this._backendLocalizeRegistry}
+        @knx-form-config-changed=${this._registryChanged}
+      ></knx-form>
+      ${
+        deviceArea
+          ? html`<p class="registry-hint">
+              ${this.knx.localize("ui.dialogs.entity_registry.editor.use_device_area_required", {
                 link: this.knx.localize(
                   "ui.dialogs.entity_registry.editor.change_device_area_link",
                 ),
-              })
-            : undefined
-        }
-        @value-changed=${this._registryChanged}
-      ></knx-area-picker>
+              })}
+            </p>`
+          : nothing
+      }
     </ha-card>`;
   }
 
@@ -511,14 +515,24 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     return !!entity?.device_info && !entity.name;
   }
 
-  private _registryOptions(): EntityRegistryOptions | undefined {
-    return this._takesDeviceArea() ? undefined : this._registry;
+  /** The config to send - without an area for a new entity that takes the one of its device. */
+  private _newEntityData(): EntityData {
+    const config = this._config!;
+    if (!config.registry?.area || !this._takesDeviceArea()) return config;
+    const { area, ...registry } = config.registry;
+    return { ...config, registry };
   }
 
-  private _registryChanged(ev: CustomEvent) {
+  private _registryChanged(ev: CustomEvent<{ value: EntityRegistryOptions }>) {
     ev.stopPropagation();
-    this._registry = ev.detail.value;
-    this._entityValidate();
+    // an untouched form has no config yet
+    this._config ??= this._newEntityConfig();
+    if (Object.keys(ev.detail.value).length) {
+      this._config.registry = ev.detail.value;
+    } else {
+      delete this._config.registry;
+    }
+    this._configEdited();
   }
 
   private _renderValidationAlert(): TemplateResult | typeof nothing {
@@ -543,7 +557,11 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     ev.stopPropagation();
     logger.debug("configChanged", ev.detail);
     this._config = ev.detail;
-    // edited in place - the area picker depends on its device and name
+    this._configEdited();
+  }
+
+  private _configEdited() {
+    // edited in place - the registry options depend on its device and name
     this.requestUpdate();
     // `knx-configure-entity` edits the config in place, so track a snapshot of it
     this._updateDirtyState(deepClone(this._config!));
@@ -615,8 +633,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     if (this._config === undefined || this.entityPlatform === undefined) return;
     validateEntity(this.hass, {
       platform: this.entityPlatform,
-      data: this._config,
-      registry: this._registryOptions(),
+      data: this._newEntityData(),
     })
       .then((createEntityResult) => {
         this._handleValidationError(createEntityResult, false);
@@ -635,8 +652,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     }
     createEntity(this.hass, {
       platform: this.entityPlatform,
-      data: this._config,
-      registry: this._registryOptions(),
+      data: this._newEntityData(),
     })
       .then(async (createEntityResult) => {
         if (this._handleValidationError(createEntityResult, true)) return;
@@ -737,8 +753,12 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       margin-bottom: 24px;
       padding: 16px;
 
-      & knx-area-picker {
-        display: block;
+      & p {
+        color: var(--secondary-text-color);
+      }
+
+      & .registry-hint {
+        margin: 8px 0 0;
       }
     }
 
