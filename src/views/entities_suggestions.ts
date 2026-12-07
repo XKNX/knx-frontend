@@ -224,7 +224,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   });
 
   /**
-   * The building function a configured channel without an area takes its name and area from:
+   * The building function a configured channel takes its name and area from:
    * the first overlapping `fn` suggestion. Key: id of the `cfg` suggestion.
    */
   private _nameSources = memoize(
@@ -232,7 +232,8 @@ export class KNXEntitiesSuggestions extends LitElement {
       const byId = this._suggestionsById(suggestions);
       const sources = new Map<string, EntitySuggestion>();
       suggestions.forEach((suggestion) => {
-        if (suggestion.source !== "cfg" || suggestion.suggested_area) return;
+        // the area of a configured channel is the location of its device, not a planned room
+        if (suggestion.source !== "cfg") return;
         const source = suggestion.overlapping_suggestion_ids
           ?.map((id) => byId.get(id))
           .find((other) => other?.source === "fn");

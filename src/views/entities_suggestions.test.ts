@@ -579,32 +579,41 @@ describe("KNXEntitiesSuggestions", () => {
       expect(hint("b")!.classList.contains("existing")).toBe(true);
     });
 
-    it("names a configured channel without an area after its building function", () => {
+    it("names a configured channel after its building function", () => {
       const fn: EntitySuggestion = {
-        ...overlapping("fn", "fn", ["cfg", "cfg_room"]),
+        ...overlapping("fn", "fn", ["cfg", "cfg_device"]),
         suggested_name: "Kitchen ceiling",
         space_id: "P-2",
         suggested_area: { name: "Kitchen", floor: null, area_id: null },
       };
-      const cfgRoom: EntitySuggestion = {
-        ...overlapping("cfg_room", "cfg", ["fn"]),
+      // placed at the location of its device
+      const cfgDevice: EntitySuggestion = {
+        ...overlapping("cfg_device", "cfg", ["fn"]),
         suggested_name: "Channel B",
         space_id: "P-3",
-        suggested_area: { name: "Hall", floor: null, area_id: null },
+        suggested_area: { name: "Utility room", floor: null, area_id: null },
       };
       const cfg: EntitySuggestion = {
         ...overlapping("cfg", "cfg", ["fn"]),
         suggested_name: "Channel A",
       };
-      const { view } = draw({ ...OVERLAP_RESULT, suggestions: [cfg, cfgRoom, fn] });
+      const alone: EntitySuggestion = {
+        ...overlapping("alone", "cfg", []),
+        suggested_name: "Channel C",
+        space_id: "P-3",
+        suggested_area: { name: "Utility room", floor: null, area_id: null },
+      };
+      const { view } = draw({ ...OVERLAP_RESULT, suggestions: [cfg, cfgDevice, alone, fn] });
       const rowState = (item: EntitySuggestion) => view["_rowState"](item);
-      expect(rowState(cfg).name).toBe("Kitchen ceiling");
-      expect(view["_registry"](cfg, rowState(cfg))).toEqual({ area_from_space: "P-2" });
-      // the configuration is still the one of the configured channel
-      expect(rowState(cfg).platform).toBe("switch");
-      // a configured channel placed in a room keeps its own name and area
-      expect(rowState(cfgRoom).name).toBe("Channel B");
-      expect(view["_registry"](cfgRoom, rowState(cfgRoom))).toEqual({ area_from_space: "P-3" });
+      for (const item of [cfg, cfgDevice]) {
+        expect(rowState(item).name).toBe("Kitchen ceiling");
+        expect(view["_registry"](item, rowState(item))).toEqual({ area_from_space: "P-2" });
+        // the configuration is still the one of the configured channel
+        expect(rowState(item).platform).toBe("switch");
+      }
+      // without a building function a configured channel keeps its own name and area
+      expect(rowState(alone).name).toBe("Channel C");
+      expect(view["_registry"](alone, rowState(alone))).toEqual({ area_from_space: "P-3" });
       // the building function itself is left as it is
       expect(rowState(fn).name).toBe("Kitchen ceiling");
       expect(rowState(fn).selected).toBe(false);
