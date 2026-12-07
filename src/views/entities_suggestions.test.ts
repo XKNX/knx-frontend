@@ -527,4 +527,61 @@ describe("KNXEntitiesSuggestions", () => {
       expect(registry(view, "new")).toEqual({ area_id: "x" });
     });
   });
+
+  describe("overlapping suggestions", () => {
+    const overlapping = (
+      id: string,
+      source: string,
+      overlaps: string[],
+      existing: string[] = [],
+    ): EntitySuggestion => ({
+      ...suggestion(id, source, "1.1.1", "Actuator"),
+      overlapping_suggestion_ids: overlaps,
+      existing_entity_ids: existing,
+    });
+    // a ~ b ~ c, but not a ~ c; d ~ e with e configured already
+    const OVERLAP_RESULT: EntitySuggestionsResult = {
+      suggestions: [
+        overlapping("a", "cfg", ["b"]),
+        overlapping("b", "fb", ["a", "c"]),
+        overlapping("c", "fn", ["b"]),
+        overlapping("e", "cfg", ["d"], ["light.e"]),
+        overlapping("d", "fb", ["e"]),
+      ],
+      providers: { fb: { state: "ok" }, fn: { state: "ok" }, cfg: { state: "ok" } },
+    };
+    const byId = (id: string) => OVERLAP_RESULT.suggestions.find((item) => item.id === id)!;
+    const rowOf = (host: ShadowRoot, id: string) =>
+      host.querySelector(`ha-checkbox[data-suggestion-id="${id}"]`)!.closest(".row")!;
+
+    it("selects only the first of overlapping suggestions - not transitively", () => {
+      const { view } = draw(OVERLAP_RESULT);
+      const selected = (id: string) => view["_rowState"](byId(id)).selected;
+      expect(selected("a")).toBe(true);
+      expect(selected("b")).toBe(false);
+      expect(selected("c")).toBe(true);
+      expect(selected("e")).toBe(false);
+      expect(selected("d")).toBe(false);
+    });
+
+    it("names the alternatives and warns while both are selected", () => {
+      const { view, host, update } = draw(OVERLAP_RESULT);
+      const hint = (id: string) => rowOf(host, id).querySelector(".overlap");
+      expect(hint("a")).not.toBeNull();
+      expect(hint("a")!.classList.contains("existing")).toBe(false);
+      expect(view["_overlapInfo"](byId("a"))).toBeDefined();
+
+      // selecting the alternative manually is possible - and flagged
+      view["_updateRowState"](byId("b"), { selected: true });
+      update();
+      expect(view["_rowState"](byId("b")).selected).toBe(true);
+      expect(hint("a")!.classList.contains("existing")).toBe(true);
+      expect(hint("b")!.classList.contains("existing")).toBe(true);
+    });
+
+    it("shows no hint for backends without overlaps", () => {
+      const { host } = draw(RESULT);
+      expect(host.querySelector(".overlap")).toBeNull();
+    });
+  });
 });
