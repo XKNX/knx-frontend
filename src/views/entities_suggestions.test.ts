@@ -543,10 +543,10 @@ describe("KNXEntitiesSuggestions", () => {
     const OVERLAP_RESULT: EntitySuggestionsResult = {
       suggestions: [
         overlapping("a", "cfg", ["b"]),
-        overlapping("b", "fb", ["a", "c"]),
-        overlapping("c", "fn", ["b"]),
+        overlapping("b", "fn", ["a", "c"]),
+        overlapping("c", "fb", ["b"]),
         overlapping("e", "cfg", ["d"], ["light.e"]),
-        overlapping("d", "fb", ["e"]),
+        overlapping("d", "fn", ["e"]),
       ],
       providers: { fb: { state: "ok" }, fn: { state: "ok" }, cfg: { state: "ok" } },
     };
@@ -577,6 +577,37 @@ describe("KNXEntitiesSuggestions", () => {
       expect(view["_rowState"](byId("b")).selected).toBe(true);
       expect(hint("a")!.classList.contains("existing")).toBe(true);
       expect(hint("b")!.classList.contains("existing")).toBe(true);
+    });
+
+    it("names a configured channel without an area after its building function", () => {
+      const fn: EntitySuggestion = {
+        ...overlapping("fn", "fn", ["cfg", "cfg_room"]),
+        suggested_name: "Kitchen ceiling",
+        space_id: "P-2",
+        suggested_area: { name: "Kitchen", floor: null, area_id: null },
+      };
+      const cfgRoom: EntitySuggestion = {
+        ...overlapping("cfg_room", "cfg", ["fn"]),
+        suggested_name: "Channel B",
+        space_id: "P-3",
+        suggested_area: { name: "Hall", floor: null, area_id: null },
+      };
+      const cfg: EntitySuggestion = {
+        ...overlapping("cfg", "cfg", ["fn"]),
+        suggested_name: "Channel A",
+      };
+      const { view } = draw({ ...OVERLAP_RESULT, suggestions: [cfg, cfgRoom, fn] });
+      const rowState = (item: EntitySuggestion) => view["_rowState"](item);
+      expect(rowState(cfg).name).toBe("Kitchen ceiling");
+      expect(view["_registry"](cfg, rowState(cfg))).toEqual({ area_from_space: "P-2" });
+      // the configuration is still the one of the configured channel
+      expect(rowState(cfg).platform).toBe("switch");
+      // a configured channel placed in a room keeps its own name and area
+      expect(rowState(cfgRoom).name).toBe("Channel B");
+      expect(view["_registry"](cfgRoom, rowState(cfgRoom))).toEqual({ area_from_space: "P-3" });
+      // the building function itself is left as it is
+      expect(rowState(fn).name).toBe("Kitchen ceiling");
+      expect(rowState(fn).selected).toBe(false);
     });
 
     it("shows no hint for backends without overlaps", () => {

@@ -223,6 +223,33 @@ export class KNXEntitiesSuggestions extends LitElement {
     return selected;
   });
 
+  /**
+   * The building function a configured channel without an area takes its name and area from:
+   * the first overlapping `fn` suggestion. Key: id of the `cfg` suggestion.
+   */
+  private _nameSources = memoize(
+    (suggestions: EntitySuggestion[]): Map<string, EntitySuggestion> => {
+      const byId = this._suggestionsById(suggestions);
+      const sources = new Map<string, EntitySuggestion>();
+      suggestions.forEach((suggestion) => {
+        if (suggestion.source !== "cfg" || suggestion.suggested_area) return;
+        const source = suggestion.overlapping_suggestion_ids
+          ?.map((id) => byId.get(id))
+          .find((other) => other?.source === "fn");
+        if (source) sources.set(suggestion.id, source);
+      });
+      return sources;
+    },
+  );
+
+  /** The suggestion the name and area of a row are prefilled from - mostly itself. */
+  private _nameSource(suggestion: EntitySuggestion): EntitySuggestion {
+    return (
+      this._nameSources(this._suggestionsTask.value?.suggestions ?? []).get(suggestion.id) ??
+      suggestion
+    );
+  }
+
   /** The state of a row as the user left it - whatever is filtered. */
   private _storedRowState(suggestion: EntitySuggestion): RowState {
     return (
@@ -230,7 +257,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         selected: this._initiallySelected(this._suggestionsTask.value?.suggestions ?? []).has(
           suggestion.id,
         ),
-        name: suggestion.suggested_name,
+        name: this._nameSource(suggestion).suggested_name,
         platform: suggestion.platform_options[0],
         status: "idle",
       }
@@ -981,13 +1008,13 @@ export class KNXEntitiesSuggestions extends LitElement {
     rowState: RowState,
   ): EntityRegistryOptions | undefined {
     if (rowState.area !== undefined) return rowState.area ?? undefined;
-    const suggested = suggestion.suggested_area;
-    if (!suggested || !suggestion.space_id) return undefined;
+    const { suggested_area: suggested, space_id: spaceId } = this._nameSource(suggestion);
+    if (!suggested || !spaceId) return undefined;
     // the room of the picker's list - reloaded after creating, and the space of a
     // suggestion may be a segment of it
     const room = this._projectAreasTask.value?.find((area) => area.name === suggested.name);
     if (room?.area_id && this.hass.areas[room.area_id]) return { area_id: room.area_id };
-    return { area_from_space: room?.space_id ?? suggestion.space_id };
+    return { area_from_space: room?.space_id ?? spaceId };
   }
 
   private _platformLabel(platform: SupportedPlatform): string {
