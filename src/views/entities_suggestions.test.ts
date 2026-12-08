@@ -371,7 +371,12 @@ describe("KNXEntitiesSuggestions", () => {
         providers: { fb: { state: "ok" } },
       });
       const chips = [...host.querySelectorAll<HTMLElement>(".ga-chip")];
-      return { view, chips, shownFor: () => view["_gaTooltipChip"] };
+      return {
+        view,
+        chips,
+        shownFor: () => view["_gaTooltipSlot"].chip,
+        hoverShownFor: () => view["_gaHoverTooltipSlot"].chip,
+      };
     };
     let now = 0;
     const fire = (chip: HTMLElement, type: string, pointerType: string, after = 10) => {
@@ -427,14 +432,22 @@ describe("KNXEntitiesSuggestions", () => {
     });
 
     it("stays after a click of a mouse until a click elsewhere", () => {
-      const { view, chips, shownFor } = drawChips();
+      const { view, chips, shownFor, hoverShownFor } = drawChips();
       fire(chips[0]!, "pointerenter", "mouse");
       fire(chips[0]!, "click", "mouse");
       fire(chips[0]!, "pointerleave", "mouse");
       expect(shownFor()).toBe(chips[0]);
-      // hovering another chip doesn't take it over
+      // hovering another chip doesn't take it over - it gets a tooltip of its own
       fire(chips[1]!, "pointerenter", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+      expect(hoverShownFor()).toBe(chips[1]);
       fire(chips[1]!, "pointerleave", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+      expect(hoverShownFor()).toBeUndefined();
+      // the pinned chip has one tooltip only
+      fire(chips[0]!, "pointerenter", "mouse");
+      expect(hoverShownFor()).toBeUndefined();
+      fire(chips[0]!, "pointerleave", "mouse");
       expect(shownFor()).toBe(chips[0]);
 
       view["_gaTooltipOutsidePointerDown"](new MouseEvent("pointerdown") as PointerEvent);
@@ -443,6 +456,24 @@ describe("KNXEntitiesSuggestions", () => {
       expect(shownFor()).toBe(chips[1]);
       fire(chips[1]!, "pointerleave", "mouse");
       expect(shownFor()).toBeUndefined();
+    });
+
+    it("moves the pinned tooltip to a hovered chip on a click", () => {
+      const { view, chips, shownFor, hoverShownFor } = drawChips();
+      fire(chips[0]!, "pointerenter", "mouse");
+      fire(chips[0]!, "click", "mouse");
+      fire(chips[0]!, "pointerleave", "mouse");
+      fire(chips[1]!, "pointerenter", "mouse");
+      expect(hoverShownFor()).toBe(chips[1]);
+      // the click starts outside of the pinned chip
+      const pointerDown = new MouseEvent("pointerdown") as PointerEvent;
+      Object.defineProperty(pointerDown, "composedPath", { value: () => [chips[1]] });
+      view["_gaTooltipOutsidePointerDown"](pointerDown);
+      fire(chips[1]!, "click", "mouse");
+      expect(shownFor()).toBe(chips[1]);
+      expect(hoverShownFor()).toBeUndefined();
+      fire(chips[1]!, "pointerleave", "mouse");
+      expect(shownFor()).toBe(chips[1]);
     });
 
     it("hides on a second click of a mouse", () => {
