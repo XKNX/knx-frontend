@@ -350,6 +350,110 @@ describe("KNXEntitiesSuggestions", () => {
     expect(platform()).toBe("fan");
   });
 
+  describe("group address tooltip", () => {
+    const drawChips = () => {
+      const { view, host } = draw({
+        suggestions: [
+          {
+            ...suggestion("fb_1", "fb", "1.1.1", "Actuator"),
+            suggestions: {
+              switch: {
+                knx: {},
+                matched_group_addresses: [
+                  { address: "1/1/1", name: "Switch" },
+                  { address: "1/1/2", name: "State" },
+                ],
+                unmatched: [],
+              },
+            } as unknown as EntitySuggestion["suggestions"],
+          },
+        ],
+        providers: { fb: { state: "ok" } },
+      });
+      const chips = [...host.querySelectorAll<HTMLElement>(".ga-chip")];
+      return { view, chips, shownFor: () => view["_gaTooltipChip"] };
+    };
+    let now = 0;
+    const fire = (chip: HTMLElement, type: string, pointerType: string, after = 10) => {
+      now += after;
+      const ev = new MouseEvent(type);
+      Object.defineProperties(ev, {
+        pointerType: { value: pointerType },
+        timeStamp: { value: now },
+      });
+      chip.dispatchEvent(ev);
+    };
+    /** A tap as iOS reports it - its emulated events claim to come from a mouse. */
+    const tapIos = (chip: HTMLElement) => {
+      fire(chip, "pointerenter", "touch", 2000);
+      fire(chip, "pointerdown", "touch");
+      fire(chip, "pointerup", "touch");
+      fire(chip, "pointerleave", "touch");
+      fire(chip, "pointerenter", "mouse");
+      fire(chip, "click", "mouse");
+      fire(chip, "pointerleave", "mouse");
+    };
+    /** A tap as specified - the click has the pointer type of the touch. */
+    const tap = (chip: HTMLElement) => {
+      fire(chip, "pointerenter", "touch", 2000);
+      fire(chip, "pointerdown", "touch");
+      fire(chip, "pointerup", "touch");
+      fire(chip, "click", "touch");
+      fire(chip, "pointerleave", "touch");
+    };
+
+    it.each([
+      ["iOS", tapIos],
+      ["specified", tap],
+    ])("toggles on a tap - %s", (_name, tapChip) => {
+      const { view, chips, shownFor } = drawChips();
+      expect(shownFor()).toBeUndefined();
+      tapChip(chips[0]!);
+      expect(shownFor()).toBe(chips[0]);
+      // the tap on another chip starts outside of the pinned one
+      view["_gaTooltipOutsidePointerDown"](new MouseEvent("pointerdown") as PointerEvent);
+      tapChip(chips[1]!);
+      expect(shownFor()).toBe(chips[1]);
+      tapChip(chips[1]!);
+      expect(shownFor()).toBeUndefined();
+    });
+
+    it("shows while a mouse hovers", () => {
+      const { chips, shownFor } = drawChips();
+      fire(chips[0]!, "pointerenter", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+      fire(chips[0]!, "pointerleave", "mouse");
+      expect(shownFor()).toBeUndefined();
+    });
+
+    it("stays after a click of a mouse until a click elsewhere", () => {
+      const { view, chips, shownFor } = drawChips();
+      fire(chips[0]!, "pointerenter", "mouse");
+      fire(chips[0]!, "click", "mouse");
+      fire(chips[0]!, "pointerleave", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+      // hovering another chip doesn't take it over
+      fire(chips[1]!, "pointerenter", "mouse");
+      fire(chips[1]!, "pointerleave", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+
+      view["_gaTooltipOutsidePointerDown"](new MouseEvent("pointerdown") as PointerEvent);
+      expect(shownFor()).toBeUndefined();
+      fire(chips[1]!, "pointerenter", "mouse");
+      expect(shownFor()).toBe(chips[1]);
+      fire(chips[1]!, "pointerleave", "mouse");
+      expect(shownFor()).toBeUndefined();
+    });
+
+    it("hides on a second click of a mouse", () => {
+      const { chips, shownFor } = drawChips();
+      fire(chips[0]!, "pointerenter", "mouse");
+      fire(chips[0]!, "click", "mouse");
+      fire(chips[0]!, "click", "mouse");
+      expect(shownFor()).toBeUndefined();
+    });
+  });
+
   it("offers a filter only if it has options to choose from", () => {
     const { view } = draw(RESULT);
     const keys = () =>

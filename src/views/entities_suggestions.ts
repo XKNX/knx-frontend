@@ -178,6 +178,9 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   private _gaTooltipHiding?: Promise<void>;
 
+  // a click or tap on a chip keeps its tooltip - until a click or tap elsewhere
+  private _gaTooltipPinned = false;
+
   // only one filter is expanded at a time
   @state() private _expandedFilter: FilterKey | null = "platform";
 
@@ -723,32 +726,34 @@ export class KNXEntitiesSuggestions extends LitElement {
   private _hideGaTooltip(): void {
     this._gaTooltipChip?.classList.remove("active");
     this._gaTooltipChip = undefined;
+    this._gaTooltipPinned = false;
     window.removeEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
     if (this._gaTooltip?.open) {
       this._gaTooltipHiding = this._gaTooltip.hide();
     }
   }
 
-  // mouse: show immediately on hover
+  // mouse: show immediately on hover - unless a tooltip is pinned
   private _gaChipPointerEnter = (ev: PointerEvent): void => {
-    if (ev.pointerType !== "mouse") return;
+    if (ev.pointerType !== "mouse" || this._gaTooltipPinned) return;
     this._showGaTooltip(ev.currentTarget as HTMLElement);
   };
 
   private _gaChipPointerLeave = (ev: PointerEvent): void => {
-    if (ev.pointerType !== "mouse") return;
+    if (ev.pointerType !== "mouse" || this._gaTooltipPinned) return;
     this._hideGaTooltip();
   };
 
-  // touch / pen: toggle on tap
-  private _gaChipClick = (ev: PointerEvent): void => {
-    if (ev.pointerType === "mouse") return;
+  // Any pointer: pin on click or tap, unpin on the next one. The pointer type of a click
+  // can't be relied on - iOS reports a tap as a click of a mouse.
+  private _gaChipClick = (ev: Event): void => {
     const chip = ev.currentTarget as HTMLElement;
-    if (this._gaTooltipChip === chip) {
+    if (this._gaTooltipPinned && this._gaTooltipChip === chip) {
       this._hideGaTooltip();
-    } else {
-      this._showGaTooltip(chip);
+      return;
     }
+    this._showGaTooltip(chip);
+    this._gaTooltipPinned = true;
   };
 
   private _gaTooltipOutsidePointerDown = (ev: PointerEvent): void => {
