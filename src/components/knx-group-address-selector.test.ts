@@ -156,6 +156,30 @@ describe("knx-group-address-selector", () => {
     });
   });
 
+  describe("with DPT classes extended by valid DPTs", () => {
+    // only numeric DPTs by class - 1.001 (enum) is added explicitly
+    const options = { dptClasses: ["numeric"], validDPTs: [{ main: 1, sub: 1 }] };
+
+    it("accepts addresses of the classes and of the additional DPTs", async () => {
+      const selector = await createSelector({}, options);
+
+      expect(addresses(selector)).toEqual([LIGHT.address, DIMMER.address, TEMPERATURE.address]);
+    });
+
+    it("derives an additional DPT from the group address", async () => {
+      const selector = await createSelector({}, options);
+      await pickAddress(selector, LIGHT.address);
+
+      expect(selector.element.config).toEqual({ write: LIGHT.address, dpt: "1.001" });
+    });
+
+    it("rejects DPTs outside of both", async () => {
+      const selector = await createSelector({}, { dptClasses: ["numeric"] });
+
+      expect(addresses(selector)).toEqual([DIMMER.address, TEMPERATURE.address]);
+    });
+  });
+
   describe("with a DPT the user chose", () => {
     const options = { dptFollowsGroupAddress: true };
 

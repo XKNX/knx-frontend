@@ -74,7 +74,9 @@ function _validDPTsForSchema(
         result.push(...item.options.validDPTs);
       } else if (item.options.dptSelect) {
         result.push(...item.options.dptSelect.map((dptOption) => dptOption.dpt));
-      } else if (item.options.dptClasses) {
+      }
+      if (item.options.dptClasses) {
+        // `validDPTs` may extend `dptClasses` by DPTs outside of these classes
         result.push(
           ...Object.values(dptMetadata)
             .filter((dptMeta) => item.options.dptClasses!.includes(dptMeta.dpt_class))
