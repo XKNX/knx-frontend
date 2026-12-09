@@ -1419,6 +1419,12 @@ export class KNXEntitiesSuggestions extends LitElement {
       }
     }
 
+    .ga-tooltip,
+    .ga-hover-tooltip {
+      text-align: center;
+      text-wrap: balance;
+    }
+
     .row-actions {
       display: flex;
       align-items: center;
