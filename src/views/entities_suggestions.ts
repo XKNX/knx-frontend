@@ -129,6 +129,14 @@ interface FilterOption {
   count: number;
 }
 
+/** A tooltip moved to the group address chip it is shown for. */
+interface GaTooltipSlot {
+  tooltip: () => HaTooltip | undefined;
+  chip?: HTMLElement;
+  // hiding has to finish before the tooltip can be shown again
+  hiding?: Promise<void>;
+}
+
 interface RowState {
   selected: boolean;
   name: string;
@@ -173,10 +181,15 @@ export class KNXEntitiesSuggestions extends LitElement {
   // one tooltip shared by all group address chips - it is moved to the active chip
   @query(".ga-tooltip") private _gaTooltip?: HaTooltip;
 
-  // the chip the tooltip is shown for
-  private _gaTooltipChip?: HTMLElement;
+  // a second one for a chip hovered while the tooltip is pinned
+  @query(".ga-hover-tooltip") private _gaHoverTooltip?: HaTooltip;
 
-  private _gaTooltipHiding?: Promise<void>;
+  private _gaTooltipSlot: GaTooltipSlot = { tooltip: () => this._gaTooltip };
+
+  private _gaHoverTooltipSlot: GaTooltipSlot = { tooltip: () => this._gaHoverTooltip };
+
+  // a click or tap on a chip keeps its tooltip - until a click or tap elsewhere
+  private _gaTooltipPinned = false;
 
   // only one filter is expanded at a time
   @state() private _expandedFilter: FilterKey | null = "platform";
@@ -630,6 +643,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         (provider) => this._renderProviderSuggestions(provider),
       )}
       <ha-tooltip class="ga-tooltip" trigger="manual"></ha-tooltip>
+      <ha-tooltip class="ga-hover-tooltip" trigger="manual"></ha-tooltip>
       <div class="footer">
         <ha-button
           size="l"
@@ -704,56 +718,80 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
-    this._hideGaTooltip();
+    this._hideGaTooltips();
   }
 
-  private async _showGaTooltip(chip: HTMLElement): Promise<void> {
-    this._gaTooltipChip = chip;
+  private async _showGaTooltip(slot: GaTooltipSlot, chip: HTMLElement): Promise<void> {
+    if (slot.chip !== chip) slot.chip?.classList.remove("active");
+    slot.chip = chip;
     // the tooltip has to finish hiding before it can be shown again - eg. when moving to the next chip
-    await this._gaTooltipHiding;
-    const tooltip = this._gaTooltip;
-    if (!tooltip || this._gaTooltipChip !== chip) return;
+    await slot.hiding;
+    const tooltip = slot.tooltip();
+    if (!tooltip || slot.chip !== chip) return;
     tooltip.textContent = chip.dataset.gaName ?? "";
     tooltip.anchor = chip;
     tooltip.open = true;
     chip.classList.add("active");
-    window.addEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
   }
 
-  private _hideGaTooltip(): void {
-    this._gaTooltipChip?.classList.remove("active");
-    this._gaTooltipChip = undefined;
-    window.removeEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
-    if (this._gaTooltip?.open) {
-      this._gaTooltipHiding = this._gaTooltip.hide();
+  private _hideGaTooltip(slot: GaTooltipSlot): void {
+    slot.chip?.classList.remove("active");
+    slot.chip = undefined;
+    const tooltip = slot.tooltip();
+    if (tooltip?.open) {
+      slot.hiding = tooltip.hide();
     }
   }
 
-  // mouse: show immediately on hover
+  /** Hides the tooltip - and the one of a hovered chip shown next to it while it is pinned. */
+  private _hideGaTooltips(): void {
+    this._gaTooltipPinned = false;
+    window.removeEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
+    this._hideGaTooltip(this._gaTooltipSlot);
+    this._hideGaTooltip(this._gaHoverTooltipSlot);
+  }
+
+  // mouse: show immediately on hover - next to a pinned tooltip, to compare the two
   private _gaChipPointerEnter = (ev: PointerEvent): void => {
     if (ev.pointerType !== "mouse") return;
-    this._showGaTooltip(ev.currentTarget as HTMLElement);
+    const chip = ev.currentTarget as HTMLElement;
+    if (!this._gaTooltipPinned) {
+      this._showGaTooltip(this._gaTooltipSlot, chip);
+      window.addEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
+    } else if (chip !== this._gaTooltipSlot.chip) {
+      this._showGaTooltip(this._gaHoverTooltipSlot, chip);
+    }
   };
 
   private _gaChipPointerLeave = (ev: PointerEvent): void => {
     if (ev.pointerType !== "mouse") return;
-    this._hideGaTooltip();
-  };
-
-  // touch / pen: toggle on tap
-  private _gaChipClick = (ev: PointerEvent): void => {
-    if (ev.pointerType === "mouse") return;
-    const chip = ev.currentTarget as HTMLElement;
-    if (this._gaTooltipChip === chip) {
-      this._hideGaTooltip();
+    if (this._gaTooltipPinned) {
+      this._hideGaTooltip(this._gaHoverTooltipSlot);
     } else {
-      this._showGaTooltip(chip);
+      this._hideGaTooltips();
     }
   };
 
+  // Any pointer: pin on click or tap, unpin on the next one. The pointer type of a click
+  // can't be relied on - iOS reports a tap as a click of a mouse.
+  private _gaChipClick = (ev: Event): void => {
+    const chip = ev.currentTarget as HTMLElement;
+    const slot = this._gaTooltipSlot;
+    if (this._gaTooltipPinned) {
+      const unpin = slot.chip === chip;
+      this._hideGaTooltips();
+      if (unpin) return;
+    }
+    // a hovering mouse shows it already
+    if (slot.chip !== chip) this._showGaTooltip(slot, chip);
+    this._gaTooltipPinned = true;
+    window.addEventListener("pointerdown", this._gaTooltipOutsidePointerDown);
+  };
+
   private _gaTooltipOutsidePointerDown = (ev: PointerEvent): void => {
-    if (this._gaTooltipChip && ev.composedPath().includes(this._gaTooltipChip)) return;
-    this._hideGaTooltip();
+    const chip = this._gaTooltipSlot.chip;
+    if (chip && ev.composedPath().includes(chip)) return;
+    this._hideGaTooltips();
   };
 
   private _renderRow(suggestion: EntitySuggestion): TemplateResult {
@@ -1379,6 +1417,12 @@ export class KNXEntitiesSuggestions extends LitElement {
         background-color: rgba(var(--rgb-primary-color), 0.2);
         color: var(--primary-text-color);
       }
+    }
+
+    .ga-tooltip,
+    .ga-hover-tooltip {
+      text-align: center;
+      text-wrap: balance;
     }
 
     .row-actions {
