@@ -91,18 +91,42 @@ describe("KNXCreateEntity YAML mode shortcut", () => {
   });
 });
 
-describe("KNXCreateEntity area", () => {
-  it("sends no area for an entity named after its device - it takes the device's area", () => {
+describe("KNXCreateEntity registry options", () => {
+  const sent = (entity: Record<string, unknown>, registry?: Record<string, unknown>) => {
     const view = new KNXCreateEntity();
-    const options = (entity: Record<string, unknown>) => {
-      Reflect.set(view, "_config", { entity, knx: {} });
-      Reflect.set(view, "_registry", { area_from_space: "room" });
-      return view["_registryOptions"]();
-    };
-    expect(options({ device_info: null, name: "Light" })).toEqual({ area_from_space: "room" });
-    expect(options({ device_info: "knx_device", name: "Light" })).toEqual({
-      area_from_space: "room",
-    });
-    expect(options({ device_info: "knx_device", name: "" })).toBeUndefined();
+    Reflect.set(view, "_config", { entity, knx: {}, ...(registry && { registry }) });
+    return view["_newEntityData"]().registry;
+  };
+  const namedAfterDevice = { device_info: "knx_device", name: "" };
+
+  it("sends no area for an entity named after its device - it takes the device's area", () => {
+    const registry = { area: { area_from_space: "room" } };
+    expect(sent({ device_info: null, name: "Light" }, registry)).toEqual(registry);
+    expect(sent({ device_info: "knx_device", name: "Light" }, registry)).toEqual(registry);
+    expect(sent(namedAfterDevice, registry)).toEqual({});
+    expect(sent(namedAfterDevice)).toBeUndefined();
+  });
+
+  it("keeps the device class of an entity taking the area of its device", () => {
+    const registry = { area: { area_id: "kitchen" }, device_class: "window" };
+    expect(sent(namedAfterDevice, registry)).toEqual({ device_class: "window" });
+    // the form keeps the area - it applies again once the entity has a name
+    expect(registry.area).toEqual({ area_id: "kitchen" });
+  });
+
+  it("keeps the registry options changed in the config", () => {
+    const view = new KNXCreateEntity();
+    Reflect.set(view, "_updateDirtyState", vi.fn());
+    const change = (value: Record<string, unknown>) =>
+      view["_registryChanged"](new CustomEvent("knx-form-config-changed", { detail: { value } }));
+
+    // an untouched form has no config yet
+    change({ device_class: "outlet" });
+    expect(view["_config"]).toEqual({ entity: {}, knx: {}, registry: { device_class: "outlet" } });
+    change({ area: { area_id: "kitchen" } });
+    expect(view["_config"]!.registry).toEqual({ area: { area_id: "kitchen" } });
+    change({});
+    expect(view["_config"]).toEqual({ entity: {}, knx: {} });
+    expect(view["_updateDirtyState"]).toHaveBeenCalledTimes(3);
   });
 });

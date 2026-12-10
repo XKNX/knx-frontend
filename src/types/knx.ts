@@ -1,7 +1,7 @@
 import type { ConfigEntry } from "@ha/data/config_entries";
 import type { KnxLocalizeKey } from "../localize/localize";
 import type { SupportedPlatform } from "./entity_data";
-import type { SelectorSchema } from "./schema";
+import type { PlatformSchema } from "./schema";
 import type { DPTMetadata, KNXInfoData, KNXProjectInfo } from "./websocket";
 
 export interface KNX {
@@ -23,7 +23,7 @@ export interface KNX {
    * Once a platform schema has been loaded, it is stored here
    * and can be used as a lookup without loading it again.
    */
-  schema: Partial<Record<SupportedPlatform, SelectorSchema[]>>;
+  schema: Partial<Record<SupportedPlatform, PlatformSchema>>;
   /**
    * Loads the schema for the given platform only if it is not
    * already present in the `schema` cache. Cached schemas are not reloaded.

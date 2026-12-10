@@ -43,7 +43,7 @@ import {
   getSuggestedAreas,
   validateEntity,
 } from "services/websocket.service";
-import type { EntityData, EntityRegistryOptions, SupportedPlatform } from "types/entity_data";
+import type { EntityData, RegistryAreaOption, SupportedPlatform } from "types/entity_data";
 import type {
   Config as ListFilterConfig,
   ExpandedChangedEvent as ListFilterExpandedChangedEvent,
@@ -144,7 +144,7 @@ interface RowState {
   status: "idle" | "creating" | "created" | "error";
   errorMessage?: string;
   // the area picked - undefined: the suggested one, null: none
-  area?: EntityRegistryOptions | null;
+  area?: RegistryAreaOption | null;
 }
 
 @customElement("knx-entities-suggestions")
@@ -934,18 +934,15 @@ export class KNXEntitiesSuggestions extends LitElement {
         .hass=${this.hass}
         .knx=${this.knx}
         .projectAreas=${projectAreas}
-        .value=${this._registry(suggestion, rowState)}
+        .value=${this._area(suggestion, rowState)}
         .disabled=${this._creating || done}
         @value-changed=${this._rowAreaChanged}
       ></knx-area-picker>
     `;
   }
 
-  /** The registry options of a new entity - the area picked, or the suggested one. */
-  private _registry(
-    suggestion: EntitySuggestion,
-    rowState: RowState,
-  ): EntityRegistryOptions | undefined {
+  /** The area of a new entity - the one picked, or the suggested one. */
+  private _area(suggestion: EntitySuggestion, rowState: RowState): RegistryAreaOption | undefined {
     if (rowState.area !== undefined) return rowState.area ?? undefined;
     const suggested = suggestion.suggested_area;
     if (!suggested || !suggestion.space_id) return undefined;
@@ -1073,12 +1070,12 @@ export class KNXEntitiesSuggestions extends LitElement {
       // read from `history.state` by knx-create-entity to prefill the form
       data: {
         entityData: this._entityData(suggestion, rowState),
-        registry: this._registry(suggestion, rowState),
       },
     });
   };
 
   private _entityData(suggestion: EntitySuggestion, rowState: RowState): EntityData {
+    const area = this._area(suggestion, rowState);
     return {
       entity: {
         name: rowState.name,
@@ -1086,6 +1083,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         entity_category: null,
       },
       knx: suggestion.suggestions[rowState.platform]!.knx,
+      ...(area && { registry: { area } }),
     };
   }
 
@@ -1101,7 +1099,6 @@ export class KNXEntitiesSuggestions extends LitElement {
         const createData = {
           platform: rowState.platform,
           data: this._entityData(suggestion, rowState),
-          registry: this._registry(suggestion, rowState),
         };
         try {
           // validate before creation for proper error messages
