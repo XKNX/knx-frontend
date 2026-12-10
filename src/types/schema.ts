@@ -94,7 +94,7 @@ export interface GASelectorOptions {
   write?: { required: boolean };
   state?: { required: boolean };
   passive?: boolean;
-  validDPTs?: DPT[]; // one of validDPTs, dptSelect or dptClasses shall be set
+  validDPTs?: DPT[]; // one of validDPTs, dptSelect or dptClasses shall be set - validDPTs extend dptClasses if both are set
   dptSelect?: DPTOption[];
   dptClasses?: string[];
   /**
