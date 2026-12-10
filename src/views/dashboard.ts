@@ -152,9 +152,7 @@ export class KnxDashboard extends SubscribeMixin(LitElement) {
     showKnxSendDialog(this, { hass: this.hass, knx: this.knx });
   }
 
-  private async _openOptionFlow() {
-    // ensure translations are loaded - showOptionsFlowDialog does it too, but sometimes seems to not work
-    await this.hass.loadBackendTranslation("options", "knx");
+  private _openOptionFlow() {
     showOptionsFlowDialog(this, this.knx.config_entry);
   }
 
@@ -167,8 +165,6 @@ export class KnxDashboard extends SubscribeMixin(LitElement) {
   }
 
   private async _openReconfigureFlow() {
-    // ensure translations are loaded - showConfigFlowDialog does it too, but sometimes seems to not work
-    await this.hass.loadBackendTranslation("config", "knx");
     showConfigFlowDialog(this, {
       startFlowHandler: this.knx.config_entry.domain,
       manifest: await fetchIntegrationManifest(this.hass, this.knx.config_entry.domain),
