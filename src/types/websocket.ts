@@ -92,6 +92,9 @@ export interface EntitySuggestion {
   platform_options: SupportedPlatform[];
   suggestions: Record<SupportedPlatform, PlatformSuggestion>;
   existing_entity_ids: string[];
+  // other suggestions of the result that likely control the same channel - not transitive;
+  // the one listed first is preferred. Added by https://github.com/home-assistant/core/pull/197016
+  overlapping_suggestion_ids?: string[];
   // provider specific details about where the suggestion comes from
   metadata: Record<string, unknown>;
   // space of the ETS building structure the suggestion is placed in; added like `suggested_area`

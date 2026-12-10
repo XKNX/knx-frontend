@@ -210,12 +210,68 @@ export class KNXEntitiesSuggestions extends LitElement {
       }),
   });
 
+  /** Suggestions by id - to look up the ones a suggestion overlaps with. */
+  private _suggestionsById = memoize(
+    (suggestions: EntitySuggestion[]): Map<string, EntitySuggestion> =>
+      new Map(suggestions.map((suggestion) => [suggestion.id, suggestion])),
+  );
+
+  /**
+   * Ids of the suggestions selected initially: the ones without existing entities and
+   * overlapping none taken before - in the order of the result, which puts the preferred first.
+   * Overlaps are not transitive, so each one is checked against the ones taken so far.
+   */
+  private _initiallySelected = memoize((suggestions: EntitySuggestion[]): Set<string> => {
+    // taken: selected, or covered by an existing entity
+    const taken = new Set<string>();
+    const selected = new Set<string>();
+    suggestions.forEach((suggestion) => {
+      if (suggestion.existing_entity_ids.length) {
+        taken.add(suggestion.id);
+      } else if (!suggestion.overlapping_suggestion_ids?.some((id) => taken.has(id))) {
+        taken.add(suggestion.id);
+        selected.add(suggestion.id);
+      }
+    });
+    return selected;
+  });
+
+  /**
+   * The building function a configured channel takes its name and area from:
+   * the first overlapping `fn` suggestion. Key: id of the `cfg` suggestion.
+   */
+  private _nameSources = memoize(
+    (suggestions: EntitySuggestion[]): Map<string, EntitySuggestion> => {
+      const byId = this._suggestionsById(suggestions);
+      const sources = new Map<string, EntitySuggestion>();
+      suggestions.forEach((suggestion) => {
+        // the area of a configured channel is the location of its device, not a planned room
+        if (suggestion.source !== "cfg") return;
+        const source = suggestion.overlapping_suggestion_ids
+          ?.map((id) => byId.get(id))
+          .find((other) => other?.source === "fn");
+        if (source) sources.set(suggestion.id, source);
+      });
+      return sources;
+    },
+  );
+
+  /** The suggestion the name and area of a row are prefilled from - mostly itself. */
+  private _nameSource(suggestion: EntitySuggestion): EntitySuggestion {
+    return (
+      this._nameSources(this._suggestionsTask.value?.suggestions ?? []).get(suggestion.id) ??
+      suggestion
+    );
+  }
+
   /** The state of a row as the user left it - whatever is filtered. */
   private _storedRowState(suggestion: EntitySuggestion): RowState {
     return (
       this._rowStates[suggestion.id] ?? {
-        selected: !suggestion.existing_entity_ids.length,
-        name: suggestion.suggested_name,
+        selected: this._initiallySelected(this._suggestionsTask.value?.suggestions ?? []).has(
+          suggestion.id,
+        ),
+        name: this._nameSource(suggestion).suggested_name,
         platform: suggestion.platform_options[0],
         status: "idle",
       }
@@ -806,6 +862,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         })
       : undefined;
     const templateEntityInfo = this._templateEntityInfo(suggestion, rowState.platform);
+    const overlapInfo = this._overlapInfo(suggestion);
     return html`
       <div class="row">
         <ha-checkbox
@@ -877,6 +934,13 @@ export class KNXEntitiesSuggestions extends LitElement {
               : nothing
           }
           ${
+            overlapInfo
+              ? html`<div class="row-secondary overlap ${overlapInfo.conflict ? "existing" : ""}">
+                  ${overlapInfo.text}
+                </div>`
+              : nothing
+          }
+          ${
             rowState.status === "error"
               ? html`<ha-alert alert-type="error">${rowState.errorMessage}</ha-alert>`
               : nothing
@@ -904,6 +968,42 @@ export class KNXEntitiesSuggestions extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  /**
+   * The other suggestions for the same channel, by name, platform, area and source -
+   * a conflict if any of them is to be created along with this one.
+   */
+  private _overlapInfo(
+    suggestion: EntitySuggestion,
+  ): { text: string; conflict: boolean } | undefined {
+    if (!suggestion.overlapping_suggestion_ids?.length) return undefined;
+    const byId = this._suggestionsById(this._suggestionsTask.value?.suggestions ?? []);
+    const others = suggestion.overlapping_suggestion_ids
+      .map((id) => byId.get(id))
+      .filter((other): other is EntitySuggestion => !!other);
+    if (!others.length) return undefined;
+    const ownState = this._rowState(suggestion);
+    const wanted = (rowState: RowState) => rowState.selected || rowState.status === "created";
+    const conflict =
+      wanted(ownState) &&
+      ownState.status !== "created" &&
+      others.some((other) => wanted(this._rowState(other)));
+    const describe = (other: EntitySuggestion) => {
+      const rowState = this._rowState(other);
+      const details = [
+        this._platformLabel(rowState.platform),
+        other.suggested_area?.name,
+        this._providerName(other.source),
+      ].filter(Boolean);
+      return `${rowState.name} (${details.join(", ")})`;
+    };
+    return {
+      text: this.knx.localize("suggestions_same_channel", {
+        suggestions: others.map(describe).join("; "),
+      }),
+      conflict,
+    };
   }
 
   /** The entity a suggestion copies its configuration of a platform from, if it has one. */
@@ -947,13 +1047,13 @@ export class KNXEntitiesSuggestions extends LitElement {
     rowState: RowState,
   ): EntityRegistryOptions | undefined {
     if (rowState.area !== undefined) return rowState.area ?? undefined;
-    const suggested = suggestion.suggested_area;
-    if (!suggested || !suggestion.space_id) return undefined;
+    const { suggested_area: suggested, space_id: spaceId } = this._nameSource(suggestion);
+    if (!suggested || !spaceId) return undefined;
     // the room of the picker's list - reloaded after creating, and the space of a
     // suggestion may be a segment of it
     const room = this._projectAreasTask.value?.find((area) => area.name === suggested.name);
     if (room?.area_id && this.hass.areas[room.area_id]) return { area_id: room.area_id };
-    return { area_from_space: room?.space_id ?? suggestion.space_id };
+    return { area_from_space: room?.space_id ?? spaceId };
   }
 
   private _platformLabel(platform: SupportedPlatform): string {

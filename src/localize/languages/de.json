@@ -50,6 +50,7 @@
   "suggestions_function_type_ft_9": "Heizung (stetige Stellgröße)",
   "suggestions_function_type_ft_10": "Steckdose",
   "suggestions_already_configured": "Gruppenadressen bereits verwendet von: {entities}",
+  "suggestions_same_channel": "Gleicher Kanal wie: {suggestions}",
   "suggestions_template_entity": "Konfiguriert wie {entity}",
   "suggestions_open_in_editor": "Im Editor öffnen",
   "suggestions_create_selected": "{count, plural, one {# Entität anlegen} other {# Entitäten anlegen}}",

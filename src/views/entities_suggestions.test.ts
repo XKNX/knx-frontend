@@ -662,4 +662,101 @@ describe("KNXEntitiesSuggestions", () => {
       expect(registry(view, "new")).toEqual({ area_id: "x" });
     });
   });
+
+  describe("overlapping suggestions", () => {
+    const overlapping = (
+      id: string,
+      source: string,
+      overlaps: string[],
+      existing: string[] = [],
+    ): EntitySuggestion => ({
+      ...suggestion(id, source, "1.1.1", "Actuator"),
+      overlapping_suggestion_ids: overlaps,
+      existing_entity_ids: existing,
+    });
+    // a ~ b ~ c, but not a ~ c; d ~ e with e configured already
+    const OVERLAP_RESULT: EntitySuggestionsResult = {
+      suggestions: [
+        overlapping("a", "cfg", ["b"]),
+        overlapping("b", "fn", ["a", "c"]),
+        overlapping("c", "fb", ["b"]),
+        overlapping("e", "cfg", ["d"], ["light.e"]),
+        overlapping("d", "fn", ["e"]),
+      ],
+      providers: { fb: { state: "ok" }, fn: { state: "ok" }, cfg: { state: "ok" } },
+    };
+    const byId = (id: string) => OVERLAP_RESULT.suggestions.find((item) => item.id === id)!;
+    const rowOf = (host: ShadowRoot, id: string) =>
+      host.querySelector(`ha-checkbox[data-suggestion-id="${id}"]`)!.closest(".row")!;
+
+    it("selects only the first of overlapping suggestions - not transitively", () => {
+      const { view } = draw(OVERLAP_RESULT);
+      const selected = (id: string) => view["_rowState"](byId(id)).selected;
+      expect(selected("a")).toBe(true);
+      expect(selected("b")).toBe(false);
+      expect(selected("c")).toBe(true);
+      expect(selected("e")).toBe(false);
+      expect(selected("d")).toBe(false);
+    });
+
+    it("names the alternatives and warns while both are selected", () => {
+      const { view, host, update } = draw(OVERLAP_RESULT);
+      const hint = (id: string) => rowOf(host, id).querySelector(".overlap");
+      expect(hint("a")).not.toBeNull();
+      expect(hint("a")!.classList.contains("existing")).toBe(false);
+      expect(view["_overlapInfo"](byId("a"))).toBeDefined();
+
+      // selecting the alternative manually is possible - and flagged
+      view["_updateRowState"](byId("b"), { selected: true });
+      update();
+      expect(view["_rowState"](byId("b")).selected).toBe(true);
+      expect(hint("a")!.classList.contains("existing")).toBe(true);
+      expect(hint("b")!.classList.contains("existing")).toBe(true);
+    });
+
+    it("names a configured channel after its building function", () => {
+      const fn: EntitySuggestion = {
+        ...overlapping("fn", "fn", ["cfg", "cfg_device"]),
+        suggested_name: "Kitchen ceiling",
+        space_id: "P-2",
+        suggested_area: { name: "Kitchen", floor: null, area_id: null },
+      };
+      // placed at the location of its device
+      const cfgDevice: EntitySuggestion = {
+        ...overlapping("cfg_device", "cfg", ["fn"]),
+        suggested_name: "Channel B",
+        space_id: "P-3",
+        suggested_area: { name: "Utility room", floor: null, area_id: null },
+      };
+      const cfg: EntitySuggestion = {
+        ...overlapping("cfg", "cfg", ["fn"]),
+        suggested_name: "Channel A",
+      };
+      const alone: EntitySuggestion = {
+        ...overlapping("alone", "cfg", []),
+        suggested_name: "Channel C",
+        space_id: "P-3",
+        suggested_area: { name: "Utility room", floor: null, area_id: null },
+      };
+      const { view } = draw({ ...OVERLAP_RESULT, suggestions: [cfg, cfgDevice, alone, fn] });
+      const rowState = (item: EntitySuggestion) => view["_rowState"](item);
+      for (const item of [cfg, cfgDevice]) {
+        expect(rowState(item).name).toBe("Kitchen ceiling");
+        expect(view["_registry"](item, rowState(item))).toEqual({ area_from_space: "P-2" });
+        // the configuration is still the one of the configured channel
+        expect(rowState(item).platform).toBe("switch");
+      }
+      // without a building function a configured channel keeps its own name and area
+      expect(rowState(alone).name).toBe("Channel C");
+      expect(view["_registry"](alone, rowState(alone))).toEqual({ area_from_space: "P-3" });
+      // the building function itself is left as it is
+      expect(rowState(fn).name).toBe("Kitchen ceiling");
+      expect(rowState(fn).selected).toBe(false);
+    });
+
+    it("shows no hint for backends without overlaps", () => {
+      const { host } = draw(RESULT);
+      expect(host.querySelector(".overlap")).toBeNull();
+    });
+  });
 });

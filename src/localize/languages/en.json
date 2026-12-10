@@ -50,6 +50,7 @@
   "suggestions_function_type_ft_9": "Heating (continuous variable)",
   "suggestions_function_type_ft_10": "Socket",
   "suggestions_already_configured": "Group addresses already used by: {entities}",
+  "suggestions_same_channel": "Same channel as: {suggestions}",
   "suggestions_template_entity": "Configured like {entity}",
   "suggestions_open_in_editor": "Open in editor",
   "suggestions_create_selected": "{count, plural, one {Create # entity} other {Create # entities}}",
