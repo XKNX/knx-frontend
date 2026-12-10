@@ -90,3 +90,24 @@ describe("KNX viewport context", () => {
     received.mock.calls[0][1]();
   });
 });
+
+describe("KNX dialog hass", () => {
+  it("forwards hass updates to elements registered with provideHass", () => {
+    const view = document.createElement("knx-frontend");
+    vi.spyOn(view as unknown as Record<string, () => void>, "_updateHass").mockReturnValue(
+      undefined,
+    );
+    const initialHass = { language: "en" } as unknown as HomeAssistant;
+    view.hass = initialHass;
+    const dialog = document.createElement("div") as HTMLElement & { hass?: HomeAssistant };
+    view.provideHass(dialog);
+    expect(dialog.hass).toBe(initialHass);
+
+    const updatedHass = { language: "de" } as unknown as HomeAssistant;
+    const changes: PropertyValues<typeof view> = new Map();
+    changes.set("hass", initialHass);
+    view.hass = updatedHass;
+    view["willUpdate"](changes);
+    expect(dialog.hass).toBe(updatedHass);
+  });
+});
