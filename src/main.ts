@@ -138,6 +138,8 @@ class KnxFrontend extends contextMixin(KnxElement) {
     if (changedProperties.has("hass")) {
       // update context providers when hass changes
       this._updateHass(this.hass);
+      // dialogs opened from the panel only receive hass updates through this
+      this.hassChanged(this.hass, changedProperties.get("hass"));
     }
   }
 
