@@ -69,10 +69,11 @@ build the KNX panel, so changes to the app, demo, cast, gallery, landing page or
 are skipped. Keep line endings as they are - `tsconfig.json` uses CRLF.
 
 Upstream sources import generated files from `homeassistant-frontend/build/` (icons,
-translations, `integration_collections.json`). When upstream adds a `gen-*` gulp task to its
-`app.js` build, the KNX build fails with "Can't resolve '../../build/<file>.json'" until the
-task is copied to `build-scripts/gulp/` (writing to `paths.upstream_build_dir`) and added to
-both task lists in `build-scripts/gulp/knx.js` and to `index.mjs`.
+translations). When upstream adds a `gen-*` gulp task to its `app.js` build, the KNX build
+fails with "Can't resolve '../../build/<file>.json'". If the panel does not use the data, stub
+the importing module in `build-scripts/stubs.cjs` (as done for `data/integration_collections.ts`).
+Otherwise copy the task to `build-scripts/gulp/` (writing to `paths.upstream_build_dir`) and
+add it to both task lists in `build-scripts/gulp/knx.js` and to `index.mjs`.
 
 `build-scripts/stubs.cjs` replaces upstream modules by path. Check that every `ha(...)` and
 `haDirectory(...)` path still exists under `homeassistant-frontend/src/` - a stub whose
