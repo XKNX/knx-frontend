@@ -406,11 +406,7 @@ export class KNXEntitiesView extends LitElement {
                 style="color: var(--disabled-text-color);"
               ></ha-svg-icon>`
             : html`
-                <ha-state-icon
-                  slot="item-icon"
-                  .hass=${this.hass}
-                  .stateObj=${entry.entityState}
-                ></ha-state-icon>
+                <ha-state-icon slot="item-icon" .stateObj=${entry.entityState}></ha-state-icon>
               `,
       },
       friendly_name: {
@@ -587,7 +583,6 @@ export class KNXEntitiesView extends LitElement {
 
     return html`
       <hass-tabs-subpage-data-table
-        .hass=${this.hass}
         .narrow=${this.narrow}
         .route=${this.route!}
         .tabs=${[entitiesTab]}

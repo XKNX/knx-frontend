@@ -333,11 +333,7 @@ export class KNXExposeView extends LitElement {
                 style="color: var(--disabled-text-color);"
               ></ha-svg-icon>`
             : html`
-                <ha-state-icon
-                  slot="item-icon"
-                  .hass=${this.hass}
-                  .stateObj=${entry.entityState}
-                ></ha-state-icon>
+                <ha-state-icon slot="item-icon" .stateObj=${entry.entityState}></ha-state-icon>
               `,
       },
       friendly_name: {
@@ -511,7 +507,6 @@ export class KNXExposeView extends LitElement {
     // row gets its DOM replaced (closing an open menu) whenever the rows are rebuilt.
     return html`
       <hass-tabs-subpage-data-table
-        .hass=${this.hass}
         .backPath=${"/knx"}
         .narrow=${this.narrow}
         .route=${this.route!}

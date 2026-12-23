@@ -228,7 +228,6 @@ export class KnxDptReference extends LitElement {
 
     return html`
       <hass-tabs-subpage
-        .hass=${this.hass}
         .route=${this.route!}
         .tabs=${[dptReferenceTab]}
         .localizeFunc=${this.knx.localize}

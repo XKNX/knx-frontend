@@ -17,7 +17,6 @@ import { mdiFilterVariantRemove } from "@mdi/js";
 import "@ha/components/ha-icon-button";
 import "@ha/components/ha-selector/ha-selector-number";
 import { fireEvent } from "@ha/common/dom/fire_event";
-import type { HomeAssistant } from "@ha/types";
 
 import "../../flex-content-expansion-panel";
 import type { KNX } from "../../../types/knx";
@@ -38,8 +37,6 @@ export interface TimeDeltaChangedEvent {
 
 @customElement("knx-time-delta-filter")
 export class KnxTimeDeltaFilter extends LitElement {
-  @property({ attribute: false, hasChanged: () => false }) public hass!: HomeAssistant;
-
   /**
    * KNX integration instance providing localization
    */
@@ -171,7 +168,6 @@ export class KnxTimeDeltaFilter extends LitElement {
                             >
                               <ha-selector-number
                                 id="delta-before"
-                                .hass=${this.hass}
                                 .value=${this.deltaBefore}
                                 .disabled=${this.disabled}
                                 .required=${false}
@@ -196,7 +192,6 @@ export class KnxTimeDeltaFilter extends LitElement {
                             >
                               <ha-selector-number
                                 id="delta-after"
-                                .hass=${this.hass}
                                 .value=${this.deltaAfter}
                                 .disabled=${this.disabled}
                                 .required=${false}

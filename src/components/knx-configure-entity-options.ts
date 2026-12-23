@@ -52,7 +52,6 @@ export const renderConfigureEntityCard = (
           @value-changed=${updateConfig}
         ></knx-device-picker>
         <ha-selector-text
-          .hass=${hass}
           label=${localizeFunction("entity.entity_label")}
           helper=${localizeFunction("entity.entity_description")}
           .required=${!device}
@@ -66,7 +65,6 @@ export const renderConfigureEntityCard = (
       </ha-expansion-panel>
       <ha-expansion-panel .header=${localizeFunction("entity.entity_category_title")} outlined>
         <ha-selector-select
-          .hass=${hass}
           .label=${localizeFunction("entity.entity_category_title")}
           .helper=${localizeFunction("entity.entity_category_description")}
           .required=${false}

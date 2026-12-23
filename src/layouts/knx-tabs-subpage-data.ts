@@ -202,7 +202,6 @@ export class KnxTabsSubpageData extends LitElement {
     const compact = this.filterPaneNarrow ?? !(this._showPaneController.value ?? !this.narrow);
     const pane = this._renderFilterPane(compact);
     return html`<hass-tabs-subpage
-      .hass=${this.hass}
       .route=${this.route}
       .tabs=${this.tabs}
       .backPath=${this.backPath}

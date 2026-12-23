@@ -478,7 +478,7 @@ export class KNXProjectView extends LitElement {
   }
 
   private _renderError(alertType: "error" | "info", message: string): TemplateResult {
-    return html` <hass-tabs-subpage .narrow=${this.narrow} .hass=${this.hass} .tabs=${[projectTab]}
+    return html` <hass-tabs-subpage .narrow=${this.narrow} .tabs=${[projectTab]}
       ><ha-alert alert-type=${alertType}> ${message} </ha-alert></hass-tabs-subpage
     >`;
   }
@@ -495,7 +495,6 @@ export class KNXProjectView extends LitElement {
     // Rows are keyed by address so a telegram updates a row in place instead of replacing
     // its DOM, which would close an open overflow menu.
     return html` <hass-tabs-subpage-data-table
-      .hass=${this.hass}
       .narrow=${this.narrow}
       .route=${this.route}
       .tabs=${[projectTab]}

@@ -233,12 +233,7 @@ export class KnxDashboard extends LitElement {
     `;
 
     return html`
-      <hass-subpage
-        .narrow=${this.narrow}
-        .hass=${this.hass}
-        header="KNX"
-        back-path="/config/connectivity"
-      >
+      <hass-subpage .narrow=${this.narrow} header="KNX" back-path="/config/connectivity">
         <ha-icon-button
           slot="toolbar-icon"
           .path=${mdiHelpCircleOutline}

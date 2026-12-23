@@ -1157,7 +1157,6 @@ export class KNXGroupMonitor extends LitElement {
 
     return html`
       <hass-tabs-subpage-data-table
-        .hass=${this.hass}
         .narrow=${this.narrow!}
         .tabs=${[groupMonitorTab]}
         .route=${this.route!}
@@ -1361,7 +1360,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Time-Delta Context Filter -->
         <knx-time-delta-filter
           slot="filter-pane"
-          .hass=${this.hass}
           .knx=${this.knx}
           .deltaBefore=${this.controller.timeDeltaBefore}
           .deltaAfter=${this.controller.timeDeltaAfter}

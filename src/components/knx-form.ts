@@ -235,7 +235,6 @@ export class KnxForm extends LitElement {
             .outlined=${true}
           >
             <knx-sync-state-selector-row
-              .hass=${this.hass}
               .key=${selectorPath}
               .value=${getNestedValue(this.config!, selectorPath) ?? true}
               .allowFalse=${selector.allow_false}

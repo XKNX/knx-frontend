@@ -68,7 +68,7 @@ export class KnxStatusPage extends LitElement {
 
   protected render(): TemplateResult {
     return html`
-      <hass-subpage .hass=${this.hass} .narrow=${this.narrow} .header=${this.header}>
+      <hass-subpage .narrow=${this.narrow} .header=${this.header}>
         <div class="content" @pointerdown=${this._tap}>
           <knx-bus-scene .variant=${this.variant} .rateUnit=${this.rateUnit}></knx-bus-scene>
           <h1>
