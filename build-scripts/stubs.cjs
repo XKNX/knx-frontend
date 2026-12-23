@@ -128,6 +128,12 @@ const stubs = [
     replacement: stub("mermaid.ts"),
   },
   {
+    name: "integration collections",
+    why: "data/integration_collections imports a JSON file upstream downloads from home-assistant.io on every build. Only the add-integration dialog reads it, which the KNX panel never opens. Stubbing it keeps the panel build off the network; it saves no size worth mentioning.",
+    test: exactly(...ha("data/integration_collections.ts")),
+    replacement: stub("integration-collections.ts"),
+  },
+  {
     name: "cropperjs",
     why: "Image cropper, imported statically by image-cropper-dialog for picture uploads the KNX panel never makes. This is the one the old empty-file mechanism could not take: a static default import needs something to import.",
     // `browser` is the entry rspack picks here; `main` (cropper.common.js) never appears.
