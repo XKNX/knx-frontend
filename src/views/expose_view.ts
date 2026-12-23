@@ -1,6 +1,7 @@
 import {
   mdiContentCopy,
   mdiDelete,
+  mdiDotsVertical,
   mdiInformationSlabCircleOutline,
   mdiInformationOffOutline,
   mdiPlus,
@@ -9,7 +10,7 @@ import {
 import type { PropertyValues, TemplateResult } from "lit";
 import { LitElement, html, nothing } from "lit";
 import { consume } from "@ha/common/decorators/consume";
-import { customElement, property, state } from "lit/decorators";
+import { customElement, property, query, state } from "lit/decorators";
 import { storage } from "@ha/common/decorators/storage";
 
 import type { HassEntityState } from "home-assistant-js-websocket";
@@ -19,12 +20,14 @@ import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-tabs-subpage-data-table";
 import "@ha/components/ha-button";
 import "@ha/components/ha-icon";
+import "@ha/components/ha-icon-button";
+import type { HaIconButton } from "@ha/components/ha-icon-button";
 import "@ha/components/ha-state-icon";
 import "@ha/components/ha-svg-icon";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { navigate } from "@ha/common/navigate";
-import type { HASSDomEvent } from "@ha/common/dom/fire_event";
+import type { HASSDomCurrentTargetEvent, HASSDomEvent } from "@ha/common/dom/fire_event";
 import { computeDomain } from "@ha/common/entity/compute_domain";
 import type {
   DataTableColumnContainer,
@@ -37,6 +40,8 @@ import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/sho
 import type { HomeAssistant, Route } from "@ha/types";
 import "../components/knx-icon-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
+import "../components/knx-row-overflow-menu";
+import type { KnxRowOverflowMenu } from "../components/knx-row-overflow-menu";
 import { navigateToError } from "../utils/navigation";
 
 import "../components/data-table/knx-data-table-ga-label";
@@ -135,6 +140,8 @@ export class KNXExposeView extends LitElement {
   private _exposes: ExposedEntity[] = [];
 
   @state() private _filters: DataTableFiltersValues = {};
+
+  @query("knx-row-overflow-menu") private _rowMenu?: KnxRowOverflowMenu;
 
   @state() private _expandedFilter?: string;
 
@@ -404,44 +411,55 @@ export class KNXExposeView extends LitElement {
         title: "",
         label: this.knx.localize("ui.panel.config.generic.headers.actions"),
         type: "overflow-menu",
-        template: (entry) => {
-          const items: IconOverflowMenuItem[] = [
-            {
-              path: mdiInformationSlabCircleOutline,
-              label: this.knx.localize("ui.dialogs.more_info_control.details"),
-              action: () => this._entityMoreInfo(entry),
-            },
-            {
-              path: mdiContentCopy,
-              label: this.knx.localize("ui.common.copy"),
-              action: () => {
-                const url = new URL(mainWindow.location.href);
-                url.pathname = `/knx/expose/create`;
-                url.searchParams.set("copy", entry.entity_id);
-                navigate(url.pathname + url.search);
-              },
-            },
-            {
-              path: mdiPencilOutline,
-              label: this.knx.localize("ui.common.edit"),
-              action: () => this._exposeEdit(entry),
-            },
-            {
-              path: mdiDelete,
-              label: this.knx.localize("ui.common.delete"),
-              action: () => this._exposeDelete(entry),
-            },
-          ];
-
-          return html`<knx-icon-overflow-menu
-            .hass=${this.hass}
-            .items=${items}
-            .narrow=${this.narrow}
-          ></knx-icon-overflow-menu>`;
-        },
+        template: (entry) =>
+          narrow
+            ? html`<ha-icon-button
+                .row=${entry}
+                .label=${this.knx.localize("ui.common.overflow_menu")}
+                .path=${mdiDotsVertical}
+                @click=${this._toggleRowMenu}
+              ></ha-icon-button>`
+            : html`<knx-icon-overflow-menu
+                .items=${this._rowMenuItems(entry)}
+              ></knx-icon-overflow-menu>`,
       },
     };
   });
+
+  private _rowMenuItems(entry: EntityRow): IconOverflowMenuItem[] {
+    return [
+      {
+        path: mdiInformationSlabCircleOutline,
+        label: this.knx.localize("ui.dialogs.more_info_control.details"),
+        action: () => this._entityMoreInfo(entry),
+      },
+      {
+        path: mdiContentCopy,
+        label: this.knx.localize("ui.common.copy"),
+        action: () => {
+          const url = new URL(mainWindow.location.href);
+          url.pathname = `/knx/expose/create`;
+          url.searchParams.set("copy", entry.entity_id);
+          navigate(url.pathname + url.search);
+        },
+      },
+      {
+        path: mdiPencilOutline,
+        label: this.knx.localize("ui.common.edit"),
+        action: () => this._exposeEdit(entry),
+      },
+      {
+        path: mdiDelete,
+        label: this.knx.localize("ui.common.delete"),
+        action: () => this._exposeDelete(entry),
+      },
+    ];
+  }
+
+  // Narrow screens: one dropdown shared by all rows, anchored to the clicked row's button.
+  private _toggleRowMenu = (ev: HASSDomCurrentTargetEvent<HaIconButton & { row: EntityRow }>) => {
+    this._rowMenu?.toggle(ev.currentTarget, this._rowMenuItems(ev.currentTarget.row));
+  };
 
   private _exposeEdit(entry: EntityRow) {
     navigate("/knx/expose/edit/" + entry.entity_id);
@@ -590,6 +608,7 @@ export class KNXExposeView extends LitElement {
           ${this.knx.localize("ui.common.add")}
         </ha-button>
       </hass-tabs-subpage-data-table>
+      <knx-row-overflow-menu></knx-row-overflow-menu>
     `;
   }
 

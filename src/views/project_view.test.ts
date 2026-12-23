@@ -151,14 +151,9 @@ describe("KNXProjectView", () => {
       editorEvent = event as CustomEvent;
     });
     (window.parent as { customPanel?: HTMLElement }).customPanel = customPanel;
-    const container = document.createElement("div");
 
-    const columns = (element as any)._columns(false, "en");
-    render(columns.actions.template(groupAddress), container, { host: element });
-    const menu = container.querySelector("knx-icon-overflow-menu") as HTMLElement & {
-      items: { action: () => void }[];
-    };
-    menu.items[1].action();
+    const items: { action: () => void }[] = (element as any)._groupAddressMenuItems(groupAddress);
+    items[1].action();
 
     expect(editorEvent?.detail.data).toMatchObject({
       alias: "KNX: 1/2/3 Ceiling Light",
@@ -239,13 +234,10 @@ describe("KNXProjectView", () => {
         devices: {},
         communication_objects: communicationObjects,
       } satisfies KNXProject);
-      const container = document.createElement("div");
-      const columns = (element as any)._columns(false, "en");
-      render(columns.actions.template(groupAddress), container, { host: element });
-      const menu = container.querySelector("knx-icon-overflow-menu") as HTMLElement & {
-        items: { label: string; action: () => void }[];
-      };
-      return { items: menu.items, callService };
+      const items: { label: string; action: () => void }[] = (
+        element as any
+      )._groupAddressMenuItems(groupAddress);
+      return { items, callService };
     };
 
     it("sends a read request when a linked object has the read flag set", () => {

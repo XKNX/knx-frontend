@@ -8,7 +8,8 @@ import "@ha/layouts/hass-tabs-subpage-data-table";
 import "@ha/components/ha-alert";
 import "@ha/components/ha-button";
 import "@ha/components/ha-icon-button";
-import type { HASSDomEvent } from "@ha/common/dom/fire_event";
+import type { HaIconButton } from "@ha/components/ha-icon-button";
+import type { HASSDomCurrentTargetEvent, HASSDomEvent } from "@ha/common/dom/fire_event";
 import type {
   DataTableColumnContainer,
   RowClickedEvent,
@@ -25,13 +26,14 @@ import "../../../components/data-table/filter/knx-list-filter";
 import "../../../components/data-table/filter/knx-time-delta-filter";
 import "../../../components/data-table/filter/knx-time-range-filter";
 
-import { customElement, property, state } from "lit/decorators";
+import { customElement, property, query, state } from "lit/decorators";
 import { storage } from "@ha/common/decorators/storage";
 import { navigate } from "@ha/common/navigate";
 import {
   mdiClose,
   mdiDatabaseRemove,
   mdiDeleteSweep,
+  mdiDotsVertical,
   mdiFastForward,
   mdiPause,
   mdiPlus,
@@ -40,6 +42,8 @@ import {
 } from "@mdi/js";
 import "../../../components/knx-icon-overflow-menu";
 import type { IconOverflowMenuItem } from "../../../components/knx-icon-overflow-menu";
+import "../../../components/knx-row-overflow-menu";
+import type { KnxRowOverflowMenu } from "../../../components/knx-row-overflow-menu";
 
 import { showTelegramInfoDialog } from "../dialogs/show-telegram-info-dialog";
 import type { TelegramInfoDialogParams } from "../dialogs/telegram-info-dialog";
@@ -185,6 +189,8 @@ export class KNXGroupMonitor extends LitElement {
   }
 
   /** Home Assistant instance for API communication */
+  @query("knx-row-overflow-menu") private _rowMenu?: KnxRowOverflowMenu;
+
   @property({ type: Object }) public hass!: HomeAssistant;
 
   /** KNX integration instance providing localization and configuration */
@@ -1013,13 +1019,19 @@ export class KNXGroupMonitor extends LitElement {
    */
   private _telegramRowMenu(row: TelegramRow): TemplateResult {
     return html`
-      <knx-icon-overflow-menu
-        .hass=${this.hass}
-        narrow
-        .items=${this._telegramRowMenuItems(row)}
-      ></knx-icon-overflow-menu>
+      <ha-icon-button
+        .row=${row}
+        .label=${this.knx.localize("ui.common.overflow_menu")}
+        .path=${mdiDotsVertical}
+        @click=${this._toggleRowMenu}
+      ></ha-icon-button>
     `;
   }
+
+  // One dropdown shared by all rows, anchored to the clicked row's button.
+  private _toggleRowMenu = (ev: HASSDomCurrentTargetEvent<HaIconButton & { row: TelegramRow }>) => {
+    this._rowMenu?.toggle(ev.currentTarget, this._telegramRowMenuItems(ev.currentTarget.row));
+  };
 
   private _telegramRowMenuItems(row: TelegramRow): IconOverflowMenuItem[] {
     const items: IconOverflowMenuItem[] = [
@@ -1386,6 +1398,7 @@ export class KNXGroupMonitor extends LitElement {
           @expanded-changed=${this._handleTimeRangeExpanded}
         ></knx-time-range-filter>
       </hass-tabs-subpage-data-table>
+      <knx-row-overflow-menu></knx-row-overflow-menu>
     `;
   }
 }

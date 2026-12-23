@@ -1,4 +1,5 @@
 import {
+  mdiDotsVertical,
   mdiPlus,
   mdiDownloadNetworkOutline,
   mdiMathLog,
@@ -24,6 +25,7 @@ import "@ha/layouts/hass-tabs-subpage-data-table";
 import "@ha/components/ha-alert";
 import "@ha/components/ha-button-toggle-group";
 import "@ha/components/ha-icon-button";
+import type { HaIconButton } from "@ha/components/ha-icon-button";
 import "@ha/components/input/ha-input-search";
 import type { HaInputSearch } from "@ha/components/input/ha-input-search";
 import type {
@@ -42,8 +44,9 @@ import { compare } from "compare-versions";
 
 import type { HomeAssistant, Route, ToggleButton } from "@ha/types";
 import { dptInClasses, dptToString } from "utils/dpt";
-import "../components/knx-icon-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
+import "../components/knx-row-overflow-menu";
+import type { KnxRowOverflowMenu } from "../components/knx-row-overflow-menu";
 import { navigateToError } from "../utils/navigation";
 import type {
   SelectionChangedEvent as ListFilterSelectionChangedEvent,
@@ -152,6 +155,8 @@ export class KNXProjectView extends LitElement {
   @state() private _devicesShowFilters = false;
 
   @state() private _devicesSearchText = "";
+
+  @query("knx-row-overflow-menu") private _rowMenu?: KnxRowOverflowMenu;
 
   @query("knx-project-devices-view") private _devicesView?: KNXProjectDevicesView;
 
@@ -316,12 +321,26 @@ export class KNXProjectView extends LitElement {
         title: "",
         label: this.knx.localize("ui.panel.config.generic.headers.actions"),
         type: "overflow-menu",
-        template: (ga: GroupAddress) => this._groupAddressMenu(ga),
+        template: (ga: GroupAddress) => html`
+          <ha-icon-button
+            .row=${ga}
+            .label=${this.knx.localize("ui.common.overflow_menu")}
+            .path=${mdiDotsVertical}
+            @click=${this._toggleRowMenu}
+          ></ha-icon-button>
+        `,
       },
     };
   });
 
-  private _groupAddressMenu(groupAddress: GroupAddress): TemplateResult {
+  // One dropdown shared by all rows, anchored to the clicked row's button.
+  private _toggleRowMenu = (
+    ev: HASSDomCurrentTargetEvent<HaIconButton & { row: GroupAddress }>,
+  ) => {
+    this._rowMenu?.toggle(ev.currentTarget, this._groupAddressMenuItems(ev.currentTarget.row));
+  };
+
+  private _groupAddressMenuItems(groupAddress: GroupAddress): IconOverflowMenuItem[] {
     const items: IconOverflowMenuItem[] = [];
 
     // Add menu item to view telegrams for this group address
@@ -386,9 +405,7 @@ export class KNXProjectView extends LitElement {
         });
       }
     }
-    return html`
-      <knx-icon-overflow-menu .hass=${this.hass} narrow .items=${items}> </knx-icon-overflow-menu>
-    `;
+    return items;
   }
 
   // The last telegrams are part of the row data on purpose: the data table only re-renders
@@ -495,44 +512,45 @@ export class KNXProjectView extends LitElement {
     // Rows are keyed by address so a telegram updates a row in place instead of replacing
     // its DOM, which would close an open overflow menu.
     return html` <hass-tabs-subpage-data-table
-      .hass=${this.hass}
-      .narrow=${this.narrow}
-      .route=${this.route}
-      .tabs=${[projectTab]}
-      .localizeFunc=${this.hass.localize}
-      .columns=${this._columns(this.narrow, this.hass.language)}
-      .data=${filtered as DataTableRowData[]}
-      .id=${"address"}
-      .hasFab=${false}
-      .searchLabel=${this.knx.localize("ui.components.data-table.search")}
-      .clickable=${false}
-      .hasFilters=${this._groupRangeAvailable}
-      .filters=${this._visibleGroupAddresses.length}
-      @columns-changed=${this._handleColumnsChanged}
-      .columnOrder=${
-        this.narrow
-          ? this._storedColumns?.narrow?.columnOrder
-          : this._storedColumns?.wide?.columnOrder
-      }
-      .hiddenColumns=${
-        this.narrow
-          ? this._storedColumns?.narrow?.hiddenColumns
-          : this._storedColumns?.wide?.hiddenColumns
-      }
-    >
-      ${this._renderViewToggle()}
-      ${
-        this._groupRangeAvailable
-          ? html`
-              <knx-project-tree-view
-                slot="filter-pane"
-                .data=${projectData}
-                @knx-group-range-selection-changed=${this._visibleAddressesChanged}
-              ></knx-project-tree-view>
-            `
-          : nothing
-      }
-    </hass-tabs-subpage-data-table>`;
+        .hass=${this.hass}
+        .narrow=${this.narrow}
+        .route=${this.route}
+        .tabs=${[projectTab]}
+        .localizeFunc=${this.hass.localize}
+        .columns=${this._columns(this.narrow, this.hass.language)}
+        .data=${filtered as DataTableRowData[]}
+        .id=${"address"}
+        .hasFab=${false}
+        .searchLabel=${this.knx.localize("ui.components.data-table.search")}
+        .clickable=${false}
+        .hasFilters=${this._groupRangeAvailable}
+        .filters=${this._visibleGroupAddresses.length}
+        @columns-changed=${this._handleColumnsChanged}
+        .columnOrder=${
+          this.narrow
+            ? this._storedColumns?.narrow?.columnOrder
+            : this._storedColumns?.wide?.columnOrder
+        }
+        .hiddenColumns=${
+          this.narrow
+            ? this._storedColumns?.narrow?.hiddenColumns
+            : this._storedColumns?.wide?.hiddenColumns
+        }
+      >
+        ${this._renderViewToggle()}
+        ${
+          this._groupRangeAvailable
+            ? html`
+                <knx-project-tree-view
+                  slot="filter-pane"
+                  .data=${projectData}
+                  @knx-group-range-selection-changed=${this._visibleAddressesChanged}
+                ></knx-project-tree-view>
+              `
+            : nothing
+        }
+      </hass-tabs-subpage-data-table>
+      <knx-row-overflow-menu></knx-row-overflow-menu>`;
   }
 
   private _devicesTree = memoize((projectData: KNXProject): DeviceTreeItem[] =>
