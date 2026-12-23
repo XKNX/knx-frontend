@@ -1,13 +1,13 @@
 import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, css, nothing } from "lit";
-import { consume, type ContextType } from "@lit/context";
+import type { ContextType } from "@lit/context";
+import { consume } from "@ha/common/decorators/consume";
 import { customElement, property, state } from "lit/decorators";
 
 import type { HassEntityStates, UnsubscribeFunc } from "home-assistant-js-websocket";
 
 import { connectionContext, statesContext } from "@ha/data/context";
 
-import { transform } from "@ha/common/decorators/transform";
 import { subscribeRenderTemplate } from "@ha/data/ws-templates";
 
 import { KNXLogger } from "../tools/knx-logger";
@@ -36,9 +36,10 @@ export class KnxExposeTemplatePreview extends LitElement {
   private _haConnection!: ContextType<typeof connectionContext>;
 
   @state()
-  @consume({ context: statesContext, subscribe: true })
-  @transform({
-    transformer: function (this: KnxExposeTemplatePreview, entityStates: HassEntityStates) {
+  @consume({
+    context: statesContext,
+    subscribe: true,
+    transform: function (this: KnxExposeTemplatePreview, entityStates: HassEntityStates) {
       return this.attribute
         ? entityStates?.[this.entityId]?.attributes[this.attribute]
         : entityStates?.[this.entityId]?.state || "";

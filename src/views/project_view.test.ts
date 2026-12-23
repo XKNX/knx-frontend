@@ -155,7 +155,7 @@ describe("KNXProjectView", () => {
 
     const columns = (element as any)._columns(false, "en");
     render(columns.actions.template(groupAddress), container, { host: element });
-    const menu = container.querySelector("ha-icon-overflow-menu") as HTMLElement & {
+    const menu = container.querySelector("knx-icon-overflow-menu") as HTMLElement & {
       items: { action: () => void }[];
     };
     menu.items[1].action();
@@ -242,7 +242,7 @@ describe("KNXProjectView", () => {
       const container = document.createElement("div");
       const columns = (element as any)._columns(false, "en");
       render(columns.actions.template(groupAddress), container, { host: element });
-      const menu = container.querySelector("ha-icon-overflow-menu") as HTMLElement & {
+      const menu = container.querySelector("knx-icon-overflow-menu") as HTMLElement & {
         items: { label: string; action: () => void }[];
       };
       return { items: menu.items, callService };

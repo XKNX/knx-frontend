@@ -3,6 +3,7 @@ import "./compress.js";
 import "./entry-html.js";
 import "./fetch-nightly-translations.mts";
 import "./gen-icons-json.js";
+import "./gen-integration-collections.js";
 import "./knx.js";
 import "./locale-data.js";
 import "./rspack.js";

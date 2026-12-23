@@ -5,6 +5,7 @@ import "./clean.js";
 import "./compress.js";
 import "./entry-html.js";
 import "./gen-icons-json.js";
+import "./gen-integration-collections.js";
 import "./rspack.js";
 import "./translations.js";
 import "./locale-data.js";
@@ -17,6 +18,7 @@ gulp.task(
     },
     "clean-knx",
     "gen-icons-json",
+    "gen-integration-collections",
     "build-translations",
     "build-locale-data",
     "gen-index-knx-dev",
@@ -33,6 +35,7 @@ gulp.task(
     "clean-knx",
     "ensure-knx-build-dir",
     "gen-icons-json",
+    "gen-integration-collections",
     "build-translations",
     "build-locale-data",
     "rspack-prod-knx",

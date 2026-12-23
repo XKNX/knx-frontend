@@ -7,7 +7,7 @@ import {
   mdiPlus,
 } from "@mdi/js";
 
-import { consume } from "@lit/context";
+import { consume } from "@ha/common/decorators/consume";
 import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators";
@@ -20,12 +20,10 @@ import "@ha/components/ha-alert";
 import "@ha/components/ha-button";
 import "@ha/components/ha-icon";
 import "@ha/components/ha-icon-button";
-import "@ha/components/ha-icon-overflow-menu";
 import "@ha/components/ha-state-icon";
 import "@ha/components/ha-svg-icon";
 
 import { storage } from "@ha/common/decorators/storage";
-import { transform } from "@ha/common/decorators/transform";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { mainWindow } from "@ha/common/dom/get_main_window";
@@ -35,7 +33,6 @@ import type {
   DataTableColumnContainer,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import type { IconOverflowMenuItem } from "@ha/components/ha-icon-overflow-menu";
 import { fullEntitiesContext, labelsContext } from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
@@ -44,6 +41,8 @@ import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/sho
 import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-tabs-subpage-data-table";
 import type { HomeAssistant, Route } from "@ha/types";
+import "../components/knx-icon-overflow-menu";
+import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 
 import "../components/data-table/filter/knx-list-filter";
 import "../components/data-table/knx-data-table-ga-label";
@@ -120,9 +119,10 @@ export class KNXEntitiesView extends LitElement {
   private _projectData: KNXProject | null = null;
 
   @state()
-  @consume({ context: fullEntitiesContext, subscribe: true })
-  @transform({
-    transformer: function (this: KNXEntitiesView, entities: EntityRegistryEntry[]) {
+  @consume({
+    context: fullEntitiesContext,
+    subscribe: true,
+    transform: function (this: KNXEntitiesView, entities: EntityRegistryEntry[]) {
       const byGroup = this._entitiesByGroupCtx?.groups;
       if (!byGroup || !entities.length) {
         return [];
@@ -503,11 +503,11 @@ export class KNXEntitiesView extends LitElement {
             },
           ];
 
-          return html`<ha-icon-overflow-menu
+          return html`<knx-icon-overflow-menu
             .hass=${this.hass}
             .narrow=${narrow}
             .items=${items}
-          ></ha-icon-overflow-menu>`;
+          ></knx-icon-overflow-menu>`;
         },
       },
       labels: {

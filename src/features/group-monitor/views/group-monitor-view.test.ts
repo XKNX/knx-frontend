@@ -280,7 +280,7 @@ describe("KNXGroupMonitor", () => {
       const columns = (element as any)._columns(false, true, "en");
 
       render(columns.actions.template(row), container, { host: element });
-      const menu = container.querySelector("ha-icon-overflow-menu") as HTMLElement & {
+      const menu = container.querySelector("knx-icon-overflow-menu") as HTMLElement & {
         items: { action: () => void }[];
       };
       menu.items[0].action();

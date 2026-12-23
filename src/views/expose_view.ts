@@ -8,7 +8,7 @@ import {
 } from "@mdi/js";
 import type { PropertyValues, TemplateResult } from "lit";
 import { LitElement, html, nothing } from "lit";
-import { consume } from "@lit/context";
+import { consume } from "@ha/common/decorators/consume";
 import { customElement, property, state } from "lit/decorators";
 import { storage } from "@ha/common/decorators/storage";
 
@@ -19,16 +19,13 @@ import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-tabs-subpage-data-table";
 import "@ha/components/ha-button";
 import "@ha/components/ha-icon";
-import "@ha/components/ha-icon-overflow-menu";
 import "@ha/components/ha-state-icon";
 import "@ha/components/ha-svg-icon";
-import { transform } from "@ha/common/decorators/transform";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import { computeDomain } from "@ha/common/entity/compute_domain";
-import type { IconOverflowMenuItem } from "@ha/components/ha-icon-overflow-menu";
 import type {
   DataTableColumnContainer,
   SortingChangedEvent,
@@ -38,6 +35,8 @@ import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import type { HomeAssistant, Route } from "@ha/types";
+import "../components/knx-icon-overflow-menu";
+import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { navigateToError } from "../utils/navigation";
 
 import "../components/data-table/knx-data-table-ga-label";
@@ -118,9 +117,10 @@ export class KNXExposeView extends LitElement {
   private _projectData: KNXProject | null = null;
 
   @state()
-  @consume({ context: fullEntitiesContext, subscribe: true })
-  @transform({
-    transformer: function (this: KNXExposeView, entities: EntityRegistryEntry[]) {
+  @consume({
+    context: fullEntitiesContext,
+    subscribe: true,
+    transform: function (this: KNXExposeView, entities: EntityRegistryEntry[]) {
       if (!this._exposeGroupsCtx) return [];
       // YAML exposes can not be edited here - list UI exposes only
       return Object.keys(createUiExposeGroups(this._exposeGroupsCtx.groups)).map(
@@ -433,11 +433,11 @@ export class KNXExposeView extends LitElement {
             },
           ];
 
-          return html`<ha-icon-overflow-menu
+          return html`<knx-icon-overflow-menu
             .hass=${this.hass}
             .items=${items}
             .narrow=${this.narrow}
-          ></ha-icon-overflow-menu>`;
+          ></knx-icon-overflow-menu>`;
         },
       },
     };
