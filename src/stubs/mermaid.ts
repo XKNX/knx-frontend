@@ -13,6 +13,10 @@ class StubbedMermaidDiagram extends HTMLElement {
   }
 }
 
-if (!customElements.get("ha-mermaid-diagram")) {
-  customElements.define("ha-mermaid-diagram", StubbedMermaidDiagram);
+// Registered the same way as the other element stubs: upstream declares the element's type,
+// and a literal define() makes lit-analyzer ask for a second declaration here.
+for (const tagName of ["ha-mermaid-diagram"]) {
+  if (!customElements.get(tagName)) {
+    customElements.define(tagName, class extends StubbedMermaidDiagram {});
+  }
 }
