@@ -24,14 +24,12 @@ import "@ha/layouts/hass-tabs-subpage-data-table";
 import "@ha/components/ha-alert";
 import "@ha/components/ha-button-toggle-group";
 import "@ha/components/ha-icon-button";
-import "@ha/components/ha-icon-overflow-menu";
 import "@ha/components/input/ha-input-search";
 import type { HaInputSearch } from "@ha/components/input/ha-input-search";
 import type {
   DataTableColumnContainer,
   DataTableRowData,
 } from "@ha/components/data-table/ha-data-table";
-import type { IconOverflowMenuItem } from "@ha/components/ha-icon-overflow-menu";
 import { relativeTime } from "@ha/common/datetime/relative_time";
 
 import "../components/knx-project-tree-view";
@@ -44,6 +42,8 @@ import { compare } from "compare-versions";
 
 import type { HomeAssistant, Route, ToggleButton } from "@ha/types";
 import { dptInClasses, dptToString } from "utils/dpt";
+import "../components/knx-icon-overflow-menu";
+import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { navigateToError } from "../utils/navigation";
 import type {
   SelectionChangedEvent as ListFilterSelectionChangedEvent,
@@ -387,7 +387,7 @@ export class KNXProjectView extends LitElement {
       }
     }
     return html`
-      <ha-icon-overflow-menu .hass=${this.hass} narrow .items=${items}> </ha-icon-overflow-menu>
+      <knx-icon-overflow-menu .hass=${this.hass} narrow .items=${items}> </knx-icon-overflow-menu>
     `;
   }
 

@@ -14,8 +14,6 @@ import type {
   RowClickedEvent,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import "@ha/components/ha-icon-overflow-menu";
-import type { IconOverflowMenuItem } from "@ha/components/ha-icon-overflow-menu";
 import type { HomeAssistant, Route } from "@ha/types";
 import type { PageNavigation } from "@ha/layouts/hass-tabs-subpage";
 import { isMobileClient } from "@ha/util/is_mobile";
@@ -40,6 +38,8 @@ import {
   mdiRefresh,
   mdiRobot,
 } from "@mdi/js";
+import "../../../components/knx-icon-overflow-menu";
+import type { IconOverflowMenuItem } from "../../../components/knx-icon-overflow-menu";
 
 import { showTelegramInfoDialog } from "../dialogs/show-telegram-info-dialog";
 import type { TelegramInfoDialogParams } from "../dialogs/telegram-info-dialog";
@@ -1013,11 +1013,11 @@ export class KNXGroupMonitor extends LitElement {
    */
   private _telegramRowMenu(row: TelegramRow): TemplateResult {
     return html`
-      <ha-icon-overflow-menu
+      <knx-icon-overflow-menu
         .hass=${this.hass}
         narrow
         .items=${this._telegramRowMenuItems(row)}
-      ></ha-icon-overflow-menu>
+      ></knx-icon-overflow-menu>
     `;
   }
 
@@ -1094,7 +1094,7 @@ export class KNXGroupMonitor extends LitElement {
   }
 
   /**
-   * Toolbar actions, rendered by ha-icon-overflow-menu as individual icon
+   * Toolbar actions, rendered by knx-icon-overflow-menu as individual icon
    * buttons when wide and as menu entries when narrow.
    */
   private get _toolbarActions(): IconOverflowMenuItem[] {
@@ -1266,11 +1266,11 @@ export class KNXGroupMonitor extends LitElement {
 
         <!-- Toolbar actions: individual icon buttons when wide, collapsed into
              an overflow menu when narrow so they don't overlap the search field -->
-        <ha-icon-overflow-menu
+        <knx-icon-overflow-menu
           slot="toolbar-icon"
           .narrow=${this.narrow}
           .items=${this._toolbarActions}
-        ></ha-icon-overflow-menu>
+        ></knx-icon-overflow-menu>
 
         <!-- Filter for Source Address -->
         <knx-list-filter

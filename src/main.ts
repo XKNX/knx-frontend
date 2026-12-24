@@ -69,7 +69,7 @@ class KnxFrontend extends contextMixin(KnxElement) {
       await this._loadTranslations();
     }
 
-    void fetchAndScheduleBrandsAccessToken(this.hass).then((changed) => {
+    void fetchAndScheduleBrandsAccessToken(this.hass.callWS).then((changed) => {
       if (!this.isConnected) {
         clearBrandsTokenRefresh();
       } else if (changed) {

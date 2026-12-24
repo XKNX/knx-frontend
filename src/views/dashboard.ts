@@ -12,7 +12,7 @@ import {
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators";
 import { map } from "lit/directives/map";
-import { SubscribeMixin } from "@ha/mixins/subscribe-mixin";
+import { ConnectionSubscriptionController } from "@ha/data/connection-subscription-controller";
 
 import { fireEvent } from "@ha/common/dom/fire_event";
 import "@ha/components/ha-card";
@@ -31,7 +31,6 @@ import type { ConfigEntry } from "@ha/data/config_entries";
 import type { HomeAssistant } from "@ha/types";
 import { documentationUrl } from "@ha/util/documentation-url";
 import { brandsUrl } from "@ha/util/brands-url";
-import type { UnsubscribeFunc } from "home-assistant-js-websocket";
 
 import { showKnxProjectUploadDialog } from "../dialogs/show-knx-project-upload-dialog";
 import { showKnxTimeServerDialog } from "../dialogs/show-knx-time-server-dialog";
@@ -66,7 +65,7 @@ interface DashboardButton {
 }
 
 @customElement("knx-dashboard")
-export class KnxDashboard extends SubscribeMixin(LitElement) {
+export class KnxDashboard extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
 
   @property({ attribute: false }) public knx!: KNX;
@@ -75,23 +74,19 @@ export class KnxDashboard extends SubscribeMixin(LitElement) {
 
   @state() private _configEntryState: ConfigEntry["state"] | "unknown" = "unknown";
 
-  protected hassSubscribe(): UnsubscribeFunc[] {
-    return [this._unsubscribeConfigEntries()];
-  }
-
-  private _unsubscribeConfigEntries() {
-    // SubscribeMixin checks `instanceof Promise` when unsubscribing, but that doesn't
-    // work always work properly across realm boundaries, so we wrap the async unsubscribe
-    const _async_unsub = subscribeConfigEntries(this.hass, async (updates) => {
-      const newState = updates.find((update) => update.entry.domain === "knx")?.entry.state;
-      if (newState && newState !== this._configEntryState) {
-        logger.debug("KNX dashboard config entry state update", newState);
-        this._configEntryState = newState;
-      }
+  constructor() {
+    super();
+    // Subscribed only while the dashboard is connected.
+    new ConnectionSubscriptionController(this, {
+      subscribe: (connection) =>
+        subscribeConfigEntries(connection, (updates) => {
+          const newState = updates.find((update) => update.entry.domain === "knx")?.entry.state;
+          if (newState && newState !== this._configEntryState) {
+            logger.debug("KNX dashboard config entry state update", newState);
+            this._configEntryState = newState;
+          }
+        }),
     });
-    return () => {
-      _async_unsub.then((unsub) => unsub());
-    };
   }
 
   private _getPages(): KnxPageNavigation[] {

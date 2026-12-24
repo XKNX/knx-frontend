@@ -68,6 +68,13 @@ Apply each upstream change to the local counterpart where it applies. The local 
 build the KNX panel, so changes to the app, demo, cast, gallery, landing page or e2e targets
 are skipped. Keep line endings as they are - `tsconfig.json` uses CRLF.
 
+Upstream sources import generated files from `homeassistant-frontend/build/` (icons,
+translations). When upstream adds a `gen-*` gulp task to its `app.js` build, the KNX build
+fails with "Can't resolve '../../build/<file>.json'". If the panel does not use the data, stub
+the importing module in `build-scripts/stubs.cjs` (as done for `data/integration_collections.ts`).
+Otherwise copy the task to `build-scripts/gulp/` (writing to `paths.upstream_build_dir`) and
+add it to both task lists in `build-scripts/gulp/knx.js` and to `index.mjs`.
+
 `build-scripts/stubs.cjs` replaces upstream modules by path. Check that every `ha(...)` and
 `haDirectory(...)` path still exists under `homeassistant-frontend/src/` - a stub whose
 target moved matches nothing, silently, and the panel grows.
@@ -78,6 +85,10 @@ List the upstream files that changed between the tags and intersect them with wh
 repository imports (`@ha/...` maps to `homeassistant-frontend/src/...`; also check
 `@home-assistant/components` if `homeassistant-frontend/packages` changed). Read the diff of
 every match and fix KNX code where an API was renamed, removed or changed in behaviour.
+
+`tsc` only sees type changes. `src/main.ts` builds on upstream's `contextMixin` and
+`HassBaseEl`, so read their diff as well. KNX files import `consume` from either
+`@lit/context` or `@ha/common/decorators/consume`; only the latter takes `transform` / `watch`.
 
 Translation keys from Home Assistant are resolved at runtime, so `tsc` does not catch
 renamed or removed ones - check `src/translations/en.json` in the upstream diff against the

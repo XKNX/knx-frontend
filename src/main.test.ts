@@ -41,6 +41,7 @@ describe("KNX brand token", () => {
     view.hass = {
       language: "en",
       translationMetadata: { translations: {} },
+      callWS: vi.fn(),
     } as unknown as HomeAssistant;
     view.knx = {} as KNX;
     Object.defineProperty(view, "isConnected", { value: connected });
@@ -53,7 +54,7 @@ describe("KNX brand token", () => {
       view as unknown as { firstUpdated: (props: Map<string, unknown>) => Promise<void> }
     ).firstUpdated(new Map());
 
-    expect(fetchAndScheduleBrandsAccessToken).toHaveBeenCalledWith(view.hass);
+    expect(fetchAndScheduleBrandsAccessToken).toHaveBeenCalledWith(view.hass.callWS);
     expect(updateHass).toHaveBeenCalledTimes(connected && tokenChanged ? 1 : 0);
     expect(clearBrandsTokenRefresh).toHaveBeenCalledTimes(connected ? 0 : 1);
   });
