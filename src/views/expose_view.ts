@@ -511,7 +511,6 @@ export class KNXExposeView extends LitElement {
         .narrow=${this.narrow}
         .route=${this.route!}
         .tabs=${[exposeTab]}
-        .localizeFunc=${this.knx.localize}
         .columns=${this._columns(this.hass.language, this.narrow)}
         .data=${filteredEntities}
         .id=${"entity_id"}

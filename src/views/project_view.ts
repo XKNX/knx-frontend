@@ -478,7 +478,7 @@ export class KNXProjectView extends LitElement {
   }
 
   private _renderError(alertType: "error" | "info", message: string): TemplateResult {
-    return html` <hass-tabs-subpage .narrow=${this.narrow} .tabs=${[projectTab]}
+    return html` <hass-tabs-subpage .tabs=${[projectTab]}
       ><ha-alert alert-type=${alertType}> ${message} </ha-alert></hass-tabs-subpage
     >`;
   }
@@ -498,7 +498,6 @@ export class KNXProjectView extends LitElement {
       .narrow=${this.narrow}
       .route=${this.route}
       .tabs=${[projectTab]}
-      .localizeFunc=${this.hass.localize}
       .columns=${this._columns(this.narrow, this.hass.language)}
       .data=${filtered as DataTableRowData[]}
       .id=${"address"}

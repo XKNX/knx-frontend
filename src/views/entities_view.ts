@@ -586,7 +586,6 @@ export class KNXEntitiesView extends LitElement {
         .narrow=${this.narrow}
         .route=${this.route!}
         .tabs=${[entitiesTab]}
-        .localizeFunc=${this.knx.localize}
         .columns=${this._columns(this.hass.language, this.narrow)}
         .data=${filteredEntities}
         .hasFab=${true}

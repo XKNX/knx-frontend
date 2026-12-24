@@ -1165,7 +1165,6 @@ export class KNXGroupMonitor extends LitElement {
         .data=${filteredTelegrams as any}
         .hasFab=${false}
         .searchLabel=${this.searchLabel}
-        .localizeFunc=${this.knx.localize as any}
         id="id"
         .clickable=${true}
         .initialSorting=${{
