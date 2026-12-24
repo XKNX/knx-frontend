@@ -44,7 +44,6 @@ import "@ha/components/input/ha-input-search";
 import { haStyleScrollbar } from "@ha/resources/styles";
 
 import { fireEvent } from "@ha/common/dom/fire_event";
-import type { HomeAssistant } from "@ha/types";
 import type { HaInputSearch } from "@ha/components/input/ha-input-search";
 
 import type { KNX } from "types/knx";
@@ -183,12 +182,6 @@ export interface ExpandedChangedEvent {
 
 @customElement("knx-list-filter")
 export class KnxListFilter<T = any> extends LitElement {
-  /**
-   * Home Assistant instance for accessing global functionality
-   * Uses hasChanged: false to prevent unnecessary re-renders
-   */
-  @property({ attribute: false, hasChanged: () => false }) public hass!: HomeAssistant;
-
   /**
    * KNX integration instance providing localization and utilities
    * Required for generating localized text and accessing KNX-specific functionality

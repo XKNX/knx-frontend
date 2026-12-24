@@ -615,7 +615,6 @@ export class KNXEntitiesView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="domain"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${this._getDomainFilterData(this._knx_entities)}
           .config=${this._getDomainFilterConfig<DomainFilterItem>()}
@@ -629,7 +628,6 @@ export class KNXEntitiesView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="area"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${this._getAreaFilterData(this._knx_entities)}
           .config=${this._getAreaFilterConfig<AreaFilterItem>()}
@@ -643,7 +641,6 @@ export class KNXEntitiesView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="device"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${this._getDeviceFilterData(this._knx_entities)}
           .config=${this._getBasicFilterConfig<DeviceFilterItem>()}
@@ -657,7 +654,6 @@ export class KNXEntitiesView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="label"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${this._getLabelFilterData(this._knx_entities, this._labels)}
           .config=${this._getLabelFilterConfig<LabelFilterItem>()}
