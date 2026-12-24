@@ -36,6 +36,7 @@ import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import type { HomeAssistant, Route } from "@ha/types";
 import "../components/knx-icon-overflow-menu";
+import "../components/knx-row-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { navigateToError } from "../utils/navigation";
 
@@ -434,7 +435,7 @@ export class KNXExposeView extends LitElement {
           ];
 
           return html`<knx-icon-overflow-menu
-            .hass=${this.hass}
+            shared
             .items=${items}
             .narrow=${this.narrow}
           ></knx-icon-overflow-menu>`;
@@ -590,6 +591,7 @@ export class KNXExposeView extends LitElement {
           ${this.knx.localize("ui.common.add")}
         </ha-button>
       </hass-tabs-subpage-data-table>
+      <knx-row-overflow-menu></knx-row-overflow-menu>
     `;
   }
 

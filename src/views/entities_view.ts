@@ -42,6 +42,7 @@ import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-tabs-subpage-data-table";
 import type { HomeAssistant, Route } from "@ha/types";
 import "../components/knx-icon-overflow-menu";
+import "../components/knx-row-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 
 import "../components/data-table/filter/knx-list-filter";
@@ -504,7 +505,7 @@ export class KNXEntitiesView extends LitElement {
           ];
 
           return html`<knx-icon-overflow-menu
-            .hass=${this.hass}
+            shared
             .narrow=${narrow}
             .items=${items}
           ></knx-icon-overflow-menu>`;
@@ -688,6 +689,7 @@ export class KNXEntitiesView extends LitElement {
           ${this.knx.localize("ui.common.add")}
         </ha-button>
       </hass-tabs-subpage-data-table>
+      <knx-row-overflow-menu></knx-row-overflow-menu>
     `;
   }
 

@@ -43,6 +43,7 @@ import { compare } from "compare-versions";
 import type { HomeAssistant, Route, ToggleButton } from "@ha/types";
 import { dptInClasses, dptToString } from "utils/dpt";
 import "../components/knx-icon-overflow-menu";
+import "../components/knx-row-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { navigateToError } from "../utils/navigation";
 import type {
@@ -386,9 +387,7 @@ export class KNXProjectView extends LitElement {
         });
       }
     }
-    return html`
-      <knx-icon-overflow-menu .hass=${this.hass} narrow .items=${items}> </knx-icon-overflow-menu>
-    `;
+    return html` <knx-icon-overflow-menu narrow shared .items=${items}></knx-icon-overflow-menu> `;
   }
 
   // The last telegrams are part of the row data on purpose: the data table only re-renders
@@ -442,7 +441,8 @@ export class KNXProjectView extends LitElement {
     }
     return this._viewMode === "devices"
       ? this._renderDevices(this._projectData)
-      : this._renderTable(this._projectData);
+      : html`${this._renderTable(this._projectData)}
+          <knx-row-overflow-menu></knx-row-overflow-menu>`;
   }
 
   private _viewToggleButtons = memoize((narrow: boolean, _language: string): ToggleButton[] => [

@@ -39,6 +39,7 @@ import {
   mdiRobot,
 } from "@mdi/js";
 import "../../../components/knx-icon-overflow-menu";
+import "../../../components/knx-row-overflow-menu";
 import type { IconOverflowMenuItem } from "../../../components/knx-icon-overflow-menu";
 
 import { showTelegramInfoDialog } from "../dialogs/show-telegram-info-dialog";
@@ -1014,8 +1015,8 @@ export class KNXGroupMonitor extends LitElement {
   private _telegramRowMenu(row: TelegramRow): TemplateResult {
     return html`
       <knx-icon-overflow-menu
-        .hass=${this.hass}
         narrow
+        shared
         .items=${this._telegramRowMenuItems(row)}
       ></knx-icon-overflow-menu>
     `;
@@ -1386,6 +1387,7 @@ export class KNXGroupMonitor extends LitElement {
           @expanded-changed=${this._handleTimeRangeExpanded}
         ></knx-time-range-filter>
       </hass-tabs-subpage-data-table>
+      <knx-row-overflow-menu></knx-row-overflow-menu>
     `;
   }
 }

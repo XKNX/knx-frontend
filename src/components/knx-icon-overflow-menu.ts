@@ -4,6 +4,8 @@ import type { TemplateResult } from "lit";
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators";
 import { consumeLocalize } from "@ha/common/decorators/consume-context-entry";
+import type { HASSDomCurrentTargetEvent } from "@ha/common/dom/fire_event";
+import { fireEvent } from "@ha/common/dom/fire_event";
 import { stopPropagation } from "@ha/common/dom/stop_propagation";
 import type { LocalizeFunc } from "@ha/common/translations/localize";
 import { haStyle } from "@ha/resources/styles";
@@ -42,11 +44,24 @@ export class KnxIconOverflowMenu extends LitElement {
 
   @property({ type: Boolean }) public narrow = false;
 
+  /**
+   * Narrow only: render just the "more" button and let the view's single
+   * `knx-row-overflow-menu` show the items. For menus repeated in every table row.
+   */
+  @property({ type: Boolean }) public shared = false;
+
   @property() public label?: string;
 
   protected render(): TemplateResult | typeof nothing {
     if (this.items.length === 0) {
       return nothing;
+    }
+    if (this.narrow && this.shared) {
+      return html`<ha-icon-button
+        .label=${this.label ?? this._localize("ui.common.overflow_menu")}
+        .path=${mdiDotsVertical}
+        @click=${this._toggleSharedMenu}
+      ></ha-icon-button>`;
     }
     return html`
       ${
@@ -94,6 +109,10 @@ export class KnxIconOverflowMenu extends LitElement {
     `;
   }
 
+  private _toggleSharedMenu(ev: HASSDomCurrentTargetEvent<HTMLElement>) {
+    fireEvent(this, "knx-row-menu-toggle", { anchor: ev.currentTarget, items: this.items });
+  }
+
   protected _handleIconOverflowMenuOpened(e) {
     e.stopPropagation();
   }
@@ -117,6 +136,11 @@ export class KnxIconOverflowMenu extends LitElement {
 }
 
 declare global {
+  // for fire event
+  interface HASSDomEvents {
+    "knx-row-menu-toggle": { anchor: HTMLElement; items: IconOverflowMenuItem[] };
+  }
+
   interface HTMLElementTagNameMap {
     "knx-icon-overflow-menu": KnxIconOverflowMenu;
   }
