@@ -276,8 +276,14 @@ describe("KNXGroupMonitor", () => {
         editorEvent = event as CustomEvent;
       });
       (window.parent as { customPanel?: HTMLElement }).customPanel = customPanel;
-      const items: { action: () => void }[] = (element as any)._telegramRowMenuItems(row);
-      items[0].action();
+      const container = document.createElement("div");
+      const columns = (element as any)._columns(false, true, "en");
+
+      render(columns.actions.template(row), container, { host: element });
+      const menu = container.querySelector("knx-icon-overflow-menu") as HTMLElement & {
+        items: { action: () => void }[];
+      };
+      menu.items[0].action();
 
       expect(editorEvent?.detail.data).toMatchObject({
         alias: "KNX: 1/2/3 Ceiling Light",

@@ -2,6 +2,7 @@ import "@home-assistant/webawesome/dist/components/divider/divider";
 import type { TemplateResult } from "lit";
 import { html, LitElement, nothing } from "lit";
 import { customElement, query, state } from "lit/decorators";
+import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import "@ha/components/ha-dropdown";
 import type { HaDropdown, HaDropdownSelectEvent } from "@ha/components/ha-dropdown";
 import "@ha/components/ha-dropdown-item";
@@ -12,10 +13,11 @@ import type { IconOverflowMenuItem } from "./knx-icon-overflow-menu";
 /**
  * One dropdown shared by all rows of a data table.
  *
- * Each row renders only an icon button; its click handler calls `toggle()` with the
- * button as anchor and the items of that row. This is Home Assistant's pattern for row
- * menus since 2026.12 (home-assistant/frontend#57021), wrapped in an element so the KNX
- * views don't each repeat the anchor handling.
+ * A view renders this once next to its table. Rows render
+ * `<knx-icon-overflow-menu shared>`, which shows only a button and fires
+ * `knx-row-menu-toggle`; this element catches that event on the view and opens at the
+ * button. This is Home Assistant's pattern for row menus since 2026.12
+ * (home-assistant/frontend#57021), kept in one place instead of in every view.
  */
 @customElement("knx-row-overflow-menu")
 export class KnxRowOverflowMenu extends LitElement {
@@ -24,6 +26,26 @@ export class KnxRowOverflowMenu extends LitElement {
   @query("ha-dropdown") private _dropdown?: HaDropdown;
 
   private _opening = false;
+
+  private _eventSource?: EventTarget;
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    // the view this element is rendered in; row events bubble up to it
+    const root = this.getRootNode();
+    this._eventSource = root instanceof ShadowRoot ? root.host : root;
+    this._eventSource.addEventListener("knx-row-menu-toggle", this._handleToggle);
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._eventSource?.removeEventListener("knx-row-menu-toggle", this._handleToggle);
+  }
+
+  private _handleToggle = (ev: Event) => {
+    const { anchor, items } = (ev as HASSDomEvent<HASSDomEvents["knx-row-menu-toggle"]>).detail;
+    this.toggle(anchor, items);
+  };
 
   /** Opens the menu at `anchor`, or closes it if it is already open there. */
   public toggle(anchor: HTMLElement, items: IconOverflowMenuItem[]): void {

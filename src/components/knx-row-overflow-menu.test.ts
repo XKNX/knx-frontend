@@ -80,4 +80,31 @@ describe("knx-row-overflow-menu", () => {
     expect(edit).not.toHaveBeenCalled();
     expect(remove).toHaveBeenCalledOnce();
   });
+
+  it("opens for a row event that bubbles up to the view it is rendered in", () => {
+    const view = document.createElement("div");
+    const shadow = view.attachShadow({ mode: "open" });
+    const row = shadow.appendChild(document.createElement("div"));
+    const menu = shadow.appendChild(new KnxRowOverflowMenu());
+    const toggle = vi.spyOn(menu, "toggle").mockImplementation(() => undefined);
+    document.body.appendChild(view);
+    const anchor = document.createElement("button");
+    const items = [{ path: "", label: "Edit", action: vi.fn() }];
+
+    row.dispatchEvent(
+      new CustomEvent("knx-row-menu-toggle", {
+        bubbles: true,
+        composed: true,
+        detail: { anchor, items },
+      }),
+    );
+    expect(toggle).toHaveBeenCalledWith(anchor, items);
+
+    view.remove();
+    toggle.mockClear();
+    row.dispatchEvent(
+      new CustomEvent("knx-row-menu-toggle", { bubbles: true, detail: { anchor, items } }),
+    );
+    expect(toggle).not.toHaveBeenCalled();
+  });
 });
