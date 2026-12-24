@@ -5,6 +5,7 @@ import { customElement, property, state } from "lit/decorators";
 import { repeat } from "lit/directives/repeat";
 import { consume } from "@lit/context";
 
+import type { HASSDomCurrentTargetEvent } from "@ha/common/dom/fire_event";
 import "@ha/components/ha-alert";
 import "@ha/components/ha-svg-icon";
 
@@ -237,8 +238,8 @@ export class KNXProjectDeviceTree extends LitElement {
     )} `;
   }
 
-  private _selectDevice(ev: CustomEvent) {
-    const device = (ev.target as HTMLElement & { device: DeviceTreeItem }).device;
+  private _selectDevice(ev: HASSDomCurrentTargetEvent<HTMLElement & { device?: DeviceTreeItem }>) {
+    const device = ev.currentTarget.device;
     logger.debug("select device", device);
     this._selectedDevice = device;
     this.scrollTop = 0;
