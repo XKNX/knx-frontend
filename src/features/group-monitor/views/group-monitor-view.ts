@@ -1157,7 +1157,6 @@ export class KNXGroupMonitor extends LitElement {
 
     return html`
       <hass-tabs-subpage-data-table
-        .hass=${this.hass}
         .narrow=${this.narrow!}
         .tabs=${[groupMonitorTab]}
         .route=${this.route!}
@@ -1166,7 +1165,6 @@ export class KNXGroupMonitor extends LitElement {
         .data=${filteredTelegrams as any}
         .hasFab=${false}
         .searchLabel=${this.searchLabel}
-        .localizeFunc=${this.knx.localize as any}
         id="id"
         .clickable=${true}
         .initialSorting=${{
@@ -1277,7 +1275,6 @@ export class KNXGroupMonitor extends LitElement {
         <knx-list-filter
           data-filter="source"
           slot="filter-pane"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${Object.values(distinctValues.source)}
           .config=${this._sourceFilterConfig(this.hass.language) as any}
@@ -1294,7 +1291,6 @@ export class KNXGroupMonitor extends LitElement {
         <knx-list-filter
           data-filter="destination"
           slot="filter-pane"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${Object.values(distinctValues.destination)}
           .config=${this._destinationFilterConfig(this.hass.language) as any}
@@ -1310,7 +1306,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Filter for Direction -->
         <knx-list-filter
           slot="filter-pane"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${Object.values(distinctValues.direction)}
           .config=${this._directionFilterConfig(this.hass.language) as any}
@@ -1327,7 +1322,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Filter for Telegram Type -->
         <knx-list-filter
           slot="filter-pane"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${Object.values(distinctValues.telegramtype)}
           .config=${this._telegramTypeFilterConfig(this.hass.language) as any}
@@ -1345,7 +1339,6 @@ export class KNXGroupMonitor extends LitElement {
         <knx-list-filter
           data-filter="dpt"
           slot="filter-pane"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${this._getDptFilterData(distinctValues)}
           .config=${this._dptFilterConfig(this.hass.language) as any}
@@ -1361,7 +1354,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Time-Delta Context Filter -->
         <knx-time-delta-filter
           slot="filter-pane"
-          .hass=${this.hass}
           .knx=${this.knx}
           .deltaBefore=${this.controller.timeDeltaBefore}
           .deltaAfter=${this.controller.timeDeltaAfter}

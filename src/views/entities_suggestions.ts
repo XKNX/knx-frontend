@@ -487,7 +487,6 @@ export class KNXEntitiesSuggestions extends LitElement {
       ({ key, title, options }) => html`
         <knx-list-filter
           data-filter=${key}
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${options}
           .config=${config}

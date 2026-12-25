@@ -161,11 +161,7 @@ class KnxDataTableRelatedLabel extends LitElement {
       return html`<ha-svg-icon slot="icon" .path=${mdiInformationOffOutline}></ha-svg-icon>`;
     }
     const stateObj: HassEntityState | undefined = this.hass?.states[entity.entity_id];
-    return html`<ha-state-icon
-      slot="icon"
-      .hass=${this.hass}
-      .stateObj=${stateObj}
-    ></ha-state-icon>`;
+    return html`<ha-state-icon slot="icon" .stateObj=${stateObj}></ha-state-icon>`;
   }
 
   private _renderExposeItem(expose: RelatedExpose): TemplateResult {

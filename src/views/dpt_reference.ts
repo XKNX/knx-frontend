@@ -227,12 +227,7 @@ export class KnxDptReference extends LitElement {
     ></ha-input-search>`;
 
     return html`
-      <hass-tabs-subpage
-        .hass=${this.hass}
-        .route=${this.route!}
-        .tabs=${[dptReferenceTab]}
-        .localizeFunc=${this.knx.localize}
-      >
+      <hass-tabs-subpage .route=${this.route!} .tabs=${[dptReferenceTab]}>
         ${this.narrow ? html`<div slot="header" class="header-search">${searchBar}</div>` : nothing}
         <div class="wrapper">
           ${!this.narrow ? html`<div class="table-header">${searchBar}</div>` : nothing}

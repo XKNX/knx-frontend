@@ -333,11 +333,7 @@ export class KNXExposeView extends LitElement {
                 style="color: var(--disabled-text-color);"
               ></ha-svg-icon>`
             : html`
-                <ha-state-icon
-                  slot="item-icon"
-                  .hass=${this.hass}
-                  .stateObj=${entry.entityState}
-                ></ha-state-icon>
+                <ha-state-icon slot="item-icon" .stateObj=${entry.entityState}></ha-state-icon>
               `,
       },
       friendly_name: {
@@ -511,12 +507,10 @@ export class KNXExposeView extends LitElement {
     // row gets its DOM replaced (closing an open menu) whenever the rows are rebuilt.
     return html`
       <hass-tabs-subpage-data-table
-        .hass=${this.hass}
         .backPath=${"/knx"}
         .narrow=${this.narrow}
         .route=${this.route!}
         .tabs=${[exposeTab]}
-        .localizeFunc=${this.knx.localize}
         .columns=${this._columns(this.hass.language, this.narrow)}
         .data=${filteredEntities}
         .id=${"entity_id"}
@@ -547,7 +541,6 @@ export class KNXExposeView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="domain"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${this._getDomainFilterData(this._exposes)}
           .config=${this._getDomainFilterConfig<DomainFilterItem>()}
@@ -561,7 +554,6 @@ export class KNXExposeView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="area"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${this._getAreaFilterData(this._exposes)}
           .config=${this._getAreaFilterConfig<AreaFilterItem>()}
@@ -575,7 +567,6 @@ export class KNXExposeView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="device"
-          .hass=${this.hass}
           .knx=${this.knx}
           .data=${this._getDeviceFilterData(this._exposes)}
           .config=${this._getBasicFilterConfig<DeviceFilterItem>()}

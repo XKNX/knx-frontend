@@ -203,7 +203,6 @@ export class GroupMonitorTelegramInfoDialog
             !narrow
               ? html`
                   (<ha-relative-time
-                    .hass=${this.hass}
                     .datetime=${telegram.timestamp}
                     .capitalize=${false}
                   ></ha-relative-time

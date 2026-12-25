@@ -298,7 +298,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
     return html`
       <hass-subpage
-        .hass=${this.hass}
         .narrow=${this.narrow}
         .backCallback=${this._exitExposeFlow}
         .header=${this.knx.localize("component.knx.config_panel.expose.create.title")}
@@ -307,7 +306,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           <ha-card outlined>
             <div class="card-content">
               <ha-entity-picker
-                .hass=${this.hass}
                 .label=${this.knx.localize("component.knx.config_panel.expose.create.entity.label")}
                 .helper=${this.knx.localize(
                   "component.knx.config_panel.expose.create.entity.description",
@@ -338,7 +336,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
     return html`
       <hass-subpage
-        .hass=${this.hass}
         .narrow=${this.narrow}
         .backPath=${this.backPath}
         .backCallback=${create ? this._backToEntityPicker : this._exitExposeFlow}
@@ -432,11 +429,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
         <div class="entity-info">
           <div class="entity-info-header">
             <div class="entity-info-title">
-              <ha-state-icon
-                class="entity-icon"
-                .hass=${this.hass}
-                .stateObj=${stateObj}
-              ></ha-state-icon>
+              <ha-state-icon class="entity-icon" .stateObj=${stateObj}></ha-state-icon>
               <div class="entity-info-text">
                 <div class="entity-name">${name}</div>
                 <div class="entity-id">${this._entityId}</div>
@@ -580,7 +573,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   private _renderNotesDialog(): TemplateResult {
     return html`
       <ha-adaptive-dialog
-        .hass=${this.hass}
         .open=${this._showNotesDialog}
         @closed=${this._closeNotesDialog}
         .headerTitle=${this.knx.localize("component.knx.config_panel.expose.create.notes.label")}
@@ -671,7 +663,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           <ha-entity-attribute-picker
             data-idx=${idx}
             allow-custom-value
-            .hass=${this.hass}
             .key=${"attribute"}
             .entityId=${this._entityId}
             .value=${option.attribute ?? ""}

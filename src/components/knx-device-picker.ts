@@ -127,7 +127,6 @@ class KnxDevicePicker extends LitElement {
   render(): TemplateResult {
     return html`
       <ha-generic-picker
-        .hass=${this.hass}
         .label=${
           this.label === undefined && this.hass
             ? this.hass.localize("ui.components.device-picker.device")

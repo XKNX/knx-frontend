@@ -5,14 +5,11 @@ import { customElement, property } from "lit/decorators";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import "@ha/components/ha-selector/ha-selector-number";
 import "@ha/components/ha-selector/ha-selector-select";
-import type { HomeAssistant } from "@ha/types";
 
 import { configPathFromEvent } from "../utils/config-helper";
 
 @customElement("knx-sync-state-selector-row")
 export class KnxSyncStateSelectorRow extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @property() public value: string | boolean = true;
 
   @property() public key = "sync_state";
@@ -64,7 +61,6 @@ export class KnxSyncStateSelectorRow extends LitElement {
   protected render(): TemplateResult {
     return html` <div class="inline">
       <ha-selector-select
-        .hass=${this.hass}
         .label=${this.localizeFunction(`${this.key}.title`)}
         .localizeValue=${this.localizeFunction}
         .selector=${{
@@ -82,7 +78,6 @@ export class KnxSyncStateSelectorRow extends LitElement {
       >
       </ha-selector-select>
       <ha-selector-number
-        .hass=${this.hass}
         .disabled=${!this._hasMinutes(this._strategy)}
         .selector=${{
           number: {

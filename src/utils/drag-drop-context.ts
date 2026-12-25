@@ -26,7 +26,7 @@ export class DragDropContext {
 
   // arrow function => so `this` refers to the class instance, not the event source
   public gaDragStartHandler = (ev: DragEvent) => {
-    const target = ev.target as GroupAddressElement;
+    const target = ev.currentTarget as GroupAddressElement;
     const ga = target.ga;
     if (!ga) {
       logger.warn("dragstart: no 'ga' property found", target);
@@ -45,7 +45,7 @@ export class DragDropContext {
   };
 
   public gaDragIndicatorStartHandler = (ev: MouseEvent) => {
-    const target = ev.target as GroupAddressElement;
+    const target = ev.currentTarget as GroupAddressElement;
     const ga = target.ga;
     if (!ga) {
       return;

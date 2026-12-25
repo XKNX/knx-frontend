@@ -213,7 +213,6 @@ export class DeviceCreateDialog
       <span slot="headerTitle">Create new device</span>
 
       <ha-selector-text
-        .hass=${this.hass}
         .label=${"Name"}
         .required=${true}
         .selector=${{ text: {} }}
@@ -222,7 +221,6 @@ export class DeviceCreateDialog
         @value-changed=${this._valueChanged}
       ></ha-selector-text>
       <ha-area-picker
-        .hass=${this.hass}
         .label=${"Area"}
         .key=${"_area"}
         .value=${this._area}

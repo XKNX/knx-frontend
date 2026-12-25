@@ -478,7 +478,7 @@ export class KNXProjectView extends LitElement {
   }
 
   private _renderError(alertType: "error" | "info", message: string): TemplateResult {
-    return html` <hass-tabs-subpage .narrow=${this.narrow} .hass=${this.hass} .tabs=${[projectTab]}
+    return html` <hass-tabs-subpage .tabs=${[projectTab]}
       ><ha-alert alert-type=${alertType}> ${message} </ha-alert></hass-tabs-subpage
     >`;
   }
@@ -495,11 +495,9 @@ export class KNXProjectView extends LitElement {
     // Rows are keyed by address so a telegram updates a row in place instead of replacing
     // its DOM, which would close an open overflow menu.
     return html` <hass-tabs-subpage-data-table
-      .hass=${this.hass}
       .narrow=${this.narrow}
       .route=${this.route}
       .tabs=${[projectTab]}
-      .localizeFunc=${this.hass.localize}
       .columns=${this._columns(this.narrow, this.hass.language)}
       .data=${filtered as DataTableRowData[]}
       .id=${"address"}
@@ -644,7 +642,6 @@ export class KNXProjectView extends LitElement {
     return html`
       <knx-list-filter
         data-filter="dpt"
-        .hass=${this.hass}
         .knx=${this.knx}
         .data=${this._dptFilterOptions(deviceTree, this.knx.dptMetadata)}
         .config=${config}
@@ -659,7 +656,6 @@ export class KNXProjectView extends LitElement {
         projectData.locations
           ? html`<knx-list-filter
               data-filter="location"
-              .hass=${this.hass}
               .knx=${this.knx}
               .data=${this._locationFilterOptions(
                 this._locationByDevice(projectData.locations ?? null),
@@ -678,7 +674,6 @@ export class KNXProjectView extends LitElement {
       }
       <knx-list-filter
         data-filter="line"
-        .hass=${this.hass}
         .knx=${this.knx}
         .data=${this._lineFilterOptions(this._lineByDevice(projectData))}
         .config=${config}

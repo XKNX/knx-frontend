@@ -34,11 +34,7 @@ export class KNXInfo extends LitElement {
 
   protected render(): TemplateResult {
     return html`
-      <hass-subpage
-        .hass=${this.hass}
-        .narrow=${this.narrow!}
-        .header=${this.knx.localize(infoTab.translationKey)}
-      >
+      <hass-subpage .narrow=${this.narrow!} .header=${this.knx.localize(infoTab.translationKey)}>
         <div class="columns">
           ${this._renderInfoCard()}
           ${this.knx.projectInfo ? this._renderProjectDataCard(this.knx.projectInfo) : nothing}

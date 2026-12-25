@@ -276,7 +276,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     logger.error("Error in create/edit entity", error);
     return html`
       <hass-subpage
-        .hass=${this.hass}
         .narrow=${this.narrow!}
         .backPath=${this.backPath}
         .header=${this.knx.localize("ui.panel.config.integrations.config_flow.error")}
@@ -291,7 +290,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   private _renderTypeSelection(): TemplateResult {
     return html`
       <hass-subpage
-        .hass=${this.hass}
         .narrow=${this.narrow!}
         .backPath=${this.backPath}
         .backCallback=${this._exitEntitiesFlow}
@@ -327,7 +325,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
           >
             <!-- <p>Some help text</p> -->
             <ha-config-navigation-list
-              .hass=${this.hass}
               .narrow=${this.narrow}
               .pages=${this.knx.supportedPlatforms.map((platform) => {
                 const platformStyle = getPlatformStyle(platform);
@@ -404,7 +401,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     }
 
     return html`<hass-subpage
-      .hass=${this.hass}
       .narrow=${this.narrow!}
       .backPath=${this.backPath}
       .backCallback=${backCallback}

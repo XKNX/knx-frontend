@@ -3,7 +3,6 @@ import { mdiFilterVariant } from "@mdi/js";
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, queryAssignedElements, state } from "lit/decorators";
 import { fireEvent } from "@ha/common/dom/fire_event";
-import type { LocalizeFunc } from "@ha/common/translations/localize";
 import type { HomeAssistant, Route } from "@ha/types";
 import "@ha/components/ha-filter-pane-chip";
 import "@ha/layouts/hass-tabs-subpage";
@@ -92,8 +91,6 @@ export class KnxTabsSubpageData extends LitElement {
   @property({ attribute: "back-path" }) public backPath?: string;
   /** Optional handler replacing HA's back navigation. */
   @property({ attribute: false }) public backCallback?: () => void;
-  /** Resolves tab translation keys; defaults to `hass.localize` in the HA subpage. */
-  @property({ attribute: false }) public localizeFunc?: LocalizeFunc;
   /** Host viewport flag for search placement; keep aligned with HA's narrow viewport context. */
   @property({ type: Boolean, reflect: true }) public narrow = false;
   /** Enables the filter toggle and pane; independent of whether any filters are active. */
@@ -202,12 +199,10 @@ export class KnxTabsSubpageData extends LitElement {
     const compact = this.filterPaneNarrow ?? !(this._showPaneController.value ?? !this.narrow);
     const pane = this._renderFilterPane(compact);
     return html`<hass-tabs-subpage
-      .hass=${this.hass}
       .route=${this.route}
       .tabs=${this.tabs}
       .backPath=${this.backPath}
       .backCallback=${this.backCallback}
-      .localizeFunc=${this.localizeFunc}
     >
       <slot
         name="header"
