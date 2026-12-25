@@ -10,7 +10,7 @@ import {
 import { consume } from "@ha/common/decorators/consume";
 import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, nothing } from "lit";
-import { customElement, property, state } from "lit/decorators";
+import { customElement, property, query, state } from "lit/decorators";
 
 import type { HassEntityState } from "home-assistant-js-websocket";
 import memoize from "memoize-one";
@@ -31,6 +31,7 @@ import { computeDomain } from "@ha/common/entity/compute_domain";
 import { navigate } from "@ha/common/navigate";
 import type {
   DataTableColumnContainer,
+  HaDataTable,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
 import { fullEntitiesContext, labelsContext } from "@ha/data/context";
@@ -40,6 +41,7 @@ import type { LabelRegistryEntry } from "@ha/data/label/label_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-tabs-subpage-data-table";
+import type { HaTabsSubpageDataTable } from "@ha/layouts/hass-tabs-subpage-data-table";
 import type { HomeAssistant, Route } from "@ha/types";
 import "../components/knx-icon-overflow-menu";
 import "../components/knx-row-overflow-menu";
@@ -65,6 +67,8 @@ import type { SupportedPlatform } from "../types/entity_data";
 import type { KNX } from "../types/knx";
 import type { KNXProject } from "../types/websocket";
 import { getPlatformStyle } from "../utils/common";
+import { takeCreatedEntity } from "../utils/created-entity";
+import { scrollDataTableRowIntoView } from "../utils/data-table-row";
 import { selectEntityStates } from "../utils/entity-states";
 import type { EntityStates } from "../utils/entity-states";
 
@@ -181,7 +185,71 @@ export class KNXEntitiesView extends LitElement {
         this._deviceFilterApplied = true;
       }
     }
+    if (this._createdEntityId && !this._createdRowScrolled) {
+      this._markCreatedRow(this._createdEntityId);
+    }
   }
+
+  // The entity just created in the create flow - its row is marked until the next
+  // interaction with the list, or until the list is left.
+  private _createdEntityId?: string;
+
+  private _createdRowScrolled = false;
+
+  @query("hass-tabs-subpage-data-table") private _subpage?: HaTabsSubpageDataTable;
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    this._createdEntityId = takeCreatedEntity();
+    this._createdRowScrolled = false;
+    if (this._createdEntityId) {
+      this.addEventListener("pointerdown", this._unmarkCreatedRow);
+      this.addEventListener("keydown", this._unmarkCreatedRow);
+    }
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this._unmarkCreatedRow();
+  }
+
+  private async _getDataTable(): Promise<HaDataTable | null | undefined> {
+    const subpage = this._subpage;
+    await subpage?.updateComplete;
+    return subpage?.shadowRoot?.querySelector("ha-data-table");
+  }
+
+  /**
+   * Mark the row of the created entity with the `activeRowId` of the data table and scroll
+   * it into view. A row hidden by the filter pane is marked nonetheless and scrolled
+   * to once the filter shows it - the filter itself is left as the user set it.
+   */
+  private async _markCreatedRow(entityId: string): Promise<void> {
+    // rows are identified by their registry id
+    const rowId = this._knx_entities.find((entry) => entry.entity_id === entityId)?.id;
+    if (!rowId) return; // not in the registry yet
+    const dataTable = await this._getDataTable();
+    if (!dataTable || this._createdEntityId !== entityId) return;
+    dataTable.activeRowId = rowId;
+    if (this._createdRowScrolled || !this._shownRows().some((row) => row.id === rowId)) return;
+    this._createdRowScrolled = true;
+    await scrollDataTableRowIntoView(
+      dataTable,
+      rowId,
+      () => this._createdEntityId !== entityId || dataTable.activeRowId !== rowId,
+    );
+  }
+
+  private _unmarkCreatedRow = async (): Promise<void> => {
+    if (!this._createdEntityId) return;
+    this._createdEntityId = undefined;
+    this.removeEventListener("pointerdown", this._unmarkCreatedRow);
+    this.removeEventListener("keydown", this._unmarkCreatedRow);
+    const dataTable = await this._getDataTable();
+    if (dataTable && !this._createdEntityId) {
+      dataTable.activeRowId = undefined;
+    }
+  };
 
   private _getGroupAddressesByEntity = memoize(
     (
@@ -564,6 +632,18 @@ export class KNXEntitiesView extends LitElement {
     }
   }
 
+  /** The rows passed to the data table - without the ones hidden by the filter pane. */
+  private _shownRows(): EntityRow[] {
+    const computedRows = this._computeRows(
+      this._knx_entities,
+      this._labels,
+      this._getGroupAddressesByEntity(this._entitiesByGroupCtx?.groups),
+      this._projectData,
+      this._entityStates,
+    );
+    return this._filterEntities(computedRows, this._filters);
+  }
+
   protected render(): TemplateResult {
     if (!this._entitiesByGroupCtx || this._entitiesByGroupCtx.loading) {
       return html`<hass-loading-screen></hass-loading-screen>`;
@@ -571,15 +651,7 @@ export class KNXEntitiesView extends LitElement {
     if (this._entitiesByGroupCtx.error) {
       return html`<ha-alert alert-type="error">${this._entitiesByGroupCtx.error}</ha-alert>`;
     }
-    const groupAddressesByEntity = this._getGroupAddressesByEntity(this._entitiesByGroupCtx.groups);
-    const computedRows = this._computeRows(
-      this._knx_entities,
-      this._labels,
-      groupAddressesByEntity,
-      this._projectData,
-      this._entityStates,
-    );
-    const filteredEntities = this._filterEntities(computedRows, this._filters);
+    const filteredEntities = this._shownRows();
 
     return html`
       <hass-tabs-subpage-data-table

@@ -19,7 +19,6 @@ import type { HaYamlEditor } from "@ha/components/ha-yaml-editor";
 import "@ha/components/ha-config-navigation-list";
 import { isNavigationClick } from "@ha/common/dom/is-navigation-click";
 import { mainWindow } from "@ha/common/dom/get_main_window";
-import { fireEvent } from "@ha/common/dom/fire_event";
 import { throttle } from "@ha/common/util/throttle";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
@@ -50,6 +49,7 @@ import type { EntitiesByGroupContextValue } from "../data/knx-entities-by-group-
 import { getPlatformStyle, yamlModeShortcutHint } from "../utils/common";
 import { setNestedValue } from "../utils/config-helper";
 import { validDPTsForSchema } from "../utils/dpt";
+import { clearCreatedEntity, setCreatedEntity } from "../utils/created-entity";
 import { exitFlow, navigateInFlow, navigateToError } from "../utils/navigation";
 import { extractValidationErrors, localizeValidationErrors } from "../utils/validation";
 import { PreventUnsavedMixin } from "../mixins/prevent-unsaved-mixin";
@@ -61,6 +61,8 @@ import type { SelectorSchema } from "../types/schema";
 import type { KNXProject } from "../types/websocket";
 
 const logger = new KNXLogger("knx-create-entity");
+
+const ENTITIES_VIEW_PATH = "/knx/entities/view";
 
 @customElement("knx-create-entity")
 export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
@@ -356,7 +358,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
 
   private _exitEntitiesFlow = async () => {
     if (!(await this.promptDiscardChanges())) return;
-    exitFlow("/knx/entities/view");
+    exitFlow(ENTITIES_VIEW_PATH);
   };
 
   protected override hasUnsavedChanges(): boolean {
@@ -655,13 +657,15 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
         logger.debug("Successfully created entity", createEntityResult.entity_id);
         this._markDirtyStateClean();
         this._entitiesByGroupContext?.reload();
-        // await leaving the flow before opening the dialog - it pushes its own history state
-        await exitFlow("/knx/entities/view");
-        if (!createEntityResult.entity_id) {
-          logger.error("entity_id not found after creation.");
-          return;
+        if (createEntityResult.entity_id) {
+          // the entities list marks the row of the new entity
+          setCreatedEntity(createEntityResult.entity_id);
         }
-        this._entityMoreInfoSettings(createEntityResult.entity_id);
+        await exitFlow(ENTITIES_VIEW_PATH);
+        if (mainWindow.location.pathname !== ENTITIES_VIEW_PATH) {
+          // left to another page - eg. the suggestions the editor was opened from
+          clearCreatedEntity();
+        }
       })
       .catch((err) => {
         logger.error("Error creating entity", err);
@@ -689,7 +693,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
         logger.debug("Successfully updated entity", this.entityId);
         this._markDirtyStateClean();
         this._entitiesByGroupContext?.reload();
-        exitFlow("/knx/entities/view");
+        exitFlow(ENTITIES_VIEW_PATH);
       })
       .catch((err) => {
         logger.error("Error updating entity", err);
@@ -719,13 +723,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
 
   private _navigateSuggestions() {
     navigateInFlow("/knx/entities/suggestions");
-  }
-
-  private _entityMoreInfoSettings(entityId: string) {
-    fireEvent(mainWindow.document.querySelector("home-assistant")!, "hass-more-info", {
-      entityId,
-      view: "settings",
-    });
   }
 
   static styles = css`
