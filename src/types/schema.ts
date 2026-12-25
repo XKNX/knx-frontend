@@ -1,6 +1,13 @@
 import type { Selector } from "@ha/data/selector";
 import type { DPT } from "./websocket";
 
+/** Response of `knx/get_schema` - unknown keys are ignored. */
+export interface PlatformSchema {
+  knx: SelectorSchema[];
+  // options applied once to the entity registry entry of a new entity
+  registry?: SelectorSchema[];
+}
+
 export type SelectorSchema =
   | Section
   | SectionFlat
@@ -9,7 +16,8 @@ export type SelectorSchema =
   | SyncStateSelector
   | PayloadSelector
   | SelectOptionsSelector
-  | KnxHaSelector;
+  | KnxHaSelector
+  | AreaSelector;
 
 interface BaseSection {
   name: string;
@@ -70,6 +78,13 @@ export interface SelectOptionsSelector {
   name: string;
   // Relative path to the linked group address, used to resolve its DPT.
   ga_path: string;
+  required?: boolean;
+}
+
+/** Area of a new entity - its value is `{ area_id }` or `{ area_from_space }`. */
+export interface AreaSelector {
+  type: "knx_area";
+  name: string;
   required?: boolean;
 }
 
