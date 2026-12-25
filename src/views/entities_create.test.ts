@@ -4,9 +4,21 @@ import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { nextRender } from "@ha/common/util/render-status";
 import type { KNX } from "../types/knx";
 
+import { createEntity } from "../services/websocket.service";
+import { takeCreatedEntity } from "../utils/created-entity";
+import { exitFlow } from "../utils/navigation";
 import { KNXCreateEntity } from "./entities_create";
 
 vi.mock("@ha/dialogs/generic/show-dialog-box", () => ({ showConfirmationDialog: vi.fn() }));
+vi.mock(import("../services/websocket.service"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  createEntity: vi.fn(),
+}));
+vi.mock("../utils/navigation", () => ({
+  exitFlow: vi.fn(),
+  navigateInFlow: vi.fn(),
+  navigateToError: vi.fn(),
+}));
 
 // A disconnected editor: its render needs the schema load task, which the YAML mode
 // toggle does not. Lit defers updates until first connected, so `updateComplete` stays
@@ -128,5 +140,40 @@ describe("KNXCreateEntity registry options", () => {
     change({});
     expect(view["_config"]).toEqual({ entity: {}, knx: {} });
     expect(view["_updateDirtyState"]).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("KNXCreateEntity after creating an entity", () => {
+  const create = async (exitTo: string) => {
+    vi.mocked(createEntity).mockResolvedValue({ success: true, entity_id: "light.kitchen" });
+    vi.mocked(exitFlow).mockImplementation(async () => {
+      window.history.replaceState(null, "", exitTo);
+    });
+    const moreInfo = vi.fn();
+    window.addEventListener("hass-more-info", moreInfo);
+    const view = new KNXCreateEntity();
+    Reflect.set(view, "entityPlatform", "light");
+    Reflect.set(view, "_config", { entity: { name: "Kitchen" }, knx: {} });
+    view["_entityCreate"](new Event("click"));
+    await settled();
+    window.removeEventListener("hass-more-info", moreInfo);
+    expect(exitFlow).toHaveBeenCalledWith("/knx/entities/view");
+    expect(moreInfo).not.toHaveBeenCalled();
+  };
+
+  afterEach(() => {
+    vi.mocked(createEntity).mockReset();
+    vi.mocked(exitFlow).mockReset();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("hands the entity over to the entities list", async () => {
+    await create("/knx/entities/view");
+    expect(takeCreatedEntity()).toBe("light.kitchen");
+  });
+
+  it("hands nothing over when the flow is left to another page", async () => {
+    await create("/knx/entities/suggestions");
+    expect(takeCreatedEntity()).toBeUndefined();
   });
 });
