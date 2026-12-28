@@ -54,9 +54,14 @@ export class TelegramBufferService {
       a.timestampIso < b.timestampIso ? -1 : a.timestampIso > b.timestampIso ? 1 : 0,
     );
 
+    // No `push(...rows)`: a loaded time range has more rows than some browsers take as arguments.
+    const append = () => {
+      for (const telegram of telegramArray) this._buffer.push(telegram);
+    };
+
     // Quick check: if buffer is empty, add directly (already sorted above)
     if (this._buffer.length === 0) {
-      this._buffer.push(...telegramArray);
+      append();
     } else {
       const lastTimestamp = this._buffer[this._buffer.length - 1].timestampIso;
 
@@ -71,10 +76,10 @@ export class TelegramBufferService {
 
       if (allNewerThanLast && newTelegramsAreSorted) {
         // Fast path: just append to end
-        this._buffer.push(...telegramArray);
+        append();
       } else {
         // Slow path: need to sort because order is not maintained
-        this._buffer.push(...telegramArray);
+        append();
         this._buffer.sort((a, b) =>
           a.timestampIso < b.timestampIso ? -1 : a.timestampIso > b.timestampIso ? 1 : 0,
         );

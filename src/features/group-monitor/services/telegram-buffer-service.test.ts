@@ -60,6 +60,18 @@ describe("TelegramBufferService", () => {
   });
 
   describe("Basic Operations", () => {
+    it("merges more rows than a function takes as arguments", () => {
+      const row = createTelegramRow("2024-01-01T10:00:00.000Z");
+      const rows = Array.from(
+        { length: 200_000 },
+        (_, i) => ({ ...row, id: `${i}` }) as TelegramRow,
+      );
+      service.setMaxSize(rows.length);
+
+      expect(service.merge(rows).added).toHaveLength(rows.length);
+      expect(service.length).toBe(rows.length);
+    });
+
     it("should initialize with default settings", () => {
       expect(service.maxSize).toBe(2000);
       expect(service.length).toBe(0);
