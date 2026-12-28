@@ -597,6 +597,8 @@ export class KNXEntitiesView extends LitElement {
   private _entityDelete(entry: EntityRow) {
     showConfirmationDialog(this, {
       text: `${this.knx.localize("ui.common.delete")} ${entry.entity_id}?`,
+      confirmText: this.knx.localize("ui.common.delete"),
+      destructive: true,
     }).then((confirmed) => {
       if (confirmed) {
         deleteEntity(this.hass, entry.entity_id)
