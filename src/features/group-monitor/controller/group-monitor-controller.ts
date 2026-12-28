@@ -912,6 +912,9 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Loads a single gap with paginated queries until it is fully fetched, the
    * backend stops returning rows, or the global safety cap is reached.
+   * The rows are added to the buffer once at the end, without requesting an
+   * update: filtering and sorting a large buffer after every page would block
+   * the page for longer than the loading takes.
    * `cached` is true once every fetched row is committed to the cache.
    */
   private async _loadGap(
@@ -925,40 +928,47 @@ export class GroupMonitorController implements ReactiveController {
     let lastTs: number | null = null;
     let fetched = 0;
     let complete = false;
+    const pages: TelegramRow[][] = [];
     const writes: Promise<boolean>[] = [];
 
-    for (;;) {
-      // eslint-disable-next-line no-await-in-loop
-      const result = await queryTelegrams(hass, {
-        start_time: new Date(gapStart).toISOString(),
-        end_time: new Date(gapEnd).toISOString(),
-        order_descending: false,
-        limit: GroupMonitorController.HISTORY_PAGE_SIZE,
-        offset,
-      });
-      if (requestId !== this._historyRequestId) {
-        return { complete: false, lastTs, fetched, cached: false };
-      }
+    try {
+      for (;;) {
+        // eslint-disable-next-line no-await-in-loop
+        const result = await queryTelegrams(hass, {
+          start_time: new Date(gapStart).toISOString(),
+          end_time: new Date(gapEnd).toISOString(),
+          order_descending: false,
+          limit: GroupMonitorController.HISTORY_PAGE_SIZE,
+          offset,
+        });
+        if (requestId !== this._historyRequestId) {
+          return { complete: false, lastTs, fetched, cached: false };
+        }
 
-      const batch = result.telegrams;
-      if (batch.length > 0) {
-        writes.push(this.addHistoricalTelegrams(batch));
-        lastTs = new Date(batch[batch.length - 1].timestamp).getTime();
-        offset += batch.length;
-        fetched += batch.length;
-      }
+        const batch = result.telegrams;
+        if (batch.length > 0) {
+          const rows = batch.map((t) => new TelegramRow(t));
+          pages.push(rows);
+          writes.push(this._cacheStore(this._uncachedEntries(rows, batch)));
+          lastTs = new Date(batch[batch.length - 1].timestamp).getTime();
+          offset += batch.length;
+          fetched += batch.length;
+        }
 
-      if (batch.length === 0 || offset >= result.total_count) {
-        complete = true;
-        break;
+        if (batch.length === 0 || offset >= result.total_count) {
+          complete = true;
+          break;
+        }
+        if (fetchedBefore + fetched >= GroupMonitorController.MAX_HISTORY_ROWS) {
+          break;
+        }
       }
-      if (fetchedBefore + fetched >= GroupMonitorController.MAX_HISTORY_ROWS) {
-        break;
-      }
+      const cached = (await Promise.all(writes)).every(Boolean);
+      return { complete, lastTs, fetched, cached };
+    } finally {
+      // Also after a failed query: show what was loaded until then.
+      if (requestId === this._historyRequestId) this._mergeHistoricalRows(pages.flat());
     }
-
-    const cached = (await Promise.all(writes)).every(Boolean);
-    return { complete, lastTs, fetched, cached };
   }
 
   // ============================================================================
@@ -1174,8 +1184,25 @@ export class GroupMonitorController implements ReactiveController {
   public async addHistoricalTelegrams(telegrams: TelegramDict[], persist = true): Promise<boolean> {
     if (telegrams.length === 0) return true;
 
+    const rows = telegrams.map((t) => new TelegramRow(t));
+    this._mergeHistoricalRows(rows);
+    this.host.requestUpdate();
+
+    if (!persist) {
+      for (const row of rows) {
+        this._cachedIds.set(row.id, row.timestamp.getTime());
+      }
+      return true;
+    }
+    return this._cacheStore(this._uncachedEntries(rows, telegrams));
+  }
+
+  /** Merges rows into the buffer, which grows to hold them all. */
+  private _mergeHistoricalRows(rows: TelegramRow[]): void {
+    if (rows.length === 0) return;
+
     // Calculate dynamic telegram storage limit
-    const telegramsLength = this._telegramBuffer.length + telegrams.length;
+    const telegramsLength = this._telegramBuffer.length + rows.length;
     const buffer = this._calculateTelegramStorageBuffer(telegramsLength);
     const telegramStorageLimit = Math.max(this._telegramBuffer.maxSize, telegramsLength + buffer);
 
@@ -1185,8 +1212,7 @@ export class GroupMonitorController implements ReactiveController {
     }
 
     // Merge new telegrams with existing ones, avoiding duplicates
-    const newTelegramRows = telegrams.map((t) => new TelegramRow(t));
-    const { added, removed } = this._telegramBuffer.merge(newTelegramRows);
+    const { added, removed } = this._telegramBuffer.merge(rows);
 
     // Keep the index aligned with both size-driven and merge-driven buffer removals.
     const allRemoved = [...resizedOut, ...removed];
@@ -1194,16 +1220,6 @@ export class GroupMonitorController implements ReactiveController {
       this._facetIndex.update(added, allRemoved);
       this._bufferVersion++;
     }
-
-    this.host.requestUpdate();
-
-    if (!persist) {
-      for (const row of newTelegramRows) {
-        this._cachedIds.set(row.id, row.timestamp.getTime());
-      }
-      return true;
-    }
-    return this._cacheStore(this._uncachedEntries(newTelegramRows, telegrams));
   }
 
   /**
