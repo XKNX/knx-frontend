@@ -85,6 +85,8 @@ export interface EntityRow extends EntityRegistryEntry {
   group_address_names: (string | undefined)[];
   label_entries: LabelRegistryEntry[];
   domain: string;
+  /** the search shown, for a created entity to match it whatever it is */
+  search_match?: string;
 }
 interface AreaFilterItem {
   id: string;
@@ -165,6 +167,18 @@ export class KNXEntitiesView extends LitElement {
   })
   private _storedSearch = "";
 
+  // Entities created since the filters or search were changed last - shown even if these
+  // would hide them.
+  @state() private _createdEntities: string[] = [];
+
+  @storage({
+    storage: "sessionStorage",
+    key: "knx-entities-view-table-created",
+    state: false,
+    subscribe: false,
+  })
+  private _storedCreatedEntities: string[] = [];
+
   @state() private _expandedFilter?: string;
 
   @storage({ key: "knx-entities-view-table-grouping", state: false, subscribe: false })
@@ -188,6 +202,13 @@ export class KNXEntitiesView extends LitElement {
     const deviceId = new URLSearchParams(mainWindow.location.search).get("device_id");
     this._filters = deviceId ? { device: [deviceId] } : this._storedFilters;
     this._search = deviceId ? "" : this._storedSearch;
+    this._createdEntities = deviceId ? [] : this._storedCreatedEntities;
+    if (this._createdEntityId) {
+      this._createdEntities = [...this._createdEntities, this._createdEntityId];
+      if (!deviceId) {
+        this._storedCreatedEntities = this._createdEntities;
+      }
+    }
   }
 
   /**
@@ -197,6 +218,8 @@ export class KNXEntitiesView extends LitElement {
   private _storeFilters(): void {
     this._storedFilters = this._filters;
     this._storedSearch = this._search;
+    this._createdEntities = [];
+    this._storedCreatedEntities = [];
     const url = new URL(mainWindow.location.href);
     if (url.searchParams.has("device_id")) {
       url.searchParams.delete("device_id");
@@ -241,8 +264,8 @@ export class KNXEntitiesView extends LitElement {
 
   /**
    * Mark the row of the created entity with the `activeRowId` of the data table and scroll
-   * it into view. A row hidden by the filter pane is marked nonetheless and scrolled
-   * to once the filter shows it - the filter itself is left as the user set it.
+   * it into view. The filters and search are left as the user set them - they don't hide
+   * the row, see `_createdEntities`.
    */
   private async _markCreatedRow(entityId: string): Promise<void> {
     // rows are identified by their registry id
@@ -251,7 +274,7 @@ export class KNXEntitiesView extends LitElement {
     const dataTable = await this._getDataTable();
     if (!dataTable || this._createdEntityId !== entityId) return;
     dataTable.activeRowId = rowId;
-    if (this._createdRowScrolled || !this._shownRows().some((row) => row.id === rowId)) return;
+    if (this._createdRowScrolled) return;
     this._createdRowScrolled = true;
     await scrollDataTableRowIntoView(
       dataTable,
@@ -320,7 +343,12 @@ export class KNXEntitiesView extends LitElement {
   );
 
   private _filterEntities = memoize(
-    (entities: EntityRow[], filters: DataTableFiltersValues): EntityRow[] => {
+    (
+      entities: EntityRow[],
+      filters: DataTableFiltersValues,
+      createdEntities: string[],
+      search: string,
+    ): EntityRow[] => {
       let result = entities;
 
       // Apply filter panel filters
@@ -346,7 +374,14 @@ export class KNXEntitiesView extends LitElement {
         }
       });
 
-      return result;
+      if (!createdEntities.length) return result;
+      const shown = new Set(result);
+      return entities.flatMap((entity) => {
+        if (createdEntities.includes(entity.entity_id)) {
+          return [{ ...entity, search_match: search }];
+        }
+        return shown.has(entity) ? [entity] : [];
+      });
     },
   );
 
@@ -601,6 +636,11 @@ export class KNXEntitiesView extends LitElement {
         filterable: true,
         template: (entry) => entry.label_entries.map((lbl) => lbl.name).join(" "),
       },
+      search_match: {
+        title: "",
+        hidden: true, // for the search of the data table only - see `_createdEntities`
+        filterable: true,
+      },
     };
   });
 
@@ -683,7 +723,12 @@ export class KNXEntitiesView extends LitElement {
       this._projectData,
       this._entityStates,
     );
-    return this._filterEntities(computedRows, this._activeFilters);
+    return this._filterEntities(
+      computedRows,
+      this._activeFilters,
+      this._createdEntities,
+      this._search,
+    );
   }
 
   protected render(): TemplateResult {
