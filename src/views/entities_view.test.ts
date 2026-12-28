@@ -132,7 +132,6 @@ describe("KNXEntitiesView created entity", () => {
 describe("KNXEntitiesView filters and search", () => {
   const FILTERS_KEY = "knx-entities-view-table-filters";
   const SEARCH_KEY = "knx-entities-view-table-search";
-  const CREATED_KEY = "knx-entities-view-table-created";
   const session = getStorage("sessionStorage");
 
   const listed = [
@@ -192,7 +191,6 @@ describe("KNXEntitiesView filters and search", () => {
   beforeEach(() => {
     session.setValue(FILTERS_KEY, undefined);
     session.setValue(SEARCH_KEY, undefined);
-    session.setValue(CREATED_KEY, undefined);
     window.history.replaceState(null, "", "/knx/entities/view");
   });
 
@@ -268,12 +266,11 @@ describe("KNXEntitiesView filters and search", () => {
       expect(table.filter).toBe("device 1 kitchen");
     });
 
-    it("keeps showing it, and others created later, when the list is opened again", () => {
+    it("shows only the one just created, until the list is left", () => {
       openView();
-      expect(openView().found()).toEqual(["light.kitchen", "switch.outlet"]);
       setCreatedEntity("light.office");
-      openView();
-      expect(openView().found()).toEqual(["light.kitchen", "switch.outlet", "light.office"]);
+      expect(openView().found()).toEqual(["light.kitchen", "light.office"]);
+      expect(openView().found()).toEqual(["light.kitchen"]);
     });
 
     it("hides it when a filter is changed", () => {
@@ -290,10 +287,9 @@ describe("KNXEntitiesView filters and search", () => {
       expect(openView().found()).toEqual(["light.office"]);
     });
 
-    it("shows it in the list of a device link, but not for the next link", () => {
+    it("shows it in the list of a device link", () => {
       window.history.replaceState(null, "", "/knx/entities/view?device_id=dev-1");
       expect(openView().found()).toEqual(["light.kitchen", "switch.outlet"]);
-      expect(openView().found()).toEqual(["light.kitchen"]);
     });
   });
 

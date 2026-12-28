@@ -167,17 +167,9 @@ export class KNXEntitiesView extends LitElement {
   })
   private _storedSearch = "";
 
-  // Entities created since the filters or search were changed last - shown even if these
-  // would hide them.
-  @state() private _createdEntities: string[] = [];
-
-  @storage({
-    storage: "sessionStorage",
-    key: "knx-entities-view-table-created",
-    state: false,
-    subscribe: false,
-  })
-  private _storedCreatedEntities: string[] = [];
+  // The entity just created - shown even if the filters or search would hide it, until one
+  // of them is changed or the list is left.
+  @state() private _alwaysShownEntityId?: string;
 
   @state() private _expandedFilter?: string;
 
@@ -202,13 +194,7 @@ export class KNXEntitiesView extends LitElement {
     const deviceId = new URLSearchParams(mainWindow.location.search).get("device_id");
     this._filters = deviceId ? { device: [deviceId] } : this._storedFilters;
     this._search = deviceId ? "" : this._storedSearch;
-    this._createdEntities = deviceId ? [] : this._storedCreatedEntities;
-    if (this._createdEntityId) {
-      this._createdEntities = [...this._createdEntities, this._createdEntityId];
-      if (!deviceId) {
-        this._storedCreatedEntities = this._createdEntities;
-      }
-    }
+    this._alwaysShownEntityId = this._createdEntityId;
   }
 
   /**
@@ -218,8 +204,7 @@ export class KNXEntitiesView extends LitElement {
   private _storeFilters(): void {
     this._storedFilters = this._filters;
     this._storedSearch = this._search;
-    this._createdEntities = [];
-    this._storedCreatedEntities = [];
+    this._alwaysShownEntityId = undefined;
     const url = new URL(mainWindow.location.href);
     if (url.searchParams.has("device_id")) {
       url.searchParams.delete("device_id");
@@ -265,7 +250,7 @@ export class KNXEntitiesView extends LitElement {
   /**
    * Mark the row of the created entity with the `activeRowId` of the data table and scroll
    * it into view. The filters and search are left as the user set them - they don't hide
-   * the row, see `_createdEntities`.
+   * the row, see `_alwaysShownEntityId`.
    */
   private async _markCreatedRow(entityId: string): Promise<void> {
     // rows are identified by their registry id
@@ -346,7 +331,7 @@ export class KNXEntitiesView extends LitElement {
     (
       entities: EntityRow[],
       filters: DataTableFiltersValues,
-      createdEntities: string[],
+      alwaysShownEntityId: string | undefined,
       search: string,
     ): EntityRow[] => {
       let result = entities;
@@ -374,10 +359,10 @@ export class KNXEntitiesView extends LitElement {
         }
       });
 
-      if (!createdEntities.length) return result;
+      if (!alwaysShownEntityId) return result;
       const shown = new Set(result);
       return entities.flatMap((entity) => {
-        if (createdEntities.includes(entity.entity_id)) {
+        if (entity.entity_id === alwaysShownEntityId) {
           return [{ ...entity, search_match: search }];
         }
         return shown.has(entity) ? [entity] : [];
@@ -638,7 +623,7 @@ export class KNXEntitiesView extends LitElement {
       },
       search_match: {
         title: "",
-        hidden: true, // for the search of the data table only - see `_createdEntities`
+        hidden: true, // for the search of the data table only - see `_alwaysShownEntityId`
         filterable: true,
       },
     };
@@ -726,7 +711,7 @@ export class KNXEntitiesView extends LitElement {
     return this._filterEntities(
       computedRows,
       this._activeFilters,
-      this._createdEntities,
+      this._alwaysShownEntityId,
       this._search,
     );
   }
