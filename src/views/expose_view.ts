@@ -37,8 +37,8 @@ import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import type { HomeAssistant, Route } from "@ha/types";
-import "../components/knx-icon-overflow-menu";
 import "../components/knx-row-overflow-menu";
+import { iconMenuColumnWidth } from "../components/knx-icon-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { isMissingEntity } from "../utils/missing-entity";
 import { navigateToError } from "../utils/navigation";
@@ -438,6 +438,7 @@ export class KNXExposeView extends LitElement {
         title: "",
         label: this.knx.localize("ui.panel.config.generic.headers.actions"),
         type: "overflow-menu",
+        minWidth: narrow ? undefined : iconMenuColumnWidth(4),
         template: (entry) => {
           const items: IconOverflowMenuItem[] = [
             {
