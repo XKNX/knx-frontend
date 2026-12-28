@@ -40,6 +40,7 @@ import type { HomeAssistant, Route } from "@ha/types";
 import "../components/knx-icon-overflow-menu";
 import "../components/knx-row-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
+import { isMissingEntity } from "../utils/missing-entity";
 import { navigateToError } from "../utils/navigation";
 
 import "../components/data-table/knx-data-table-ga-label";
@@ -56,7 +57,6 @@ import type { Config as ListFilterConfig } from "../components/data-table/filter
 import { getPlatformStyle } from "../utils/common";
 import { selectEntityStates } from "../utils/entity-states";
 import type { EntityStates } from "../utils/entity-states";
-import { isMissingEntity } from "../utils/missing-entity";
 import type { SupportedPlatform } from "../types/entity_data";
 import { exposeTab } from "../knx-router";
 import { KNXLogger } from "../tools/knx-logger";
@@ -121,6 +121,11 @@ export class KNXExposeView extends LitElement {
   @consume({ context: knxProjectContext, subscribe: true })
   private _projectData: KNXProject | null = null;
 
+  /** undefined until loaded */
+  @state()
+  @consume({ context: fullEntitiesContext, subscribe: true })
+  private _entityRegistry?: EntityRegistryEntry[];
+
   @state()
   @consume({
     context: fullEntitiesContext,
@@ -138,11 +143,6 @@ export class KNXExposeView extends LitElement {
     watch: ["_exposeGroupsCtx"],
   })
   private _exposes: ExposedEntity[] = [];
-
-  /** undefined until loaded */
-  @state()
-  @consume({ context: fullEntitiesContext, subscribe: true })
-  private _entityRegistry?: EntityRegistryEntry[];
 
   @state() private _filters: DataTableFiltersValues = {};
 
