@@ -79,7 +79,9 @@ export class KnxDashboard extends LitElement {
     super();
     // Subscribed only while the dashboard is connected.
     new ConnectionSubscriptionController(this, {
-      subscribe: (connection) =>
+      // The connection belongs to the parent window, so its promises fail the controller's
+      // `instanceof Promise` check. `async` wraps them in a promise of this window.
+      subscribe: async (connection) =>
         subscribeConfigEntries(connection, (updates) => {
           const newState = updates.find((update) => update.entry.domain === "knx")?.entry.state;
           if (newState && newState !== this._configEntryState) {

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render } from "lit";
 import type { TemplateResult } from "lit";
 
+import { ConnectionSubscriptionController } from "@ha/data/connection-subscription-controller";
 import type { HomeAssistant } from "@ha/types";
 
 import type { KNX } from "../types/knx";
@@ -187,4 +188,26 @@ it("clears the searches of the lists when shown", () => {
   expect(getListSearch("entities")).toBe("");
   expect(getListSearch("project-devices")).toBe("");
   dashboard.remove();
+});
+
+describe("dashboard config entry subscription", () => {
+  it("unsubscribes on disconnect with a connection of the parent window", async () => {
+    const unsubscribe = vi.fn();
+    // A promise of another window is no `instanceof Promise` here.
+    const foreignPromise = { then: (resolve: (value: unknown) => void) => resolve(unsubscribe) };
+    const connection = { subscribeMessage: vi.fn(() => foreignPromise) };
+    const addController = vi.spyOn(KnxDashboard.prototype, "addController");
+    new KnxDashboard();
+    const controller = addController.mock.calls
+      .map(([added]) => added)
+      .find((added) => added instanceof ConnectionSubscriptionController) as any;
+    addController.mockRestore();
+    controller._connection = connection;
+
+    controller.hostConnected();
+    expect(connection.subscribeMessage).toHaveBeenCalledOnce();
+    controller.hostDisconnected();
+
+    await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledOnce());
+  });
 });
