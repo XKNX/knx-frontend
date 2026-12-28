@@ -40,6 +40,7 @@ import type { KNX } from "../types/knx";
 import { knxMainTabs } from "../knx-router";
 import { KNXLogger } from "../tools/knx-logger";
 import { deviceFromIdentifier } from "../utils/device";
+import { clearListSearches } from "../utils/list-search";
 
 const logger = new KNXLogger("knx-dashboard");
 
@@ -89,6 +90,12 @@ export class KnxDashboard extends LitElement {
           }
         }),
     });
+  }
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    // a list opened from here is a new visit
+    clearListSearches();
   }
 
   private _getPages(): KnxPageNavigation[] {

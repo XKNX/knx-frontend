@@ -11,6 +11,7 @@ import { createMockHass } from "../../test/helpers/mock-hass";
 import type { KNX } from "../types/knx";
 import { setCreatedEntity, takeCreatedEntity } from "../utils/created-entity";
 import { scrollDataTableRowIntoView } from "../utils/data-table-row";
+import { clearListSearches, setListSearch } from "../utils/list-search";
 
 import { KNXEntitiesView } from "./entities_view";
 
@@ -131,7 +132,6 @@ describe("KNXEntitiesView created entity", () => {
 
 describe("KNXEntitiesView filters and search", () => {
   const FILTERS_KEY = "knx-entities-view-table-filters";
-  const SEARCH_KEY = "knx-entities-view-table-search";
   const session = getStorage("sessionStorage");
 
   const listed = [
@@ -190,7 +190,7 @@ describe("KNXEntitiesView filters and search", () => {
 
   beforeEach(() => {
     session.setValue(FILTERS_KEY, undefined);
-    session.setValue(SEARCH_KEY, undefined);
+    clearListSearches();
     window.history.replaceState(null, "", "/knx/entities/view");
   });
 
@@ -208,20 +208,19 @@ describe("KNXEntitiesView filters and search", () => {
     expect(table.filter).toBe("off");
   });
 
-  it("stores them for the browser session only", () => {
+  it("stores the filters for the browser session, the search not at all", () => {
     const { table, select } = openView();
     select("domain", ["light"]);
     fireEvent(table, "search-changed", { value: "kitchen" });
 
     expect(window.sessionStorage.getItem(FILTERS_KEY)).toBe('{"domain":["light"]}');
-    expect(window.sessionStorage.getItem(SEARCH_KEY)).toBe('"kitchen"');
+    expect(JSON.stringify({ ...window.sessionStorage })).not.toContain("kitchen");
     expect(window.localStorage.getItem(FILTERS_KEY)).toBeNull();
-    expect(window.localStorage.getItem(SEARCH_KEY)).toBeNull();
   });
 
   it("clears the stored filters and search", () => {
     session.setValue(FILTERS_KEY, { domain: ["light"] });
-    session.setValue(SEARCH_KEY, "kitchen");
+    setListSearch("entities", "kitchen");
     const first = openView();
     fireEvent(first.table, "clear-filter");
     // clearing the filters keeps the search
@@ -251,10 +250,21 @@ describe("KNXEntitiesView filters and search", () => {
     expect(openView().shown()).toEqual(["light.kitchen", "light.office"]);
   });
 
+  it("opens with an empty search but the same filters after the dashboard was shown", () => {
+    const first = openView();
+    first.select("domain", ["light"]);
+    fireEvent(first.table, "search-changed", { value: "kitchen" });
+    clearListSearches();
+
+    const { table } = openView();
+    expect(table.filter).toBe("");
+    expect(table.filters).toBe(1);
+  });
+
   describe("with a created entity they would hide", () => {
     beforeEach(() => {
       session.setValue(FILTERS_KEY, { domain: ["light"] });
-      session.setValue(SEARCH_KEY, "device 1 kitchen");
+      setListSearch("entities", "device 1 kitchen");
       setCreatedEntity("switch.outlet");
     });
 
@@ -296,7 +306,7 @@ describe("KNXEntitiesView filters and search", () => {
   describe("opened by a device link", () => {
     beforeEach(() => {
       session.setValue(FILTERS_KEY, { domain: ["light"], area: ["kitchen"] });
-      session.setValue(SEARCH_KEY, "kitchen");
+      setListSearch("entities", "kitchen");
       window.history.replaceState(null, "", "/knx/entities/view?device_id=dev-2");
     });
 

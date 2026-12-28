@@ -8,6 +8,7 @@ import type { HomeAssistant } from "@ha/types";
 import type { KNX } from "../types/knx";
 import type { KnxLocalizeKey } from "../localize/localize";
 import { localize } from "../localize/localize";
+import { getListSearch, setListSearch } from "../utils/list-search";
 
 import { getConnectionStatus, KnxDashboard } from "./dashboard";
 
@@ -176,6 +177,17 @@ describe("dashboard actions", () => {
       dialogParams: { hass: view.hass, knx: view.knx },
     });
   });
+});
+
+it("clears the searches of the lists when shown", () => {
+  setListSearch("entities", "kitchen");
+  setListSearch("project-devices", "office");
+  const dashboard = createDashboard();
+  expect(getListSearch("entities")).toBe("kitchen");
+  document.body.append(dashboard);
+  expect(getListSearch("entities")).toBe("");
+  expect(getListSearch("project-devices")).toBe("");
+  dashboard.remove();
 });
 
 describe("dashboard config entry subscription", () => {
