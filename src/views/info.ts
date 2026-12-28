@@ -283,6 +283,7 @@ export class KNXInfo extends LitElement {
       margin-top: 20px;
 
       a {
+        color: var(--primary-color);
         text-decoration: none;
       }
     }

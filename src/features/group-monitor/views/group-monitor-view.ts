@@ -941,7 +941,7 @@ export class KNXGroupMonitor extends LitElement {
               slot="secondary"
               title=${row.direction + (row.dataSecure ? " DataSecure" : "")}
               style="color: ${
-                row.direction === "Outgoing" ? "var(--knx-blue)" : "var(--knx-green)"
+                row.direction === "Outgoing" ? "var(--knx-blue-text)" : "var(--knx-green-text)"
               }"
             >
               ${row.direction + (row.dataSecure ? " 🔒" : "")}

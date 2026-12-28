@@ -24,7 +24,7 @@ Always follow the general Home Assistant frontend guidance in [homeassistant-fro
    - **Initialization**: Main component `knx-frontend` initializes KNX object with config entry and WebSocket services
    - **Router**: `knx-router` handles navigation between views (info, group monitor, project, entities)
    - **WebSocket Communication**: All backend communication via `hass.callWS()` with KNX-specific message types (`knx/info`, `knx/group_monitor_info`, `knx/create_entity`, etc.)
-   - **Theming**: Inherits HA themes, applies KNX-specific CSS custom properties (`--knx-green`, `--knx-blue`)
+   - **Theming**: Inherits HA themes, applies KNX-specific CSS custom properties (`--knx-green`, `--knx-blue` for fills, `--knx-green-text`, `--knx-blue-text` for text)
    - **Components**: Built with Lit 3.x web components, uses HA design system (`<ha-*>` components)
    - **Real-time Updates**: Telegram subscription via WebSocket for live KNX bus monitoring
 3. **Release pipeline**: Wheels composition (version pins + PyPI) - no git merges required
