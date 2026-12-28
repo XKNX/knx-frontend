@@ -283,8 +283,7 @@ export class KNXInfo extends LitElement {
       margin-top: 20px;
 
       a {
-        /* --primary-color alone has only 3.3:1 on a light card */
-        color: color-mix(in srgb, var(--primary-color) 75%, var(--primary-text-color));
+        color: var(--primary-color);
         text-decoration: none;
       }
     }
