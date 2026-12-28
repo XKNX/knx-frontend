@@ -16,6 +16,7 @@ const log = require("fancy-log");
 const SafeWebpackBar = require("./safe-webpackbar.cjs");
 const paths = require("./paths.cjs");
 const bundle = require("./bundle.cjs");
+const overrides = require("./overrides.cjs");
 const stubs = require("./stubs.cjs");
 
 class LogStartCompilePlugin {
@@ -255,6 +256,12 @@ const createRspackConfig = ({
       // The list, and what to do when one of them turns out to be needed after all, is in
       // build-scripts/stubs.cjs.
       ...stubs
+        .moduleReplacements()
+        .map(
+          ({ test, replacement }) => new rspack.NormalModuleReplacementPlugin(test, replacement),
+        ),
+      // Upstream modules the KNX panel extends, see build-scripts/overrides.cjs.
+      ...overrides
         .moduleReplacements()
         .map(
           ({ test, replacement }) => new rspack.NormalModuleReplacementPlugin(test, replacement),
