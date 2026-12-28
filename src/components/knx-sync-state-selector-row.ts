@@ -62,14 +62,17 @@ export class KnxSyncStateSelectorRow extends LitElement {
     return html` <div class="inline">
       <ha-selector-select
         .label=${this.localizeFunction(`${this.key}.title`)}
-        .localizeValue=${this.localizeFunction}
         .selector=${{
           select: {
-            translation_key: this.key,
             multiple: false,
             custom_value: false,
             mode: "dropdown" as const,
-            options: this._options,
+            // Localized here: with a `translation_key` the selector would also look up
+            // option descriptions, which Core doesn't provide.
+            options: this._options.map((value) => ({
+              value,
+              label: this.localizeFunction(`${this.key}.options.${value}`),
+            })),
           },
         }}
         .key=${"strategy"}
