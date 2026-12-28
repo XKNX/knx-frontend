@@ -35,6 +35,8 @@ import "@ha/components/entity/ha-entity-attribute-picker";
 import { consumeEntityState } from "@ha/common/decorators/consume-context-entry";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { throttle } from "@ha/common/util/throttle";
+import { fullEntitiesContext } from "@ha/data/context";
+import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
@@ -59,6 +61,7 @@ import { KnxGroupAddressUsageProvider } from "../data/knx-group-address-usage-co
 import type { KnxHaSelector, GASelectorOptions } from "../types/schema";
 import { yamlModeShortcutHint } from "../utils/common";
 import { setNestedValue } from "../utils/config-helper";
+import { isMissingEntity } from "../utils/missing-entity";
 import { exitFlow, navigateInFlow, navigateToError } from "../utils/navigation";
 import { PreventUnsavedMixin } from "../mixins/prevent-unsaved-mixin";
 import {
@@ -180,10 +183,16 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   @consumeEntityState({ entityIdPath: ["_entityId"] })
   private _stateObj?: HassEntityState;
 
+  /** undefined until loaded */
+  @state()
+  @consume({ context: fullEntitiesContext, subscribe: true })
+  private _entityRegistry?: EntityRegistryEntry[];
+
   @consume({ context: exposeGroupsContext, subscribe: false })
   private _exposeGroupsCtx: ExposeGroupsContextValue | null = null;
 
-  @query("ha-alert") private _alertElement?: HTMLElement;
+  // not the warning about a missing entity
+  @query('ha-alert[alert-type="error"]') private _alertElement?: HTMLElement;
 
   private _intent?: "create" | "edit";
 
@@ -364,7 +373,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
         >
           <div class="entity-column">
             <div class="entity-sticky-stack">
-              ${this._renderEntityInfo()}
+              ${this._renderMissingEntityAlert()} ${this._renderEntityInfo()}
               ${!this.narrow && this._mode === "gui" ? this._renderNotesCard() : nothing}
             </div>
           </div>
@@ -414,6 +423,28 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             : nothing
         }
       </hass-subpage>
+    `;
+  }
+
+  private _renderMissingEntityAlert(): TemplateResult | typeof nothing {
+    const entityId = this._entityId!;
+    if (
+      !isMissingEntity(
+        entityId,
+        this.hass.states[entityId],
+        this._entityRegistry,
+        this.hass.config.state,
+      )
+    ) {
+      return nothing;
+    }
+    return html`
+      <ha-alert
+        alert-type="warning"
+        .title=${this.knx.localize("ui.dialogs.more_info_control.unavailable.not_found_title")}
+      >
+        ${this.knx.localize("ui.dialogs.more_info_control.unavailable.not_found")}
+      </ha-alert>
     `;
   }
 

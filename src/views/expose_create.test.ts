@@ -1,3 +1,4 @@
+import { render } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
@@ -88,5 +89,28 @@ describe("KNXCreateExpose YAML mode shortcut", () => {
     await settled();
     expect((editor as any)._mode).toBe("gui");
     expect((editor as any)._yamlErrors).toBeUndefined();
+  });
+});
+
+describe("KNXCreateExpose missing entity", () => {
+  const renderAlert = (states: Record<string, unknown>, registry: unknown[]) => {
+    const editor = createEditor();
+    editor.hass = { states, config: { state: "RUNNING" } } as any;
+    (editor as any)._entityId = "light.gone";
+    (editor as any)._entityRegistry = registry;
+    const container = document.createElement("div");
+    render((editor as any)._renderMissingEntityAlert(), container);
+    return container.querySelector("ha-alert");
+  };
+
+  it("warns if the entity does not exist", () => {
+    const alert = renderAlert({}, [])!;
+    expect(alert.getAttribute("alert-type")).toBe("warning");
+    expect(alert.textContent).toContain("ui.dialogs.more_info_control.unavailable.not_found");
+  });
+
+  it("shows no warning for an entity with a state or a registry entry", () => {
+    expect(renderAlert({ "light.gone": { state: "on" } }, [])).toBeNull();
+    expect(renderAlert({}, [{ entity_id: "light.gone", disabled_by: "user" }])).toBeNull();
   });
 });

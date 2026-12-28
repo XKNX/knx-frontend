@@ -1,4 +1,5 @@
 import {
+  mdiAlertCircleOutline,
   mdiContentCopy,
   mdiDelete,
   mdiInformationSlabCircleOutline,
@@ -12,7 +13,7 @@ import { consume } from "@ha/common/decorators/consume";
 import { customElement, property, state } from "lit/decorators";
 import { storage } from "@ha/common/decorators/storage";
 
-import type { HassEntityState } from "home-assistant-js-websocket";
+import type { HassConfig, HassEntityState } from "home-assistant-js-websocket";
 import memoize from "memoize-one";
 
 import "@ha/layouts/hass-loading-screen";
@@ -21,6 +22,7 @@ import "@ha/components/ha-button";
 import "@ha/components/ha-icon";
 import "@ha/components/ha-state-icon";
 import "@ha/components/ha-svg-icon";
+import "@ha/components/ha-tooltip";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { navigate } from "@ha/common/navigate";
@@ -54,6 +56,7 @@ import type { Config as ListFilterConfig } from "../components/data-table/filter
 import { getPlatformStyle } from "../utils/common";
 import { selectEntityStates } from "../utils/entity-states";
 import type { EntityStates } from "../utils/entity-states";
+import { isMissingEntity } from "../utils/missing-entity";
 import type { SupportedPlatform } from "../types/entity_data";
 import { exposeTab } from "../knx-router";
 import { KNXLogger } from "../tools/knx-logger";
@@ -79,6 +82,7 @@ export type EntityRow = ExposedEntity & {
   device_name: string;
   area_name: string;
   disabled: boolean;
+  missing: boolean;
   domain: string;
   group_addresses: string[];
   group_address_names: (string | undefined)[];
@@ -135,6 +139,11 @@ export class KNXExposeView extends LitElement {
   })
   private _exposes: ExposedEntity[] = [];
 
+  /** undefined until loaded */
+  @state()
+  @consume({ context: fullEntitiesContext, subscribe: true })
+  private _entityRegistry?: EntityRegistryEntry[];
+
   @state() private _filters: DataTableFiltersValues = {};
 
   @state() private _expandedFilter?: string;
@@ -165,6 +174,8 @@ export class KNXExposeView extends LitElement {
       projectData: KNXProject | null,
       entityStates: EntityStates,
       uiExposeGroups: Record<string, string[]>,
+      entityRegistry: EntityRegistryEntry[] | undefined,
+      coreState: HassConfig["state"],
     ): EntityRow[] =>
       entries.map((entry) => {
         const groupAddresses = uiExposeGroups[entry.entity_id] ?? [];
@@ -179,10 +190,14 @@ export class KNXExposeView extends LitElement {
           ...entry,
           entityState,
           friendly_name:
-            entityState?.attributes.friendly_name ?? entry.name ?? entry.original_name ?? "",
+            entityState?.attributes.friendly_name ??
+            entry.name ??
+            entry.original_name ??
+            entry.entity_id,
           device_name: device?.name_by_user ?? device?.name ?? "",
           area_name: area?.name ?? "",
           disabled: !!entry.disabled_by,
+          missing: isMissingEntity(entry.entity_id, entityState, entityRegistry, coreState),
           domain: domainName,
           group_addresses: groupAddresses,
           // matched by index with group_addresses
@@ -332,9 +347,11 @@ export class KNXExposeView extends LitElement {
                 .path=${mdiInformationOffOutline}
                 style="color: var(--disabled-text-color);"
               ></ha-svg-icon>`
-            : html`
-                <ha-state-icon slot="item-icon" .stateObj=${entry.entityState}></ha-state-icon>
-              `,
+            : entry.missing
+              ? this._renderMissingIcon(entry)
+              : html`
+                  <ha-state-icon slot="item-icon" .stateObj=${entry.entityState}></ha-state-icon>
+                `,
       },
       friendly_name: {
         showNarrow: true,
@@ -343,6 +360,11 @@ export class KNXExposeView extends LitElement {
         direction: "asc",
         title: this.knx.localize("ui.common.name"),
         flex: 1,
+        // the icon column is not shown on narrow screens
+        template: (entry) =>
+          narrow && entry.missing
+            ? html`${this._renderMissingIcon(entry)} ${entry.friendly_name}`
+            : html`${entry.friendly_name}`,
       },
       entity_id: {
         showNarrow: true,
@@ -406,6 +428,7 @@ export class KNXExposeView extends LitElement {
             {
               path: mdiInformationSlabCircleOutline,
               label: this.knx.localize("ui.dialogs.more_info_control.details"),
+              disabled: entry.missing,
               action: () => this._entityMoreInfo(entry),
             },
             {
@@ -439,6 +462,21 @@ export class KNXExposeView extends LitElement {
       },
     };
   });
+
+  private _renderMissingIcon(entry: EntityRow): TemplateResult {
+    const id = `missing-${entry.entity_id}`;
+    return html`<ha-svg-icon
+        id=${id}
+        tabindex="0"
+        role="img"
+        aria-label=${this.knx.localize("ui.dialogs.more_info_control.unavailable.not_found_title")}
+        .path=${mdiAlertCircleOutline}
+        style="color: var(--warning-color);"
+      ></ha-svg-icon>
+      <ha-tooltip .for=${id} placement="right"
+        >${this.knx.localize("ui.dialogs.more_info_control.unavailable.not_found")}</ha-tooltip
+      >`;
+  }
 
   private _exposeEdit(entry: EntityRow) {
     navigate("/knx/expose/edit/" + entry.entity_id);
@@ -482,13 +520,18 @@ export class KNXExposeView extends LitElement {
     if (_changedProperties.has("_exposeGroupsCtx") && this._exposeGroupsCtx?.error) {
       navigateToError(this._exposeGroupsCtx.error);
     }
-    if (this.hass && (_changedProperties.has("hass") || _changedProperties.has("_exposes"))) {
+  }
+
+  protected update(changedProperties: PropertyValues): void {
+    // not in willUpdate: `_exposes` follows new expose groups only after it
+    if (this.hass && (changedProperties.has("hass") || changedProperties.has("_exposes"))) {
       this._entityStates = selectEntityStates(
         this._exposes.map((entry) => entry.entity_id),
         this.hass.states,
         this._entityStates,
       );
     }
+    super.update(changedProperties);
   }
 
   protected render(): TemplateResult | typeof nothing {
@@ -500,6 +543,8 @@ export class KNXExposeView extends LitElement {
       this._projectData,
       this._entityStates,
       createUiExposeGroups(this._exposeGroupsCtx.groups),
+      this._entityRegistry,
+      this.hass.config.state,
     );
     const filteredEntities = this._filterEntities(computedRows, this._filters);
 
