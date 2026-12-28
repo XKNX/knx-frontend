@@ -3,6 +3,7 @@ import { ContextEvent } from "@lit/context";
 import type { PropertyValues } from "lit";
 
 import type { HomeAssistant } from "@ha/types";
+import { applyThemesOnElement } from "@ha/common/dom/apply_themes_on_element";
 import { narrowViewportContext } from "@ha/data/context";
 import { clearBrandsTokenRefresh, fetchAndScheduleBrandsAccessToken } from "@ha/util/brands-url";
 import type * as BrandsUrl from "@ha/util/brands-url";
@@ -110,5 +111,43 @@ describe("KNX dialog hass", () => {
     view.hass = updatedHass;
     view["willUpdate"](changes);
     expect(dialog.hass).toBe(updatedHass);
+  });
+});
+
+describe("KNX theme", () => {
+  it("follows theme changes of hass while the panel is open", () => {
+    vi.mocked(applyThemesOnElement).mockClear();
+    const view = document.createElement("knx-frontend");
+    vi.spyOn(view as unknown as Record<string, () => void>, "_updateHass").mockReturnValue(
+      undefined,
+    );
+    const parent = document.createElement("div");
+    parent.append(view);
+    const update = (hass: Partial<HomeAssistant>) => {
+      const changes: PropertyValues<typeof view> = new Map();
+      changes.set("hass", view.hass);
+      view.hass = hass as HomeAssistant;
+      view["willUpdate"](changes);
+    };
+    const themes = { default_theme: "default", darkMode: false } as HomeAssistant["themes"];
+    const darkThemes = { ...themes, darkMode: true };
+
+    update({ themes });
+    expect(view.hasAttribute("dark-mode")).toBe(false);
+    expect(applyThemesOnElement).not.toHaveBeenCalled();
+
+    update({ themes: darkThemes });
+    expect(view.hasAttribute("dark-mode")).toBe(true);
+    expect(applyThemesOnElement).toHaveBeenLastCalledWith(parent, darkThemes, "default", {
+      dark: true,
+    });
+
+    // hass updates without a theme change
+    update({ themes: darkThemes, language: "de" });
+    expect(applyThemesOnElement).toHaveBeenCalledTimes(1);
+
+    update({ themes });
+    expect(view.hasAttribute("dark-mode")).toBe(false);
+    expect(applyThemesOnElement).toHaveBeenCalledTimes(2);
   });
 });
