@@ -202,7 +202,6 @@ export class KnxForm extends LitElement {
             .knx=${this.knx}
             .key=${selectorPath}
             .required=${selector.required}
-            .optional=${!selector.required}
             .label=${this.backendLocalize(`${selectorPath}.label`)}
             .config=${getNestedValue(this.config!, selectorPath) ?? {}}
             .options=${selector.options}

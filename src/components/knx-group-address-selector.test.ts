@@ -117,15 +117,13 @@ describe("knx-group-address-selector", () => {
       [...element.shadowRoot!.querySelectorAll("knx-single-address-selector")]
         .filter((single) => single.required)
         .map((single) => single.key);
-    const createOptional = async (config: GASchema) => {
-      const selector = await createSelector(config, options);
-      selector.element.optional = true;
-      await selector.element.updateComplete;
-      return selector;
-    };
+    const createOptional = (config: GASchema) => createSelector(config, options);
 
-    it("marks the send address by default", async () => {
-      expect(starred(await createSelector({}, options))).toEqual(["write"]);
+    it("marks the send address of a required selector", async () => {
+      const selector = await createSelector({}, options);
+      selector.element.required = true;
+      await selector.element.updateComplete;
+      expect(starred(selector)).toEqual(["write"]);
     });
 
     it("marks nothing in an optional selector that is empty or has only this address", async () => {

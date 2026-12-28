@@ -711,6 +711,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             .hass=${this.hass}
             .knx=${this.knx}
             .key=${"ga"}
+            .required=${true}
             .options=${GA_SELECTOR_OPTIONS}
             .config=${option.ga ?? {}}
             .label=${this.knx.localize("component.knx.config_panel.expose.create.ga.label")}

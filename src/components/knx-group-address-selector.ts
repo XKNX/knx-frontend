@@ -55,10 +55,8 @@ export class GroupAddressSelector extends LitElement {
 
   @property({ reflect: true }) public key!: string;
 
+  /** If not set, the selector may be left empty and `options.write.required` applies only if it isn't. */
   @property({ attribute: false }) public required?: boolean;
-
-  /** The selector may be left empty, so `options.write.required` applies only if it isn't. */
-  @property({ attribute: false }) public optional = false;
 
   @property({ attribute: false }) public validationErrors?: ErrorDescription[];
 
@@ -99,7 +97,7 @@ export class GroupAddressSelector extends LitElement {
   /** An optional selector without addresses is not stored, so it needs none of them. */
   private _isAddressRequired(key: "write" | "state"): boolean {
     if (!this.options[key]?.required) return false;
-    if (!this.optional) return true;
+    if (this.required) return true;
     const otherAddress = key === "write" ? this.config.state : this.config.write;
     return !!otherAddress || !!this.config.passive?.some((ga) => !!ga);
   }

@@ -158,7 +158,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
         .knx=${this.knx}
         .label=${this._backendLocalize("time.label")}
         .key=${"time"}
-        .options=${{ write: { required: false }, validDPTs: [{ main: 10, sub: 1 }] }}
+        .options=${{ write: { required: true }, validDPTs: [{ main: 10, sub: 1 }] }}
         .config=${this._data?.time ?? {}}
         .validationErrors=${extractValidationErrors(this._errors, "time")}
         .localizeFunction=${this._backendLocalize}
@@ -169,7 +169,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
         .knx=${this.knx}
         .label=${this._backendLocalize("date.label")}
         .key=${"date"}
-        .options=${{ write: { required: false }, validDPTs: [{ main: 11, sub: 1 }] }}
+        .options=${{ write: { required: true }, validDPTs: [{ main: 11, sub: 1 }] }}
         .config=${this._data?.date ?? {}}
         .validationErrors=${extractValidationErrors(this._errors, "date")}
         .localizeFunction=${this._backendLocalize}
@@ -180,7 +180,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
         .knx=${this.knx}
         .label=${this._backendLocalize("datetime.label")}
         .key=${"datetime"}
-        .options=${{ write: { required: false }, validDPTs: [{ main: 19, sub: 1 }] }}
+        .options=${{ write: { required: true }, validDPTs: [{ main: 19, sub: 1 }] }}
         .config=${this._data?.datetime ?? {}}
         .validationErrors=${extractValidationErrors(this._errors, "datetime")}
         .localizeFunction=${this._backendLocalize}
