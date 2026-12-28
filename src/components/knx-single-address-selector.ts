@@ -11,6 +11,8 @@ import { fireEvent } from "@ha/common/dom/fire_event";
 import type { HaInput } from "@ha/components/input/ha-input";
 
 import type { GroupAddress, KNXProject } from "../types/websocket";
+import { groupAddressUsageContext } from "../data/knx-group-address-usage-context";
+import type { GroupAddressUsageMap } from "../data/knx-group-address-usage-context";
 import { knxProjectContext } from "../data/knx-project-context";
 import { consumeKnxLocalize } from "../localize/consume-knx-localize";
 import type { KnxLocalizeFunc } from "../localize/localize";
@@ -20,6 +22,10 @@ export class KnxSingleAddressSelector extends LitElement {
   @state()
   @consume({ context: knxProjectContext, subscribe: true })
   private _projectData: KNXProject | null = null;
+
+  // only provided where usage should be shown - handed over to the search dialog
+  @consume({ context: groupAddressUsageContext, subscribe: true })
+  private _groupAddressUsage?: GroupAddressUsageMap;
 
   @property({ type: String }) public key!: string;
 
@@ -154,6 +160,7 @@ export class KnxSingleAddressSelector extends LitElement {
         title: `${this.parentLabel ? this.parentLabel + " - " : ""}${this.label ?? ""}`,
         groupAddresses: this.groupAddresses ?? [],
         initialSelection: this.value,
+        groupAddressUsage: this._groupAddressUsage,
         onClose: (address?: string) => {
           if (address && address !== this.value) {
             this.value = address;

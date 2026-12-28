@@ -223,5 +223,29 @@ describe("knx-group-address-selector", () => {
       expect(relatedLabel(await createSelector({ write: "7/7/7" }, {}, usage))).toBeNull();
       expect(relatedLabel(await createSelector({ write: LIGHT.address }))).toBeNull();
     });
+
+    const openSearch = async (selector: Selector) => {
+      const showDialog = vi.fn();
+      selector.element.addEventListener("show-dialog", (ev) =>
+        showDialog((ev as CustomEvent).detail),
+      );
+      const single = child(selector, "knx-single-address-selector") as any;
+      single._projectData = PROJECT;
+      await single.updateComplete;
+      single.shadowRoot.querySelector(".menu-button").click();
+      return showDialog.mock.calls[0][0].dialogParams;
+    };
+
+    it("hands the usage over to the search dialog", async () => {
+      const params = await openSearch(await createSelector({}, {}, usage));
+
+      expect(params.groupAddressUsage).toBe(usage);
+    });
+
+    it("hands no usage over to the search dialog where none is provided", async () => {
+      const params = await openSearch(await createSelector({}));
+
+      expect(params.groupAddressUsage).toBeUndefined();
+    });
   });
 });
