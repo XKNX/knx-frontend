@@ -28,7 +28,7 @@ import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { computeDomain } from "@ha/common/entity/compute_domain";
-import { navigate } from "@ha/common/navigate";
+import { navigate, replaceCurrentUrl } from "@ha/common/navigate";
 import type {
   DataTableColumnContainer,
   HaDataTable,
@@ -71,6 +71,7 @@ import { takeCreatedEntity } from "../utils/created-entity";
 import { scrollDataTableRowIntoView } from "../utils/data-table-row";
 import { selectEntityStates } from "../utils/entity-states";
 import type { EntityStates } from "../utils/entity-states";
+import { dropUnavailableSelections } from "../utils/list-filters";
 
 const logger = new KNXLogger("knx-entities-view");
 
@@ -143,7 +144,26 @@ export class KNXEntitiesView extends LitElement {
   @consume({ context: labelsContext, subscribe: true })
   private _labels: LabelRegistryEntry[] = [];
 
+  // The filters and search shown. A link's are not stored, so they don't replace the user's.
   @state() private _filters: DataTableFiltersValues = {};
+
+  @state() private _search = "";
+
+  @storage({
+    storage: "sessionStorage",
+    key: "knx-entities-view-table-filters",
+    state: false,
+    subscribe: false,
+  })
+  private _storedFilters: DataTableFiltersValues = {};
+
+  @storage({
+    storage: "sessionStorage",
+    key: "knx-entities-view-table-search",
+    state: false,
+    subscribe: false,
+  })
+  private _storedSearch = "";
 
   @state() private _expandedFilter?: string;
 
@@ -163,28 +183,28 @@ export class KNXEntitiesView extends LitElement {
     narrow?: { columnOrder?: string[]; hiddenColumns?: string[] };
   };
 
-  private _deviceFilterApplied = false;
-
-  private _applyDeviceFilterFromUrl(): boolean {
-    const urlParams = new URLSearchParams(mainWindow.location.search);
-    const deviceId = urlParams.get("device_id");
-    if (!deviceId) {
-      return true;
-    }
-    if (this._knx_entities.some((ent) => ent.device_id === deviceId)) {
-      this._filters = { ...this._filters, device: [deviceId] };
-      return true;
-    }
-    return false;
+  /** Show what a link asks for - or the filters and search stored in this session. */
+  private _restoreFilters(): void {
+    const deviceId = new URLSearchParams(mainWindow.location.search).get("device_id");
+    this._filters = deviceId ? { device: [deviceId] } : this._storedFilters;
+    this._search = deviceId ? "" : this._storedSearch;
   }
 
-  protected updated(changedProps): void {
-    if (changedProps.has("_knx_entities") && !this._deviceFilterApplied) {
-      // Delay marking as applied until a matching device is found (or no URL filter exists).
-      if (this._applyDeviceFilterFromUrl()) {
-        this._deviceFilterApplied = true;
-      }
+  /**
+   * Store the filters and search shown, after the user changed one of them. The link they
+   * came by is done then - coming back to its URL would override the user's choice.
+   */
+  private _storeFilters(): void {
+    this._storedFilters = this._filters;
+    this._storedSearch = this._search;
+    const url = new URL(mainWindow.location.href);
+    if (url.searchParams.has("device_id")) {
+      url.searchParams.delete("device_id");
+      replaceCurrentUrl(`${url.pathname}${url.search}${url.hash}`);
     }
+  }
+
+  protected updated(_changedProps: PropertyValues): void {
     if (this._createdEntityId && !this._createdRowScrolled) {
       this._markCreatedRow(this._createdEntityId);
     }
@@ -623,6 +643,9 @@ export class KNXEntitiesView extends LitElement {
   }
 
   protected willUpdate(changedProps: PropertyValues): void {
+    if (!this.hasUpdated) {
+      this._restoreFilters();
+    }
     if (this.hass && (changedProps.has("hass") || changedProps.has("_knx_entities"))) {
       this._entityStates = selectEntityStates(
         this._knx_entities.map((entry) => entry.entity_id),
@@ -630,6 +653,25 @@ export class KNXEntitiesView extends LitElement {
         this._entityStates,
       );
     }
+  }
+
+  private _getActiveFilters = memoize(
+    (
+      filters: DataTableFiltersValues,
+      entities: EntityRegistryEntry[],
+      labels: LabelRegistryEntry[],
+    ): DataTableFiltersValues =>
+      dropUnavailableSelections(filters, {
+        domain: this._getDomainFilterData(entities),
+        area: this._getAreaFilterData(entities),
+        device: this._getDeviceFilterData(entities),
+        label: this._getLabelFilterData(entities, labels),
+      }),
+  );
+
+  /** The filters without selections the filter pane does not offer. */
+  private get _activeFilters(): DataTableFiltersValues {
+    return this._getActiveFilters(this._filters, this._knx_entities, this._labels);
   }
 
   /** The rows passed to the data table - without the ones hidden by the filter pane. */
@@ -641,7 +683,7 @@ export class KNXEntitiesView extends LitElement {
       this._projectData,
       this._entityStates,
     );
-    return this._filterEntities(computedRows, this._filters);
+    return this._filterEntities(computedRows, this._activeFilters);
   }
 
   protected render(): TemplateResult {
@@ -652,6 +694,7 @@ export class KNXEntitiesView extends LitElement {
       return html`<ha-alert alert-type="error">${this._entitiesByGroupCtx.error}</ha-alert>`;
     }
     const filteredEntities = this._shownRows();
+    const filters = this._activeFilters;
 
     return html`
       <hass-tabs-subpage-data-table
@@ -664,9 +707,11 @@ export class KNXEntitiesView extends LitElement {
         .searchLabel=${this.knx.localize("ui.panel.config.entities.picker.search", {
           number: filteredEntities.length,
         })}
+        .filter=${this._search}
+        @search-changed=${this._handleSearchChanged}
         .clickable=${false}
         has-filters
-        .filters=${this._getActiveFilterCount(this._filters)}
+        .filters=${this._getActiveFilterCount(filters)}
         @clear-filter=${this._clearFilter}
         .initialGroupColumn=${this._activeGrouping}
         @grouping-changed=${this._handleGroupingChanged}
@@ -690,7 +735,7 @@ export class KNXEntitiesView extends LitElement {
           .knx=${this.knx}
           .data=${this._getDomainFilterData(this._knx_entities)}
           .config=${this._getDomainFilterConfig<DomainFilterItem>()}
-          .selectedOptions=${this._filters.domain as string[] | undefined}
+          .selectedOptions=${filters.domain as string[] | undefined}
           .expanded=${this._expandedFilter === "domain"}
           .narrow=${this.narrow}
           .filterTitle=${this.knx.localize("ui.panel.config.generic.headers.domain")}
@@ -703,7 +748,7 @@ export class KNXEntitiesView extends LitElement {
           .knx=${this.knx}
           .data=${this._getAreaFilterData(this._knx_entities)}
           .config=${this._getAreaFilterConfig<AreaFilterItem>()}
-          .selectedOptions=${this._filters.area as string[] | undefined}
+          .selectedOptions=${filters.area as string[] | undefined}
           .expanded=${this._expandedFilter === "area"}
           .narrow=${this.narrow}
           .filterTitle=${this.knx.localize("ui.panel.config.generic.headers.area")}
@@ -716,7 +761,7 @@ export class KNXEntitiesView extends LitElement {
           .knx=${this.knx}
           .data=${this._getDeviceFilterData(this._knx_entities)}
           .config=${this._getBasicFilterConfig<DeviceFilterItem>()}
-          .selectedOptions=${this._filters.device as string[] | undefined}
+          .selectedOptions=${filters.device as string[] | undefined}
           .expanded=${this._expandedFilter === "device"}
           .narrow=${this.narrow}
           .filterTitle=${this.knx.localize("ui.panel.config.entities.picker.headers.device")}
@@ -729,7 +774,7 @@ export class KNXEntitiesView extends LitElement {
           .knx=${this.knx}
           .data=${this._getLabelFilterData(this._knx_entities, this._labels)}
           .config=${this._getLabelFilterConfig<LabelFilterItem>()}
-          .selectedOptions=${this._filters.label as string[] | undefined}
+          .selectedOptions=${filters.label as string[] | undefined}
           .expanded=${this._expandedFilter === "label"}
           .narrow=${this.narrow}
           .filterTitle=${this.knx.localize("ui.panel.config.labels.caption")}
@@ -787,7 +832,8 @@ export class KNXEntitiesView extends LitElement {
     const key =
       target.getAttribute("data-filter") || (ev.target as HTMLElement).getAttribute("data-filter");
     if (!key) return;
-    this._filters = { ...this._filters, [key]: ev.detail.value };
+    this._filters = { ...this._activeFilters, [key]: ev.detail.value };
+    this._storeFilters();
   };
 
   private _onFilterExpandedChanged = (ev: CustomEvent<{ expanded: boolean }>): void => {
@@ -804,7 +850,13 @@ export class KNXEntitiesView extends LitElement {
 
   private _clearFilter = () => {
     this._filters = {};
+    this._storeFilters();
   };
+
+  private _handleSearchChanged(ev: HASSDomEvent<HASSDomEvents["search-changed"]>) {
+    this._search = ev.detail.value;
+    this._storeFilters();
+  }
 }
 
 declare global {
