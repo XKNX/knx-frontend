@@ -48,6 +48,16 @@ export interface TimeRangeFilter {
 /** Non-fatal outcome of a history load, surfaced to the user. */
 export type HistoryWarning = "retention_clamped" | "partial_load" | "store_initializing";
 
+/** Numbers of a load that a row limit cut off, for the notice shown to the user. */
+export interface HistoryCutOff {
+  /** `recent`: the initial load; `range`: a selected time range. */
+  scope: "recent" | "range";
+  loaded: number;
+  total: number;
+  /** Start of the affected window in epoch milliseconds. */
+  startMs: number;
+}
+
 /** Delays between polls of the backend while its telegram store initializes (ms). */
 const STORE_INITIALIZING_RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
 
@@ -172,6 +182,18 @@ export class GroupMonitorController implements ReactiveController {
   private _historyLoading = false;
 
   private _historyWarning: HistoryWarning | null = null;
+
+  // Set when the backend returned fewer recent telegrams than its load window holds
+  private _recentCutOff: HistoryCutOff | null = null;
+
+  private _recentCutOffDismissed = false;
+
+  // Monotonic id to discard counts of superseded recent loads
+  private _recentCountId = 0;
+
+  // Outcome of the selected time range: null when nothing is left to report,
+  // undefined while unknown (loading, failed, or its rows were dropped again)
+  private _rangeCutOff: HistoryCutOff | null | undefined = undefined;
 
   // Monotonic id to discard results of superseded history requests
   private _historyRequestId = 0;
@@ -385,6 +407,12 @@ export class GroupMonitorController implements ReactiveController {
 
   public get historyWarning(): HistoryWarning | null {
     return this._historyWarning;
+  }
+
+  /** The cut-off load to tell the user about, or null when there is none. */
+  public get historyCutOff(): HistoryCutOff | null {
+    if (this.hasTimeRangeFilter && this._rangeCutOff !== undefined) return this._rangeCutOff;
+    return this._recentCutOffDismissed ? null : this._recentCutOff;
   }
 
   /**
@@ -674,6 +702,7 @@ export class GroupMonitorController implements ReactiveController {
 
     const requestId = ++this._historyRequestId;
     this._historyLoading = true;
+    this._rangeCutOff = undefined;
     this.host.requestUpdate();
 
     // Load already-covered sub-ranges from IDB immediately so the user sees
@@ -698,8 +727,10 @@ export class GroupMonitorController implements ReactiveController {
       logger.warn("Cache range load failed", err);
     }
 
+    let rangeCutOff: HistoryCutOff | null | undefined;
     try {
       let fetchedTotal = 0;
+      let rangeComplete = true;
       for (const [gapStart, gapEnd] of this._coverage.gaps(startMs, queryEnd)) {
         // eslint-disable-next-line no-await-in-loop
         const { complete, lastTs, fetched, cached } = await this._loadGap(
@@ -723,9 +754,11 @@ export class GroupMonitorController implements ReactiveController {
         }
         if (!complete) {
           this._historyWarning = "partial_load";
+          rangeComplete = false;
           break;
         }
       }
+      rangeCutOff = rangeComplete ? null : await this._countRange(hass, startMs, queryEnd);
     } catch (err) {
       if (isStoreInitializingError(err)) {
         this._historyWarning = "store_initializing";
@@ -742,11 +775,118 @@ export class GroupMonitorController implements ReactiveController {
 
     this._filterStartMs = startMs;
     this._filterEndMs = live ? undefined : endMs;
+    this._rangeCutOff = rangeCutOff;
+    if (
+      rangeCutOff === null &&
+      live &&
+      this._recentCutOff &&
+      startMs <= this._recentCutOff.startMs
+    ) {
+      // The range filled the part the recent load left out.
+      this._recentCutOff = null;
+    }
     if (!live) {
       this._isPaused = true;
       this._coverage.closeLive();
     }
     this._bufferVersion++;
+    this.host.requestUpdate();
+  }
+
+  /**
+   * Loads the telegrams the recent load left out, by applying a time range
+   * from the start of its window until now.
+   */
+  public async loadOlderTelegrams(
+    hass: HomeAssistant,
+    retentionDays: number | null,
+  ): Promise<void> {
+    if (!this._recentCutOff) return;
+    await this.applyTimeRangeFilter(hass, this._recentCutOff.startMs, undefined, retentionDays);
+  }
+
+  /**
+   * Hides the current cut-off notice. For the recent load it stays hidden as
+   * long as the view is open, also after a reload or reconnect.
+   */
+  public dismissHistoryCutOff(): void {
+    const cutOff = this.historyCutOff;
+    if (!cutOff) return;
+    if (cutOff.scope === "range") {
+      this._rangeCutOff = null;
+    } else {
+      this._recentCutOffDismissed = true;
+    }
+    this.host.requestUpdate();
+  }
+
+  /** Forgets cut-off loads, as their telegrams are no longer shown. */
+  private _resetHistoryCutOff(): void {
+    this._recentCountId++;
+    this._recentCutOff = null;
+    this._rangeCutOff = undefined;
+  }
+
+  /** Number of buffered telegrams within [startMs, endMs]. */
+  private _countBuffered(startMs: number, endMs: number): number {
+    return this._telegramBuffer.snapshot.filter((row) => {
+      const ts = row.timestamp.getTime();
+      return ts >= startMs && ts <= endMs;
+    }).length;
+  }
+
+  /** Counts a partially loaded time range; undefined if the count is not available. */
+  private async _countRange(
+    hass: HomeAssistant,
+    startMs: number,
+    endMs: number,
+  ): Promise<HistoryCutOff | undefined> {
+    try {
+      const { total_count: total } = await queryTelegrams(hass, {
+        start_time: new Date(startMs).toISOString(),
+        end_time: new Date(endMs).toISOString(),
+        limit: 1,
+      });
+      const loaded = this._countBuffered(startMs, endMs);
+      return loaded < total ? { scope: "range", loaded, total, startMs } : undefined;
+    } catch (err) {
+      logger.warn("Counting the time range failed", err);
+      return undefined;
+    }
+  }
+
+  /**
+   * Checks whether the backend left out older telegrams of its load window.
+   *
+   * `knx/group_monitor_info` does not report its row limit. A query without
+   * `start_time` uses the same window, and its `total_count` ignores `limit`.
+   * It ends at the newest telegram received, so telegrams arriving in between
+   * are not counted, and the oldest one in the window is returned as its start.
+   */
+  private async _checkRecentCutOff(hass: HomeAssistant, recent: TelegramDict[]): Promise<void> {
+    const countId = ++this._recentCountId;
+    let cutOff: HistoryCutOff | null = null;
+    if (recent.length > 0) {
+      try {
+        const newest = recent[0].timestamp; // the backend sends the newest first
+        const { telegrams, total_count: total } = await queryTelegrams(hass, {
+          end_time: newest,
+          order_descending: false,
+          limit: 1,
+        });
+        if (total > recent.length && telegrams.length > 0) {
+          const startMs = new Date(telegrams[0].timestamp).getTime();
+          // Older ones may still be there from an earlier history load.
+          if (this._countBuffered(startMs, new Date(newest).getTime()) < total) {
+            cutOff = { scope: "recent", loaded: recent.length, total, startMs };
+          }
+        }
+      } catch (err) {
+        logger.warn("Counting the recent telegrams failed", err);
+      }
+    }
+    if (countId !== this._recentCountId) return; // superseded
+    this._recentCutOff = cutOff;
     this.host.requestUpdate();
   }
 
@@ -942,6 +1082,7 @@ export class GroupMonitorController implements ReactiveController {
     this._cachedIds.clear();
     this._cacheFloorMs = null;
     this._coverage.clear();
+    this._resetHistoryCutOff();
     try {
       localStorage.removeItem(GroupMonitorController.COVERAGE_KEY);
     } catch {
@@ -964,6 +1105,7 @@ export class GroupMonitorController implements ReactiveController {
     this._filterStartMs = undefined;
     this._filterEndMs = undefined;
     this._historyWarning = null;
+    this._rangeCutOff = undefined;
     this._isPaused = false;
     this._bufferVersion++;
     this.host.requestUpdate();
@@ -1081,6 +1223,7 @@ export class GroupMonitorController implements ReactiveController {
 
   /** Clears all telegrams from the display. */
   public clearTelegrams(): void {
+    this._resetHistoryCutOff();
     if (this._telegramBuffer.clear().length > 0) {
       this._facetIndex.clear(this._createFilterMap());
       this._bufferVersion++;
@@ -1257,9 +1400,15 @@ export class GroupMonitorController implements ReactiveController {
         this._bufferVersion++;
       }
 
+      // The buffer shrinks to the recent load, dropping rows of a loaded range.
+      if (allRemoved.length > 0) this._rangeCutOff = undefined;
+
       this._connectionError = null;
       this._isReloadEnabled = false;
       this.host.requestUpdate();
+
+      // Not awaited: the notice is optional and must not delay the load.
+      this._checkRecentCutOff(hass, info.recent_telegrams);
 
       await this._cacheRestored;
       const cached = await this._cacheStore(
