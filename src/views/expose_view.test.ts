@@ -6,11 +6,11 @@ import { fireEvent } from "@ha/common/dom/fire_event";
 
 import { createMockHass } from "../../test/helpers/mock-hass";
 import type { KNX } from "../types/knx";
+import { clearListSearches, setListSearch } from "../utils/list-search";
 
 import { KNXExposeView } from "./expose_view";
 
 const FILTERS_KEY = "knx-expose-view-table-filters";
-const SEARCH_KEY = "knx-expose-view-table-search";
 const session = getStorage("sessionStorage");
 
 const exposes = [
@@ -58,7 +58,7 @@ const openView = () => {
 describe("KNXExposeView filters and search", () => {
   beforeEach(() => {
     session.setValue(FILTERS_KEY, undefined);
-    session.setValue(SEARCH_KEY, undefined);
+    clearListSearches();
   });
 
   it("restores filters and search when the list is opened again", () => {
@@ -72,12 +72,11 @@ describe("KNXExposeView filters and search", () => {
     expect(table.filters).toBe(1);
     expect(table.filter).toBe("kit");
     expect(window.localStorage.getItem(FILTERS_KEY)).toBeNull();
-    expect(window.localStorage.getItem(SEARCH_KEY)).toBeNull();
   });
 
   it("clears the stored filters and search", () => {
     session.setValue(FILTERS_KEY, { domain: ["light"] });
-    session.setValue(SEARCH_KEY, "kitchen");
+    setListSearch("expose", "kitchen");
     const first = openView();
     fireEvent(first.table, "clear-filter");
     fireEvent(first.table, "search-changed", { value: "" });

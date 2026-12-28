@@ -72,6 +72,7 @@ import { scrollDataTableRowIntoView } from "../utils/data-table-row";
 import { selectEntityStates } from "../utils/entity-states";
 import type { EntityStates } from "../utils/entity-states";
 import { dropUnavailableSelections } from "../utils/list-filters";
+import { getListSearch, setListSearch } from "../utils/list-search";
 
 const logger = new KNXLogger("knx-entities-view");
 
@@ -159,14 +160,6 @@ export class KNXEntitiesView extends LitElement {
   })
   private _storedFilters: DataTableFiltersValues = {};
 
-  @storage({
-    storage: "sessionStorage",
-    key: "knx-entities-view-table-search",
-    state: false,
-    subscribe: false,
-  })
-  private _storedSearch = "";
-
   // The entity just created - shown even if the filters or search would hide it, until one
   // of them is changed or the list is left.
   @state() private _alwaysShownEntityId?: string;
@@ -189,11 +182,11 @@ export class KNXEntitiesView extends LitElement {
     narrow?: { columnOrder?: string[]; hiddenColumns?: string[] };
   };
 
-  /** Show what a link asks for - or the filters and search stored in this session. */
+  /** Show what a link asks for - or the filters and search the list was left with. */
   private _restoreFilters(): void {
     const deviceId = new URLSearchParams(mainWindow.location.search).get("device_id");
     this._filters = deviceId ? { device: [deviceId] } : this._storedFilters;
-    this._search = deviceId ? "" : this._storedSearch;
+    this._search = deviceId ? "" : getListSearch("entities");
     this._alwaysShownEntityId = this._createdEntityId;
   }
 
@@ -203,7 +196,7 @@ export class KNXEntitiesView extends LitElement {
    */
   private _storeFilters(): void {
     this._storedFilters = this._filters;
-    this._storedSearch = this._search;
+    setListSearch("entities", this._search);
     this._alwaysShownEntityId = undefined;
     const url = new URL(mainWindow.location.href);
     if (url.searchParams.has("device_id")) {

@@ -58,6 +58,7 @@ import { getPlatformStyle } from "../utils/common";
 import { selectEntityStates } from "../utils/entity-states";
 import type { EntityStates } from "../utils/entity-states";
 import { dropUnavailableSelections } from "../utils/list-filters";
+import { getListSearch, setListSearch } from "../utils/list-search";
 import type { SupportedPlatform } from "../types/entity_data";
 import { exposeTab } from "../knx-router";
 import { KNXLogger } from "../tools/knx-logger";
@@ -153,13 +154,7 @@ export class KNXExposeView extends LitElement {
   })
   private _filters: DataTableFiltersValues = {};
 
-  @storage({
-    storage: "sessionStorage",
-    key: "knx-expose-view-table-search",
-    state: true,
-    subscribe: false,
-  })
-  private _search = "";
+  @state() private _search = getListSearch("expose");
 
   @state() private _expandedFilter?: string;
 
@@ -714,6 +709,7 @@ export class KNXExposeView extends LitElement {
 
   private _handleSearchChanged(ev: HASSDomEvent<HASSDomEvents["search-changed"]>) {
     this._search = ev.detail.value;
+    setListSearch("expose", ev.detail.value);
   }
 }
 

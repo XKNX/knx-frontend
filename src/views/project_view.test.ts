@@ -13,6 +13,7 @@ import type {
   KNXProject,
   TelegramDict,
 } from "../types/websocket";
+import { clearListSearches, setListSearch } from "../utils/list-search";
 import { KNXProjectView } from "./project_view";
 
 const groupAddressFixture = (address: string, dpt: GroupAddress["dpt"] = null): GroupAddress => ({
@@ -415,9 +416,7 @@ describe("KNXProjectView telegram tracking", () => {
 
 describe("KNXProjectView stored search and filters", () => {
   const SESSION_KEYS = {
-    search: "knx-project-view-table-search",
     ranges: "knx-project-view-table-ranges",
-    devicesSearch: "knx-project-view-devices-search",
     devicesFilters: "knx-project-view-devices-filters",
   };
   const MODE_KEY = "knx-project-view-mode";
@@ -491,6 +490,7 @@ describe("KNXProjectView stored search and filters", () => {
 
   const reset = () => {
     Object.values(SESSION_KEYS).forEach((key) => session.setValue(key, undefined));
+    clearListSearches();
     local.setValue(MODE_KEY, undefined);
     local.setValue(COLUMNS_KEY, undefined);
   };
@@ -513,7 +513,6 @@ describe("KNXProjectView stored search and filters", () => {
       // the ranges are stored for the session only, not the addresses in them
       expect(window.sessionStorage.getItem(SESSION_KEYS.ranges)).toBe('["1/1"]');
       expect(window.localStorage.getItem(SESSION_KEYS.ranges)).toBeNull();
-      expect(window.localStorage.getItem(SESSION_KEYS.search)).toBeNull();
     });
 
     it("restores multiple ranges", () => {
@@ -526,7 +525,7 @@ describe("KNXProjectView stored search and filters", () => {
 
     it("clears the stored ranges and search", () => {
       session.setValue(SESSION_KEYS.ranges, ["1/1"]);
-      session.setValue(SESSION_KEYS.search, "GA");
+      setListSearch("project-group-addresses", "GA");
       const first = openView();
       fireEvent(first.table(), "clear-filter");
       first.update();
@@ -623,7 +622,7 @@ describe("KNXProjectView stored search and filters", () => {
 
     it("clears the stored filters but not the search", () => {
       session.setValue(SESSION_KEYS.devicesFilters, { dpt: [], location: [], line: ["1.1"] });
-      session.setValue(SESSION_KEYS.devicesSearch, "Device");
+      setListSearch("project-devices", "Device");
       fireEvent(openView().shell(), "clear-filter");
       const { shell, devices } = openView();
       expect(shell().filters).toBe(0);
@@ -631,7 +630,7 @@ describe("KNXProjectView stored search and filters", () => {
     });
 
     it("does not share search and filters with the group addresses", () => {
-      session.setValue(SESSION_KEYS.search, "table");
+      setListSearch("project-group-addresses", "table");
       session.setValue(SESSION_KEYS.ranges, ["1/1"]);
       const { shell, devices } = openView();
       expect(devices().searchText).toBe("");

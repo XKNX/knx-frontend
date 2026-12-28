@@ -70,6 +70,7 @@ import type {
 } from "../utils/project-structure";
 import { getSelectableRanges } from "../utils/group-ranges";
 import { dropUnavailableSelections } from "../utils/list-filters";
+import { getListSearch, setListSearch } from "../utils/list-search";
 import { createExposesByGroupAddressMap } from "../data/exposes-by-group";
 import type { RelatedExpose } from "../data/exposes-by-group";
 import { exposeGroupsContext } from "../data/knx-expose-groups-context";
@@ -126,14 +127,6 @@ export class KNXProjectView extends LitElement {
 
   /** Keys of the group ranges selected in the filter pane of the group addresses table. */
   @state() private _selectedRanges: string[] = [];
-
-  @storage({
-    storage: "sessionStorage",
-    key: "knx-project-view-table-search",
-    state: false,
-    subscribe: false,
-  })
-  private _storedSearch = "";
 
   @storage({
     storage: "sessionStorage",
@@ -194,14 +187,6 @@ export class KNXProjectView extends LitElement {
 
   @storage({
     storage: "sessionStorage",
-    key: "knx-project-view-devices-search",
-    state: false,
-    subscribe: false,
-  })
-  private _storedDevicesSearch = "";
-
-  @storage({
-    storage: "sessionStorage",
     key: "knx-project-view-devices-filters",
     state: false,
     subscribe: false,
@@ -230,11 +215,11 @@ export class KNXProjectView extends LitElement {
     });
   }
 
-  /** Show the search and filters of both modes stored in this session. */
+  /** Show the search and filters both modes were left with. */
   private _restoreFilters(): void {
-    this._search = this._storedSearch;
+    this._search = getListSearch("project-group-addresses");
     this._selectedRanges = this._storedRanges;
-    this._devicesSearchText = this._storedDevicesSearch;
+    this._devicesSearchText = getListSearch("project-devices");
     const { dpt, location, line } = this._storedDevicesFilters;
     this._devicesFilterDpt = dpt;
     this._devicesFilterLocation = location;
@@ -523,7 +508,7 @@ export class KNXProjectView extends LitElement {
 
   private _searchChanged(ev: HASSDomEvent<HASSDomEvents["search-changed"]>): void {
     this._search = ev.detail.value;
-    this._storedSearch = ev.detail.value;
+    setListSearch("project-group-addresses", ev.detail.value);
   }
 
   // Column settings changed on a phone stored `actions` as hidden without the user choosing
@@ -850,7 +835,7 @@ export class KNXProjectView extends LitElement {
   /** Stores input from the search control, wherever the shell places it. */
   private _devicesSearchChanged(ev: HASSDomCurrentTargetEvent<HaInputSearch>): void {
     this._devicesSearchText = ev.currentTarget.value ?? "";
-    this._storedDevicesSearch = this._devicesSearchText;
+    setListSearch("project-devices", this._devicesSearchText);
   }
 
   private _devicesExpandAll(): void {
