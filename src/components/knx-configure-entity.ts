@@ -54,13 +54,14 @@ export class KNXConfigureEntity extends LitElement {
 
   private _backendLocalizeKnx = (path: string) => {
     const key = `component.knx.config_panel.entities.create._.knx.${path}` as const;
-    // Platform-specific strings are optional overrides of the generic `_` ones, and form
-    // descriptions are optional (some fields have none on purpose) - so both use hass.localize:
-    // a missing one renders empty instead of being reported.
+    // Platform-specific strings are optional overrides of the generic `_` ones, and descriptions
+    // of form fields and select options are optional (some have none on purpose) - so both use
+    // hass.localize: a missing one renders empty instead of being reported.
+    const optional = path.endsWith(".description") || path.includes(".options_description.");
     return (
       this.hass.localize(
         `component.knx.config_panel.entities.create.${this.platform}.knx.${path}`,
-      ) || (path.endsWith(".description") ? this.hass.localize(key) : this.knx.localize(key))
+      ) || (optional ? this.hass.localize(key) : this.knx.localize(key))
     );
   };
 

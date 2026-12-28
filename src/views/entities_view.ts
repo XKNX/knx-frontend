@@ -43,8 +43,8 @@ import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-tabs-subpage-data-table";
 import type { HaTabsSubpageDataTable } from "@ha/layouts/hass-tabs-subpage-data-table";
 import type { HomeAssistant, Route } from "@ha/types";
-import "../components/knx-icon-overflow-menu";
 import "../components/knx-row-overflow-menu";
+import { iconMenuColumnWidth } from "../components/knx-icon-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 
 import "../components/data-table/filter/knx-list-filter";
@@ -589,6 +589,7 @@ export class KNXEntitiesView extends LitElement {
         title: "",
         label: this.knx.localize("ui.panel.config.generic.headers.actions"),
         type: "overflow-menu",
+        minWidth: narrow ? undefined : iconMenuColumnWidth(3),
         template: (entry) => {
           const items: IconOverflowMenuItem[] = [
             {

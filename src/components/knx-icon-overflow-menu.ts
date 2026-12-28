@@ -28,6 +28,14 @@ export interface IconOverflowMenuItem {
 }
 
 /**
+ * Minimum width of a data table's `overflow-menu` column on wide screens. The table reserves
+ * room for a single button, so more of them would cover the end of the column before.
+ *
+ * Icon buttons are 48px wide; 16px is the inline end padding of the last cell.
+ */
+export const iconMenuColumnWidth = (buttons: number): string => `${buttons * 48 + 16}px`;
+
+/**
  * Icon buttons on wide screens, a dropdown behind a "more" button on narrow ones.
  *
  * Carried over from Home Assistant's `ha-icon-overflow-menu`, which upstream removed in
