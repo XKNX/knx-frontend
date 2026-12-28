@@ -57,6 +57,7 @@ import type { Config as ListFilterConfig } from "../components/data-table/filter
 import { getPlatformStyle } from "../utils/common";
 import { selectEntityStates } from "../utils/entity-states";
 import type { EntityStates } from "../utils/entity-states";
+import { dropUnavailableSelections } from "../utils/list-filters";
 import type { SupportedPlatform } from "../types/entity_data";
 import { exposeTab } from "../knx-router";
 import { KNXLogger } from "../tools/knx-logger";
@@ -144,7 +145,21 @@ export class KNXExposeView extends LitElement {
   })
   private _exposes: ExposedEntity[] = [];
 
-  @state() private _filters: DataTableFiltersValues = {};
+  @storage({
+    storage: "sessionStorage",
+    key: "knx-expose-view-table-filters",
+    state: true,
+    subscribe: false,
+  })
+  private _filters: DataTableFiltersValues = {};
+
+  @storage({
+    storage: "sessionStorage",
+    key: "knx-expose-view-table-search",
+    state: true,
+    subscribe: false,
+  })
+  private _search = "";
 
   @state() private _expandedFilter?: string;
 
@@ -516,6 +531,20 @@ export class KNXExposeView extends LitElement {
     ).length;
   }
 
+  private _getActiveFilters = memoize(
+    (filters: DataTableFiltersValues, entities: ExposedEntity[]): DataTableFiltersValues =>
+      dropUnavailableSelections(filters, {
+        domain: this._getDomainFilterData(entities),
+        area: this._getAreaFilterData(entities),
+        device: this._getDeviceFilterData(entities),
+      }),
+  );
+
+  /** The filters without selections the filter pane does not offer. */
+  private get _activeFilters(): DataTableFiltersValues {
+    return this._getActiveFilters(this._filters, this._exposes);
+  }
+
   protected willUpdate(_changedProperties: PropertyValues): void {
     if (_changedProperties.has("_exposeGroupsCtx") && this._exposeGroupsCtx?.error) {
       navigateToError(this._exposeGroupsCtx.error);
@@ -546,7 +575,8 @@ export class KNXExposeView extends LitElement {
       this._entityRegistry,
       this.hass.config.state,
     );
-    const filteredEntities = this._filterEntities(computedRows, this._filters);
+    const filters = this._activeFilters;
+    const filteredEntities = this._filterEntities(computedRows, filters);
 
     // Keyed by entity_id: rows for deleted entities have no registry `id`, and an unkeyed
     // row gets its DOM replaced (closing an open menu) whenever the rows are rebuilt.
@@ -563,9 +593,11 @@ export class KNXExposeView extends LitElement {
         .searchLabel=${this.knx.localize("ui.panel.config.entities.picker.search", {
           number: filteredEntities.length,
         })}
+        .filter=${this._search}
+        @search-changed=${this._handleSearchChanged}
         .clickable=${false}
         has-filters
-        .filters=${this._getActiveFilterCount(this._filters)}
+        .filters=${this._getActiveFilterCount(filters)}
         @clear-filter=${this._clearFilter}
         .initialGroupColumn=${this._activeGrouping}
         @grouping-changed=${this._handleGroupingChanged}
@@ -589,7 +621,7 @@ export class KNXExposeView extends LitElement {
           .knx=${this.knx}
           .data=${this._getDomainFilterData(this._exposes)}
           .config=${this._getDomainFilterConfig<DomainFilterItem>()}
-          .selectedOptions=${this._filters.domain as string[] | undefined}
+          .selectedOptions=${filters.domain as string[] | undefined}
           .expanded=${this._expandedFilter === "domain"}
           .narrow=${this.narrow}
           .filterTitle=${this.knx.localize("ui.panel.config.generic.headers.domain")}
@@ -602,7 +634,7 @@ export class KNXExposeView extends LitElement {
           .knx=${this.knx}
           .data=${this._getAreaFilterData(this._exposes)}
           .config=${this._getAreaFilterConfig<AreaFilterItem>()}
-          .selectedOptions=${this._filters.area as string[] | undefined}
+          .selectedOptions=${filters.area as string[] | undefined}
           .expanded=${this._expandedFilter === "area"}
           .narrow=${this.narrow}
           .filterTitle=${this.knx.localize("ui.panel.config.generic.headers.area")}
@@ -615,7 +647,7 @@ export class KNXExposeView extends LitElement {
           .knx=${this.knx}
           .data=${this._getDeviceFilterData(this._exposes)}
           .config=${this._getBasicFilterConfig<DeviceFilterItem>()}
-          .selectedOptions=${this._filters.device as string[] | undefined}
+          .selectedOptions=${filters.device as string[] | undefined}
           .expanded=${this._expandedFilter === "device"}
           .narrow=${this.narrow}
           .filterTitle=${this.knx.localize("ui.panel.config.entities.picker.headers.device")}
@@ -659,7 +691,7 @@ export class KNXExposeView extends LitElement {
     const key =
       target.getAttribute("data-filter") || (ev.target as HTMLElement).getAttribute("data-filter");
     if (!key) return;
-    this._filters = { ...this._filters, [key]: ev.detail.value };
+    this._filters = { ...this._activeFilters, [key]: ev.detail.value };
   };
 
   private _onFilterExpandedChanged = (ev: CustomEvent<{ expanded: boolean }>): void => {
@@ -677,6 +709,10 @@ export class KNXExposeView extends LitElement {
   private _clearFilter = () => {
     this._filters = {};
   };
+
+  private _handleSearchChanged(ev: HASSDomEvent<HASSDomEvents["search-changed"]>) {
+    this._search = ev.detail.value;
+  }
 }
 
 declare global {
