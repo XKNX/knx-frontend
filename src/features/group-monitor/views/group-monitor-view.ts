@@ -28,6 +28,7 @@ import "../../../components/data-table/filter/knx-time-range-filter";
 import { customElement, property, state } from "lit/decorators";
 import { storage } from "@ha/common/decorators/storage";
 import { navigate } from "@ha/common/navigate";
+import { formatNumber } from "@ha/common/number/format_number";
 import {
   mdiClose,
   mdiDatabaseRemove,
@@ -50,7 +51,7 @@ import { openAutomationEditor } from "../../../utils/automation";
 import { buildAutomationFromTelegram } from "../utils/automation";
 import type { ToggleFilterEvent } from "../../../components/data-table/cell/knx-table-cell-filterable";
 import { GroupMonitorController } from "../controller/group-monitor-controller";
-import type { HistoryWarning } from "../controller/group-monitor-controller";
+import type { HistoryCutOff, HistoryWarning } from "../controller/group-monitor-controller";
 import {
   UNKNOWN_DPT_ID,
   type DistinctValueInfo,
@@ -172,12 +173,12 @@ export class KNXGroupMonitor extends LitElement {
           flex-direction: column;
         }
 
-        .project-alert-actions {
+        .alert-actions {
           display: flex;
           align-items: center;
         }
 
-        .project-alert-actions ha-button {
+        .alert-actions ha-button {
           width: max-content;
           white-space: nowrap;
         }
@@ -613,6 +614,27 @@ export class KNXGroupMonitor extends LitElement {
       default:
         return undefined;
     }
+  }
+
+  /** Text of the cut-off notice; shorter when narrow to save room */
+  private _historyCutOffText(cutOff: HistoryCutOff): string {
+    const key = this.narrow
+      ? "group_monitor_cut_off_short"
+      : cutOff.scope === "recent"
+        ? "group_monitor_cut_off_recent"
+        : "group_monitor_cut_off_range";
+    return this.knx.localize(key, {
+      loaded: formatNumber(cutOff.loaded, this.hass.locale),
+      total: formatNumber(cutOff.total, this.hass.locale),
+    });
+  }
+
+  private _loadOlderTelegrams(): void {
+    this.controller.loadOlderTelegrams(this.hass, this.knx.connectionInfo.telegram_retention);
+  }
+
+  private _dismissHistoryCutOff(): void {
+    this.controller.dismissHistoryCutOff();
   }
 
   /** Handles expansion of the time-range filter panel */
@@ -1154,6 +1176,7 @@ export class KNXGroupMonitor extends LitElement {
 
     // Get filtered data once to avoid update loops
     const { filteredTelegrams, distinctValues, timeDeltaAddedCount } = this._getFilteredData();
+    const historyCutOff = this.controller.historyCutOff;
 
     return html`
       <hass-tabs-subpage-data-table
@@ -1237,6 +1260,35 @@ export class KNXGroupMonitor extends LitElement {
             : ""
         }
         ${
+          historyCutOff
+            ? html`
+                <ha-alert slot="top-header" .alertType=${"warning"}>
+                  ${this._historyCutOffText(historyCutOff)}
+                  <div class="alert-actions" slot="action">
+                    ${
+                      historyCutOff.scope === "recent"
+                        ? html`
+                            <ha-button
+                              appearance="plain"
+                              .disabled=${this.controller.historyLoading}
+                              @click=${this._loadOlderTelegrams}
+                            >
+                              ${this.knx.localize("group_monitor_load_older")}
+                            </ha-button>
+                          `
+                        : nothing
+                    }
+                    <ha-icon-button
+                      .label=${this.knx.localize("ui.common.dismiss_alert")}
+                      .path=${mdiClose}
+                      @click=${this._dismissHistoryCutOff}
+                    ></ha-icon-button>
+                  </div>
+                </ha-alert>
+              `
+            : nothing
+        }
+        ${
           this.knx.projectInfo === null && !this._projectAlertDismissed
             ? html`
                 <ha-alert
@@ -1246,7 +1298,7 @@ export class KNXGroupMonitor extends LitElement {
                   .title=${this.knx.localize("component.knx.config_panel.group_monitor.project_not_loaded.title")}
                 >
                   ${this.knx.localize("component.knx.config_panel.group_monitor.project_not_loaded.description")}
-                  <div class="project-alert-actions" slot="action">
+                  <div class="alert-actions" slot="action">
                     <ha-button appearance="plain" @click=${this._openProjectUploadDialog}>
                       ${this.knx.localize(
                         "component.knx.config_panel.dialogs.project_upload.title",
