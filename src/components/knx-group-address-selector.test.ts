@@ -111,33 +111,6 @@ describe("knx-group-address-selector", () => {
     expect(focus).toHaveBeenCalledOnce();
   });
 
-  describe("required addresses", () => {
-    const options = { write: { required: true }, state: { required: false }, passive: true };
-    const starred = ({ element }: Selector) =>
-      [...element.shadowRoot!.querySelectorAll("knx-single-address-selector")]
-        .filter((single) => single.required)
-        .map((single) => single.key);
-    const createOptional = (config: GASchema) => createSelector(config, options);
-
-    it("marks the send address of a required selector", async () => {
-      const selector = await createSelector({}, options);
-      selector.element.required = true;
-      await selector.element.updateComplete;
-      expect(starred(selector)).toEqual(["write"]);
-    });
-
-    it("marks nothing in an optional selector that is empty or has only this address", async () => {
-      expect(starred(await createOptional({}))).toEqual([]);
-      expect(starred(await createOptional({ write: LIGHT.address }))).toEqual([]);
-      expect(starred(await createOptional({ passive: [] }))).toEqual([]);
-    });
-
-    it("marks the send address of an optional selector once another address is set", async () => {
-      expect(starred(await createOptional({ state: LIGHT.address }))).toEqual(["write"]);
-      expect(starred(await createOptional({ passive: [LIGHT.address] }))).toEqual(["write"]);
-    });
-  });
-
   describe("with a DPT derived from the group address", () => {
     it("narrows the search to that DPT by default", async () => {
       const selector = await createSelector({});

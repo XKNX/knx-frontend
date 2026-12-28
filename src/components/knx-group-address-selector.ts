@@ -55,7 +55,6 @@ export class GroupAddressSelector extends LitElement {
 
   @property({ reflect: true }) public key!: string;
 
-  /** If not set, the selector may be left empty and `options.write.required` applies only if it isn't. */
   @property({ attribute: false }) public required?: boolean;
 
   @property({ attribute: false }) public validationErrors?: ErrorDescription[];
@@ -93,14 +92,6 @@ export class GroupAddressSelector extends LitElement {
       `component.knx.config_panel.entities.create._.knx.knx_group_address.${key}`,
       values,
     );
-
-  /** An optional selector without addresses is not stored, so it needs none of them. */
-  private _isAddressRequired(key: "write" | "state"): boolean {
-    if (!this.options[key]?.required) return false;
-    if (this.required) return true;
-    const otherAddress = key === "write" ? this.config.state : this.config.write;
-    return !!otherAddress || !!this.config.passive?.some((ga) => !!ga);
-  }
 
   private _getAcceptedDPTs(): DPT[] {
     // we have multiple ways to specify accepted DPTs - only one is used at a time
@@ -232,7 +223,7 @@ export class GroupAddressSelector extends LitElement {
                   })}
                   .label=${this._baseTranslation("send_address")}
                   .parentLabel=${this.label}
-                  .required=${this._isAddressRequired("write")}
+                  .required=${this.options.write.required}
                   .groupAddresses=${this.filteredGroupAddresses}
                   .key=${"write"}
                   .value=${this.config.write ?? undefined}
@@ -258,7 +249,7 @@ export class GroupAddressSelector extends LitElement {
                   })}
                   .label=${this._baseTranslation("state_address")}
                   .parentLabel=${this.label}
-                  .required=${this._isAddressRequired("state")}
+                  .required=${this.options.state.required}
                   .groupAddresses=${this.filteredGroupAddresses}
                   .key=${"state"}
                   .value=${this.config.state ?? undefined}

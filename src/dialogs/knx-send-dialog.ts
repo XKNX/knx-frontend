@@ -98,7 +98,6 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
           .knx=${this.knx}
           .label=${this.knx.localize("component.knx.config_panel.common.group_address")}
           .key=${"ga"}
-          .required=${true}
           .options=${{
             write: { required: true },
             passive: false,
