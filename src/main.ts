@@ -140,6 +140,19 @@ class KnxFrontend extends contextMixin(KnxElement) {
       this._updateHass(this.hass);
       // dialogs opened from the panel only receive hass updates through this
       this.hassChanged(this.hass, changedProperties.get("hass"));
+      this._themeChanged(changedProperties.get("hass"));
+    }
+  }
+
+  /** Follows the theme set in Home Assistant, which can differ from the OS preference. */
+  private _themeChanged(oldHass?: HomeAssistant) {
+    this.toggleAttribute("dark-mode", this.hass.themes?.darkMode ?? false);
+    // the initial theme is applied in `firstUpdated`
+    if (
+      oldHass &&
+      (oldHass.themes !== this.hass.themes || oldHass.selectedTheme !== this.hass.selectedTheme)
+    ) {
+      this._applyTheme();
     }
   }
 
@@ -188,6 +201,13 @@ class KnxFrontend extends contextMixin(KnxElement) {
         --app-header-border-bottom: 1px solid var(--divider-color);
         --knx-green: #5e8a3a;
         --knx-blue: #2a4691;
+        /* for text on card backgrounds - the colors above are fills below light text */
+        --knx-green-text: #50762f;
+        --knx-blue-text: var(--knx-blue);
+      }
+      :host([dark-mode]) {
+        --knx-green-text: #76a84e;
+        --knx-blue-text: #7f9ce6;
       }
     `;
 
