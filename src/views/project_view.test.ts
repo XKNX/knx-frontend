@@ -206,6 +206,66 @@ describe("KNXProjectView", () => {
     });
   });
 
+  describe("narrow layout", () => {
+    const columnsFor = (narrow: boolean) => {
+      const element = new KNXProjectView();
+      element.hass = { localize: (key: string) => key } as HomeAssistant;
+      element.knx = { localize: (key: string) => key } as KNX;
+      return { element, columns: element["_columns"](narrow, "en") };
+    };
+    const defaultColumns = (narrow: boolean) =>
+      Object.entries(columnsFor(narrow).columns)
+        .filter(([, column]) => !column.hidden && !column.defaultHidden)
+        .filter(([, column]) => !narrow || column.showNarrow)
+        .map(([key]) => key);
+
+    it("shows the row menu by default next to address, name and last value", () => {
+      expect(defaultColumns(true)).toEqual(["address", "name", "lastValue", "actions"]);
+    });
+
+    it("fits the default columns on a phone screen", () => {
+      const { columns } = columnsFor(true);
+      // fixed width of an "overflow-menu" cell in ha-data-table
+      const menuWidth = 64;
+      const width = ["address", "name", "lastValue"]
+        .map((key) => parseFloat(columns[key].minWidth!))
+        .reduce((sum, minWidth) => sum + minWidth, menuWidth);
+      expect(width).toBeLessThanOrEqual(360);
+    });
+
+    it("keeps the columns and widths of the wide layout", () => {
+      const { columns } = columnsFor(false);
+      expect(defaultColumns(false)).toEqual([
+        "address",
+        "name",
+        "dpt_raw",
+        "lastValue",
+        "updated",
+        "related",
+        "actions",
+      ]);
+      expect(columns.name.minWidth).toBeUndefined();
+      expect(columns.lastValue.minWidth).toBeUndefined();
+    });
+
+    it("renders the row menu as a button for the shared dropdown", () => {
+      const { element, columns } = columnsFor(true);
+      const container = document.createElement("div");
+      const row = { address: "1/2/3", name: "Ceiling Light", dpt: null } as Parameters<
+        NonNullable<typeof columns.actions.template>
+      >[0];
+      render(columns.actions.template!(row), container, { host: element });
+      const menu = container.querySelector("knx-icon-overflow-menu")!;
+
+      expect(menu.narrow).toBe(true);
+      expect(menu.shared).toBe(true);
+      expect(menu.items.map((item) => item.label)).toEqual([
+        "component.knx.config_panel.project.group_addresses.view_telegrams",
+        "ui.panel.config.automation.picker.add_automation",
+      ]);
+    });
+  });
+
   it("rebuilds the table rows when a telegram arrives, so the last value is not stale", () => {
     const view = new KNXProjectView();
     const groupAddress: GroupAddress = {

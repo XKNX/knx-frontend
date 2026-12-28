@@ -119,6 +119,7 @@ describe("GroupMonitorController - time-range filter", () => {
     await seedRecent([
       createMockTelegram({ timestamp: "2024-01-01T23:00:00.000Z", source: "1.1.1" }),
     ]);
+    vi.mocked(queryTelegrams).mockClear(); // the recent load queries a count
 
     await controller.applyTimeRangeFilter(
       {} as any,

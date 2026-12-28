@@ -268,6 +268,9 @@ export class KNXProjectView extends LitElement {
   private _columns = memoize((narrow, _language): DataTableColumnContainer<GroupAddressRow> => {
     const addressWidth = "100px";
     const dptWidth = "82px";
+    // The data table's default minimum of 150px per column would push the menu off a phone screen
+    const nameWidth = narrow ? "110px" : undefined;
+    const lastValueWidth = narrow ? "84px" : undefined;
 
     return {
       address: {
@@ -287,6 +290,7 @@ export class KNXProjectView extends LitElement {
         sortable: true,
         title: this.knx.localize("ui.common.name"),
         flex: 3,
+        minWidth: nameWidth,
       },
       dpt_raw: {
         showNarrow: true,
@@ -312,6 +316,7 @@ export class KNXProjectView extends LitElement {
           "component.knx.config_panel.project.group_addresses.columns.last_value",
         ),
         flex: 2,
+        minWidth: lastValueWidth,
         template: (ga: GroupAddressRow) => {
           const lastTelegram = ga.last_telegram;
           if (!lastTelegram) return "";
@@ -371,7 +376,6 @@ export class KNXProjectView extends LitElement {
       actions: {
         lastFixed: true,
         showNarrow: true,
-        defaultHidden: narrow,
         title: "",
         label: this.knx.localize("ui.panel.config.generic.headers.actions"),
         type: "overflow-menu",

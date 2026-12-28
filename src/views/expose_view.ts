@@ -506,6 +506,8 @@ export class KNXExposeView extends LitElement {
   private _exposeDelete(entry: EntityRow) {
     showConfirmationDialog(this, {
       text: `${this.knx.localize("ui.common.delete")} ${entry.entity_id}?`,
+      confirmText: this.knx.localize("ui.common.delete"),
+      destructive: true,
     }).then((confirmed) => {
       if (confirmed) {
         deleteExpose(this.hass, entry.entity_id)

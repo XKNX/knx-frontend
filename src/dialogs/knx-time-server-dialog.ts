@@ -188,7 +188,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
       ></knx-group-address-selector>
 
       <ha-dialog-footer slot="footer">
-        <ha-button slot="secondaryAction" @click=${this.closeDialog}>
+        <ha-button slot="secondaryAction" appearance="plain" @click=${this.closeDialog}>
           ${this.knx.localize("ui.common.cancel")}
         </ha-button>
         <ha-button slot="primaryAction" @click=${this._save}>

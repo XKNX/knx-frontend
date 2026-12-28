@@ -63,6 +63,51 @@ describe("KNXGroupMonitor", () => {
     expect(container.querySelector("ha-alert")).toBeNull();
   });
 
+  describe("cut-off notice", () => {
+    const renderNotice = (narrow: boolean, scope: "recent" | "range") => {
+      element.narrow = narrow;
+      element.hass.locale = { language: "en", number_format: "language" } as any;
+      (element.knx as any).projectInfo = {};
+      const controller = (element as any).controller;
+      vi.spyOn(controller, "historyCutOff", "get").mockReturnValue({
+        scope,
+        loaded: 25000,
+        total: 51000,
+        startMs: 0,
+      });
+      const container = document.createElement("div");
+      render((element as any).render(), container, { host: element });
+      return { controller, container };
+    };
+
+    it("offers to load older telegrams and to dismiss", () => {
+      const { controller, container } = renderNotice(false, "recent");
+      const load = vi.spyOn(controller, "loadOlderTelegrams").mockResolvedValue(undefined);
+      const dismiss = vi.spyOn(controller, "dismissHistoryCutOff").mockReturnValue(undefined);
+
+      expect(container.querySelector("ha-alert")!.textContent).toContain(
+        "group_monitor_cut_off_recent",
+      );
+      expect(element.knx.localize).toHaveBeenCalledWith("group_monitor_cut_off_recent", {
+        loaded: "25,000",
+        total: "51,000",
+      });
+
+      container.querySelector("ha-alert ha-button")!.dispatchEvent(new MouseEvent("click"));
+      expect(load).toHaveBeenCalledWith(element.hass, 10);
+      container.querySelector("ha-alert ha-icon-button")!.dispatchEvent(new MouseEvent("click"));
+      expect(dismiss).toHaveBeenCalled();
+    });
+
+    it("has no load action for a time range and a short text when narrow", () => {
+      const { container } = renderNotice(true, "range");
+
+      const alert = container.querySelector("ha-alert")!;
+      expect(alert.textContent).toContain("group_monitor_cut_off_short");
+      expect(alert.querySelector("ha-button")).toBeNull();
+    });
+  });
+
   it("applies a selected time range with the configured retention", () => {
     const mockController = { applyTimeRangeFilter: vi.fn() };
     (element as any).controller = mockController;

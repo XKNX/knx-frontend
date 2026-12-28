@@ -1,13 +1,16 @@
+import { mdiInformationOutline } from "@mdi/js";
 import memoize from "memoize-one";
 import { LitElement, html, css, nothing } from "lit";
 import { consume } from "@lit/context";
 import { customElement, query, state } from "lit/decorators";
 import { classMap } from "lit/directives/class-map";
+import { ifDefined } from "lit/directives/if-defined";
 import { styleMap } from "lit/directives/style-map";
 
 import "@ha/components/ha-dialog";
 import "@ha/components/ha-button";
 import "@ha/components/ha-dialog-footer";
+import "@ha/components/ha-svg-icon";
 import "@ha/components/item/ha-list-item-button";
 import "@ha/components/list/ha-list-base";
 import "@ha/components/input/ha-input-search";
@@ -17,6 +20,7 @@ import { haStyleDialog } from "@ha/resources/styles";
 import type { HaInputSearch } from "@ha/components/input/ha-input-search";
 
 import type { GroupAddress, GroupRange, KNXProject } from "../types/websocket";
+import type { GroupAddressUsageMap } from "../data/knx-group-address-usage-context";
 import { knxProjectContext } from "../data/knx-project-context";
 import { consumeKnxLocalize } from "../localize/consume-knx-localize";
 import type { KnxLocalizeFunc } from "../localize/localize";
@@ -33,6 +37,11 @@ export interface KnxGaSelectDialogParams {
   title?: string;
   width?: "small" | "medium" | "large" | "full";
   initialSelection?: string;
+  /**
+   * Entities and exposes using a group address, shown in its row. Passed as a param because
+   * dialogs render outside of the view providing `groupAddressUsageContext`.
+   */
+  groupAddressUsage?: GroupAddressUsageMap;
   onClose?: (address: string | undefined) => void;
 }
 
@@ -164,6 +173,55 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
     },
   );
 
+  /**
+   * The entities and exposes using a group address - for the hint in its row.
+   *
+   * Several users of a kind are counted in `summary` to keep the hint on one short line.
+   */
+  private _getUsers(address: string): { summary: string[]; all: string[] } | undefined {
+    const usage = this.params?.groupAddressUsage?.[address];
+    if (!usage || !(usage.entities.length || usage.exposes.length)) return undefined;
+
+    const entities = usage.entities.map((entity) => entity.entity_id);
+    const exposes = usage.exposes.map(
+      (expose) =>
+        `${this.localize("component.knx.config_panel.expose.title")}: ${expose.entity_id}`,
+    );
+    return {
+      summary: [
+        ...(entities.length > 1
+          ? [
+              this.localize("ui.components.target-picker.entities_count", {
+                count: entities.length,
+              }),
+            ]
+          : entities),
+        ...(exposes.length > 1
+          ? [
+              this.localize("component.knx.config_panel.common.exposes_count", {
+                count: exposes.length,
+              }),
+            ]
+          : exposes),
+      ],
+      all: [...entities, ...exposes],
+    };
+  }
+
+  // plain text instead of `knx-data-table-related-label` - its links and dropdowns
+  // can't be nested in the button of a row
+  private _renderUsedBy(users: string[]) {
+    return html`<div class="ga-used-by">
+      <ha-svg-icon .path=${mdiInformationOutline}></ha-svg-icon>
+      <span class="used-by-label"
+        >${this.localize(
+          "component.knx.config_panel.entities.create._.knx.knx_group_address.used_by",
+        )}</span
+      >
+      ${users.map((user) => html`<span class="user">${user}</span>`)}
+    </div>`;
+  }
+
   private _renderGroup(group: GroupNode) {
     return html`
       <div class="group-section">
@@ -173,8 +231,10 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
             ? html`<ha-list-base>
                 ${group.items.map((ga) => {
                   const isSelected = this._selected === ga.address;
+                  const users = this._getUsers(ga.address);
                   return html`<ha-list-item-button
                     value=${ga.address}
+                    title=${ifDefined(users?.all.join("\n"))}
                     @click=${this._onSelect}
                     @dblclick=${this._onDoubleClick}
                     @keydown=${this._itemKeydown}
@@ -185,6 +245,7 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
                     >
                       <div class="ga-address">${ga.address}</div>
                       <div class="ga-name">${ga.name ?? ""}</div>
+                      ${users ? this._renderUsedBy(users.summary) : nothing}
                     </div>
                   </ha-list-item-button>`;
                 })}
@@ -338,6 +399,42 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
           text-overflow: ellipsis;
           white-space: nowrap;
           min-width: 0;
+        }
+
+        .ga-used-by {
+          grid-column: 2;
+          display: flex;
+          align-items: center;
+          gap: var(--ha-space-1, 4px);
+          min-width: 0;
+          margin-top: calc(-1 * var(--ha-space-1, 4px)); /* belongs to the name above */
+          font-size: var(--ha-font-size-s);
+          color: var(--secondary-text-color);
+          white-space: nowrap;
+          --mdc-icon-size: 16px;
+        }
+
+        .ga-used-by ha-svg-icon,
+        .ga-used-by .used-by-label {
+          flex: none;
+        }
+
+        /* long entity ids are cropped, so an expose next to an entity stays visible */
+        .ga-used-by .user {
+          flex: 0 1 auto;
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        .ga-used-by .user + .user::before {
+          content: "· ";
+        }
+
+        @media all and (max-width: 599px) {
+          .ga-used-by {
+            grid-column: 1 / -1; /* use the full row width */
+          }
         }
       `,
     ];

@@ -20,6 +20,7 @@ vi.mock("@ha/dialogs/generic/show-dialog-box", () => ({
 vi.mock("../services/websocket.service", () => ({ removeProjectFile: vi.fn() }));
 
 const HASS_TRANSLATIONS: Record<string, string> = {
+  "ui.common.delete": "Löschen",
   "ui.common.deleting_failed": "Löschen fehlgeschlagen",
   "ui.common.unknown_error": "Unbekannter Fehler",
   "component.knx.config_panel.info.project_data.name.label": "Project name",
@@ -134,8 +135,12 @@ describe("KNXInfo project deletion", () => {
   it("deletes the project without an alert", async () => {
     vi.mocked(removeProjectFile).mockResolvedValue(undefined);
 
-    await deleteProject();
+    const view = await deleteProject();
 
+    expect(showConfirmationDialog).toHaveBeenCalledWith(
+      view,
+      expect.objectContaining({ confirmText: "Löschen", destructive: true }),
+    );
     expect(removeProjectFile).toHaveBeenCalledOnce();
     expect(showAlertDialog).not.toHaveBeenCalled();
   });

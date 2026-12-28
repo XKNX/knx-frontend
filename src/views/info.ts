@@ -168,7 +168,9 @@ export class KNXInfo extends LitElement {
             </div>
             <div class="knx-button-row">
               <ha-button
-                class="knx-warning push-right"
+                class="push-right"
+                variant="danger"
+                appearance="plain"
                 @click=${this._removeProject}
                 >
                 ${this.knx.localize("component.knx.config_panel.info.project_data.delete")}
@@ -183,6 +185,8 @@ export class KNXInfo extends LitElement {
   private async _removeProject(_ev) {
     const confirmed = await showConfirmationDialog(this, {
       text: this.knx.localize("component.knx.config_panel.info.project_data.delete"),
+      confirmText: this.knx.localize("ui.common.delete"),
+      destructive: true,
     });
     if (!confirmed) {
       logger.debug("User cancelled deletion");
@@ -261,22 +265,8 @@ export class KNXInfo extends LitElement {
       padding-top: 16px;
     }
 
-    .push-left {
-      margin-right: auto;
-    }
-
     .push-right {
       margin-left: auto;
-    }
-
-    .knx-warning {
-      --mdc-theme-primary: var(--error-color);
-    }
-
-    .knx-delete-project-button {
-      position: absolute;
-      bottom: 0;
-      right: 0;
     }
 
     .knx-bug-report {

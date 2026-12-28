@@ -133,7 +133,12 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
           >
             ${this.params!.knx.localize("ui.common.submit")}
           </ha-button>
-          <ha-button slot="secondaryAction" @click=${this.closeDialog} .disabled=${this._uploading}>
+          <ha-button
+            slot="secondaryAction"
+            appearance="plain"
+            @click=${this.closeDialog}
+            .disabled=${this._uploading}
+          >
             ${this.params!.knx.localize("ui.common.cancel")}
           </ha-button></ha-dialog-footer
         >
