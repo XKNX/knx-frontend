@@ -469,12 +469,12 @@ export class KNXExposeView extends LitElement {
         id=${id}
         tabindex="0"
         role="img"
-        aria-label=${this.knx.localize("ui.dialogs.more_info_control.unavailable.not_found_title")}
+        aria-label=${this.knx.localize("expose_entity_missing_title")}
         .path=${mdiAlertCircleOutline}
         style="color: var(--warning-color);"
       ></ha-svg-icon>
       <ha-tooltip .for=${id} placement="right"
-        >${this.knx.localize("ui.dialogs.more_info_control.unavailable.not_found")}</ha-tooltip
+        >${this.knx.localize("expose_entity_missing_description")}</ha-tooltip
       >`;
   }
 

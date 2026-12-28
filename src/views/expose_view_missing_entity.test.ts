@@ -10,6 +10,8 @@ import { LazyContextProvider } from "@ha/state/lazy-context-provider";
 import { createMockHass } from "../../test/helpers/mock-hass";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { exposeGroupsContext } from "../data/knx-expose-groups-context";
+import en from "../localize/languages/en.json";
+import { localize } from "../localize/localize";
 import type { KNX } from "../types/knx";
 
 import type { EntityRow } from "./expose_view";
@@ -47,8 +49,6 @@ declare global {
   }
 }
 
-const NOT_FOUND = "ui.dialogs.more_info_control.unavailable.not_found";
-
 const registry = [
   { id: "1", entity_id: "light.disabled", disabled_by: "user", original_name: "Disabled light" },
 ] as any[];
@@ -79,7 +79,8 @@ const openView = async ({ narrow = false, hass = createHass() } = {}) => {
   host.registry.setConnection({} as Connection);
   const view = new KNXExposeView();
   view.hass = hass;
-  view.knx = { localize: (key: string) => key } as KNX;
+  // the real localize: hass has none of the texts, like an older Home Assistant
+  view.knx = { localize: (key, replace) => localize(hass, key, replace) } as KNX;
   view.narrow = narrow;
   view.route = { prefix: "/knx/expose", path: "/view" };
   host.append(view);
@@ -115,10 +116,10 @@ describe("KNXExposeView missing entity", () => {
 
     expect(row("light.gone")).toMatchObject({ missing: true, friendly_name: "light.gone" });
     const icon = cell("icon", "light.gone").querySelector("ha-svg-icon")!;
-    expect(icon.getAttribute("aria-label")).toBe(`${NOT_FOUND}_title`);
+    expect(icon.getAttribute("aria-label")).toBe(en.expose_entity_missing_title);
     const tooltip = cell("icon", "light.gone").querySelector("ha-tooltip")!;
     expect(tooltip.for).toBe(icon.id);
-    expect(tooltip.textContent).toBe(NOT_FOUND);
+    expect(tooltip.textContent).toBe(en.expose_entity_missing_description);
 
     expect(row("light.yaml")).toMatchObject({ missing: false, friendly_name: "YAML" });
     expect(cell("icon", "light.yaml").querySelector("ha-state-icon")).not.toBeNull();

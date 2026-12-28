@@ -106,7 +106,7 @@ describe("KNXCreateExpose missing entity", () => {
   it("warns if the entity does not exist", () => {
     const alert = renderAlert({}, [])!;
     expect(alert.getAttribute("alert-type")).toBe("warning");
-    expect(alert.textContent).toContain("ui.dialogs.more_info_control.unavailable.not_found");
+    expect(alert.textContent).toContain("expose_entity_missing_description");
   });
 
   it("shows no warning for an entity with a state or a registry entry", () => {

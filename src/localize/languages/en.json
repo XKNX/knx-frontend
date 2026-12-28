@@ -9,6 +9,8 @@
   "error_description": "The request failed. A second try usually does it. If the error stays, copy the message below and report the problem.",
   "error_message": "Error message",
   "error_report": "Report a problem",
+  "expose_entity_missing_title": "Entity not found",
+  "expose_entity_missing_description": "This entity no longer exists. It may have been deleted, or its entity ID may have changed.",
   "suggestions_title": "Entity suggestions",
   "suggestions_beta": "Beta",
   "suggestions_type_selection_description": "Automatically create entities from your imported ETS project - from its functional block information, its building functions, or for channels wired like entities you already set up.",

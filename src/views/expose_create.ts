@@ -439,11 +439,8 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
       return nothing;
     }
     return html`
-      <ha-alert
-        alert-type="warning"
-        .title=${this.knx.localize("ui.dialogs.more_info_control.unavailable.not_found_title")}
-      >
-        ${this.knx.localize("ui.dialogs.more_info_control.unavailable.not_found")}
+      <ha-alert alert-type="warning" .title=${this.knx.localize("expose_entity_missing_title")}>
+        ${this.knx.localize("expose_entity_missing_description")}
       </ha-alert>
     `;
   }
