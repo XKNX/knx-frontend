@@ -58,6 +58,12 @@ export class TelegramRow implements DataTableRowData {
   timestamp: Date;
 
   /**
+   * Epoch microseconds of the timestamp
+   * Kept as parsing the timestamps again for every time offset is slow in a long list
+   */
+  timestampMicros: number;
+
+  /**
    * Time offset for relative timestamp calculations
    * null indicates the first telegram (no previous telegram for comparison)
    * number represents microseconds elapsed since the previous telegram
@@ -186,9 +192,8 @@ export class TelegramRow implements DataTableRowData {
      * Combines multiple fields to minimize collision risk
      * Format: "timestamp_source_destination" (sanitized)
      */
-    this.id = slugify(
-      `${extractMicrosecondsFromIso(telegram.timestamp)}_${telegram.source}_${telegram.destination}`,
-    );
+    this.timestampMicros = extractMicrosecondsFromIso(telegram.timestamp);
+    this.id = slugify(`${this.timestampMicros}_${telegram.source}_${telegram.destination}`);
 
     // ============================================================================
     // Timestamp Processing

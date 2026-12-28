@@ -198,10 +198,14 @@ export class FacetIndex {
     const matchingBits = scopeBits.clone();
     for (const mask of activeMasks.values()) matchingBits.intersection(mask);
 
-    const matchingTelegrams = scope.filter((telegram) => {
-      const index = this._idToIndex.get(telegram.id);
-      return index !== undefined && matchingBits.has(index);
-    });
+    // Without filters every row of the full scope matches, so there is nothing to look up.
+    const allMatch = isFullScope && activeMasks.size === 0 && scope.length === this._idToIndex.size;
+    const matchingTelegrams = allMatch
+      ? scope.slice()
+      : scope.filter((telegram) => {
+          const index = this._idToIndex.get(telegram.id);
+          return index !== undefined && matchingBits.has(index);
+        });
 
     const distinctValues = emptyDistinctValues();
     for (const field of FILTER_FIELDS) {
