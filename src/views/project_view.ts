@@ -802,7 +802,6 @@ export class KNXProjectView extends LitElement {
     return html`
       <knx-list-filter
         data-filter="dpt"
-        .knx=${this.knx}
         .data=${this._dptFilterOptions(deviceTree, this.knx.dptMetadata)}
         .config=${config}
         .selectedOptions=${filters.dpt}
@@ -816,7 +815,6 @@ export class KNXProjectView extends LitElement {
         projectData.locations
           ? html`<knx-list-filter
               data-filter="location"
-              .knx=${this.knx}
               .data=${this._locationFilterOptions(
                 this._locationByDevice(projectData.locations ?? null),
               )}
@@ -834,7 +832,6 @@ export class KNXProjectView extends LitElement {
       }
       <knx-list-filter
         data-filter="line"
-        .knx=${this.knx}
         .data=${this._lineFilterOptions(this._lineByDevice(projectData))}
         .config=${config}
         .selectedOptions=${filters.line}

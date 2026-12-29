@@ -16,23 +16,22 @@
 
 import { css, html, LitElement } from "lit";
 import type { PropertyValues } from "lit";
-import { customElement, property, query, queryAssignedElements } from "lit/decorators";
+import { customElement, property, query, queryAssignedElements, state } from "lit/decorators";
 import { fireEvent } from "@ha/common/dom/fire_event";
 
 import "@ha/components/ha-dropdown";
 import type { SortDirection } from "../types/sorting";
 import { SORT_ASC } from "../types/sorting";
 import type { KnxSortMenuItem } from "./knx-sort-menu-item";
-import type { KNX } from "../types/knx";
 import "./knx-sort-menu-item";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 @customElement("knx-sort-menu")
 export class KnxSortMenu extends LitElement {
-  /**
-   * KNX instance for accessing localization and utilities
-   * Required for generating localized text and accessing KNX-specific functionality
-   */
-  @property({ type: Object }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   /**
    * Currently active sort criterion identifier
@@ -77,7 +76,7 @@ export class KnxSortMenu extends LitElement {
 
   /**
    * Synchronizes sort state with all child menu items
-   * Updates active state, direction, and propagates KNX instance and mobile device state
+   * Updates active state, direction, and propagates mobile device state
    */
   private _updateMenuItems(): void {
     if (!this._sortMenuItems) return;
@@ -85,8 +84,6 @@ export class KnxSortMenu extends LitElement {
       item.active = item.criterion === this.sortCriterion;
       item.direction =
         item.criterion === this.sortCriterion ? this.sortDirection : item.defaultDirection;
-      // Propagate knx object to child items for localization
-      item.knx = this.knx;
       // Propagate mobile device state to child items
       item.isMobileDevice = this.isMobileDevice;
     });
@@ -109,7 +106,7 @@ export class KnxSortMenu extends LitElement {
             <div class="title">
               <!-- Slot for custom title -->
               <slot name="title"
-                >${this.knx?.localize("component.knx.config_panel.common.sort.sort_by") ?? ""}</slot
+                >${this.localize?.("component.knx.config_panel.common.sort.sort_by") ?? ""}</slot
               >
             </div>
             <div class="toolbar">

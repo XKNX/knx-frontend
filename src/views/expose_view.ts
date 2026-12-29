@@ -637,7 +637,6 @@ export class KNXExposeView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="domain"
-          .knx=${this.knx}
           .data=${this._getDomainFilterData(this._exposes)}
           .config=${this._getDomainFilterConfig<DomainFilterItem>()}
           .selectedOptions=${filters.domain as string[] | undefined}
@@ -650,7 +649,6 @@ export class KNXExposeView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="area"
-          .knx=${this.knx}
           .data=${this._getAreaFilterData(this._exposes)}
           .config=${this._getAreaFilterConfig<AreaFilterItem>()}
           .selectedOptions=${filters.area as string[] | undefined}
@@ -663,7 +661,6 @@ export class KNXExposeView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="device"
-          .knx=${this.knx}
           .data=${this._getDeviceFilterData(this._exposes)}
           .config=${this._getBasicFilterConfig<DeviceFilterItem>()}
           .selectedOptions=${filters.device as string[] | undefined}

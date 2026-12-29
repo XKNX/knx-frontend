@@ -843,7 +843,6 @@ export class KNXGroupMonitor extends LitElement {
         minWidth: "0",
         template: (row) => html`
           <knx-table-cell-filterable
-            .knx=${this.knx}
             .filterValue=${row.sourceAddress}
             .filterDisplayText=${row.sourceAddress}
             .filterActive=${(this.controller.filters.source || []).includes(
@@ -894,7 +893,6 @@ export class KNXGroupMonitor extends LitElement {
         minWidth: "0",
         template: (row) => html`
           <knx-table-cell-filterable
-            .knx=${this.knx}
             .filterValue=${row.destinationAddress}
             .filterDisplayText=${row.destinationAddress}
             .filterActive=${(this.controller.filters.destination || []).includes(
@@ -950,7 +948,6 @@ export class KNXGroupMonitor extends LitElement {
         maxWidth: "155px",
         template: (row) => html`
           <knx-table-cell-filterable
-            .knx=${this.knx}
             .filterValue=${row.type}
             .filterDisplayText=${row.type}
             .filterActive=${(this.controller.filters.telegramtype || []).includes(
@@ -1351,7 +1348,6 @@ export class KNXGroupMonitor extends LitElement {
         <knx-list-filter
           data-filter="source"
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${Object.values(distinctValues.source)}
           .config=${this._sourceFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.source}
@@ -1367,7 +1363,6 @@ export class KNXGroupMonitor extends LitElement {
         <knx-list-filter
           data-filter="destination"
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${Object.values(distinctValues.destination)}
           .config=${this._destinationFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.destination}
@@ -1382,7 +1377,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Filter for Direction -->
         <knx-list-filter
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${Object.values(distinctValues.direction)}
           .config=${this._directionFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.direction}
@@ -1398,7 +1392,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Filter for Telegram Type -->
         <knx-list-filter
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${Object.values(distinctValues.telegramtype)}
           .config=${this._telegramTypeFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.telegramtype}
@@ -1415,7 +1408,6 @@ export class KNXGroupMonitor extends LitElement {
         <knx-list-filter
           data-filter="dpt"
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${this._getDptFilterData(distinctValues)}
           .config=${this._dptFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.dpt}
@@ -1430,7 +1422,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Time-Delta Context Filter -->
         <knx-time-delta-filter
           slot="filter-pane"
-          .knx=${this.knx}
           .deltaBefore=${this.controller.timeDeltaBefore}
           .deltaAfter=${this.controller.timeDeltaAfter}
           .addedCount=${timeDeltaAddedCount || 0}
@@ -1443,7 +1434,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Time-Range Filter (below context time span – it behaves differently from list filters) -->
         <knx-time-range-filter
           slot="filter-pane"
-          .knx=${this.knx}
           .startMs=${this.controller.timeRangeFilter?.startMs}
           .endMs=${this.controller.timeRangeFilter?.endMs}
           .loading=${this.controller.historyLoading}
