@@ -91,7 +91,7 @@ export class KnxEntitiesByGroupContextProvider {
   /** Whether any consumer has requested this context. This will not be unset on unsubscribe. */
   private _requested = false;
 
-  private _hass?: HomeAssistant;
+  private _hass?: Pick<HomeAssistant, "callWS" | "connection">;
 
   private _entitiesByGroupIdentifiers: EntitiesByGroupIdentifiers = {};
 
@@ -117,7 +117,7 @@ export class KnxEntitiesByGroupContextProvider {
    *
    * Loading is deferred until the first consumer requests the context.
    */
-  public update(hass: HomeAssistant): void {
+  public update(hass: Pick<HomeAssistant, "callWS" | "connection">): void {
     this._hass = hass;
     this._ensureEntityRegistrySubscription();
     // Load if a consumer already requested and we haven't loaded yet

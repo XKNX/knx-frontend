@@ -444,7 +444,6 @@ export class KNXProjectDevicesView extends LitElement {
     return html`<div class="scope-related">
       <span class="caption">${this.knx.localize("ui.dialogs.entity_registry.related")}</span>
       <knx-data-table-related-label
-        .hass=${this.hass}
         .entities=${refs.entities}
         .exposes=${refs.exposes}
       ></knx-data-table-related-label>
@@ -503,7 +502,6 @@ export class KNXProjectDevicesView extends LitElement {
               hasRelatedRefs(related)
                 ? html`<knx-data-table-related-label
                     class="ga-related"
-                    .hass=${this.hass}
                     .entities=${related.entities}
                     .exposes=${related.exposes}
                   ></knx-data-table-related-label>`

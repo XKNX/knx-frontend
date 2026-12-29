@@ -81,7 +81,7 @@ export class ConnectionService {
   /**
    * Subscribes to KNX telegrams
    */
-  async subscribe(hass: HomeAssistant): Promise<void> {
+  async subscribe(hass: Pick<HomeAssistant, "connection">): Promise<void> {
     if (this._subscribed) {
       logger.warn("Already subscribed to telegrams");
       return;
@@ -123,7 +123,7 @@ export class ConnectionService {
   /**
    * Attempts to reconnect after a connection error
    */
-  async reconnect(hass: HomeAssistant): Promise<void> {
+  async reconnect(hass: Pick<HomeAssistant, "connection">): Promise<void> {
     this._connectionError = null;
     this._notifyConnectionChange(false); // Clear error state
     await this.subscribe(hass);

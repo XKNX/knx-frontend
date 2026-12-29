@@ -3,6 +3,7 @@ import { html, render } from "lit";
 
 import "./knx-status-page";
 import type { KnxStatusPage } from "./knx-status-page";
+import { provideLocalize } from "../../test/helpers/localize";
 
 // HA's buttons, alert and subpage need browser APIs jsdom lacks (ElementInternals,
 // the localize context); leave them undefined so they stay plain elements.
@@ -17,6 +18,9 @@ const clipboard = vi.hoisted(() => ({
 }));
 vi.mock("@ha/common/util/copy-clipboard", () => ({ copyToClipboard: clipboard.copyToClipboard }));
 vi.mock("../utils/toast", () => ({ showToast: clipboard.showToast }));
+
+// components under test take `localize` from context
+provideLocalize();
 
 describe("KnxStatusPage", () => {
   let container: HTMLElement;
@@ -37,7 +41,6 @@ describe("KnxStatusPage", () => {
   it("shows the eyebrow above the headline, then the description", async () => {
     const element = await mount(
       html`<knx-status-page
-        .hass=${{ localize: (key: string) => key } as any}
         header="KNX"
         eyebrow="Page not found"
         headline="4/0/4"
@@ -56,12 +59,7 @@ describe("KnxStatusPage", () => {
 
   it("renders the bus scene with the requested variant", async () => {
     const element = await mount(
-      html`<knx-status-page
-        .hass=${{ localize: (key: string) => key } as any}
-        header="KNX"
-        headline="Error"
-        variant="error"
-      ></knx-status-page>`,
+      html`<knx-status-page header="KNX" headline="Error" variant="error"></knx-status-page>`,
     );
     expect(element.shadowRoot?.querySelector("knx-bus-scene")?.getAttribute("variant")).toBe(
       "error",
@@ -71,7 +69,6 @@ describe("KnxStatusPage", () => {
   it("hands the rate unit to the bus scene", async () => {
     const element = await mount(
       html`<knx-status-page
-        .hass=${{ localize: (key: string) => key } as any}
         header="KNX"
         headline="4/0/4"
         rate-unit="Telegramme/s"
@@ -85,11 +82,7 @@ describe("KnxStatusPage", () => {
   describe("tapping anywhere on the page", () => {
     const pageWithButton = async () =>
       mount(
-        html`<knx-status-page
-          .hass=${{ localize: (key: string) => key } as any}
-          header="KNX"
-          headline="4/0/4"
-          description="No receiver"
+        html`<knx-status-page header="KNX" headline="4/0/4" description="No receiver"
           ><ha-button id="action">Back</ha-button></knx-status-page
         >`,
       );
@@ -119,7 +112,6 @@ describe("KnxStatusPage", () => {
     it("leaves the copy button alone", async () => {
       const element = await mount(
         html`<knx-status-page
-          .hass=${{ localize: (key: string) => key } as any}
           header="KNX"
           headline="Error"
           detail-label="Error message"
@@ -138,7 +130,6 @@ describe("KnxStatusPage", () => {
     it("shows the detail under its label, in monospace, without a copy button", async () => {
       const element = await mount(
         html`<knx-status-page
-          .hass=${{ localize: (key: string) => key } as any}
           header="KNX"
           headline="4/0/4"
           detail-label="Requested path"
@@ -154,7 +145,6 @@ describe("KnxStatusPage", () => {
     it("omits the block without a detail", async () => {
       const element = await mount(
         html`<knx-status-page
-          .hass=${{ localize: (key: string) => key } as any}
           header="KNX"
           headline="4/0/4"
           detail-label="Requested path"
@@ -166,7 +156,6 @@ describe("KnxStatusPage", () => {
     it("copies a copyable detail to the clipboard and says so", async () => {
       const element = await mount(
         html`<knx-status-page
-          .hass=${{ localize: (key: string) => key } as any}
           header="KNX"
           headline="Error"
           detail-label="Error message"
@@ -190,10 +179,7 @@ describe("KnxStatusPage", () => {
 
   it("places slotted content below the description", async () => {
     const element = await mount(
-      html`<knx-status-page
-        .hass=${{ localize: (key: string) => key } as any}
-        header="KNX"
-        headline="Error"
+      html`<knx-status-page header="KNX" headline="Error"
         ><ha-button id="action">Back</ha-button></knx-status-page
       >`,
     );

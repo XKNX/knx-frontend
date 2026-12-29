@@ -37,7 +37,7 @@ const suggestion = (
 /** Renders the suggestions of a result without the websocket request of the task. */
 const draw = (result: EntitySuggestionsResult) => {
   const view = new KNXEntitiesSuggestions();
-  view.hass = { localize: (key: string) => key, states: {} } as unknown as HomeAssistant;
+  view.hass = { localize: (key: string) => key } as unknown as HomeAssistant;
   view.knx = { localize: (key: string) => key } as unknown as KNX;
   Reflect.set(view, "_suggestionsTask", { value: result });
   const host = view.attachShadow({ mode: "open" });
@@ -231,10 +231,11 @@ describe("KNXEntitiesSuggestions", () => {
       ],
       providers: { cfg: { state: "ok" } },
     });
-    view.hass = {
-      ...view.hass,
-      states: { "light.ceiling": { attributes: { friendly_name: "Ceiling" } } },
-    } as unknown as HomeAssistant;
+    // the states of these entities are followed - of the others, only the ID is known
+    expect(view["_templateEntityIds"]).toEqual(["switch.socket", "light.ceiling"]);
+    Reflect.set(view, "_templateEntityStates", {
+      "light.ceiling": { attributes: { friendly_name: "Ceiling" } },
+    });
     update();
     const templateInfos = () =>
       [...host.querySelectorAll(".row")].map(

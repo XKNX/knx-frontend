@@ -340,7 +340,6 @@ export class KNXProjectView extends LitElement {
         template: (ga) =>
           ga.related_entities.length || ga.related_exposes.length
             ? html`<knx-data-table-related-label
-                .hass=${this.hass}
                 .entities=${ga.related_entities}
                 .exposes=${ga.related_exposes}
               ></knx-data-table-related-label>`

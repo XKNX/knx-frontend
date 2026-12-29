@@ -66,7 +66,6 @@ describe("KnxPayloadSelector", () => {
   beforeEach(() => {
     element = new KnxPayloadSelector();
     element.knx = { dptMetadata: DPT_METADATA } as any;
-    element.hass = { localize: (key: string) => key } as any;
     element.required = true;
   });
 

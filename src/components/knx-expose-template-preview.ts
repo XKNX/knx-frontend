@@ -4,9 +4,10 @@ import type { ContextType } from "@lit/context";
 import { consume } from "@ha/common/decorators/consume";
 import { customElement, property, state } from "lit/decorators";
 
-import type { HassEntityStates, UnsubscribeFunc } from "home-assistant-js-websocket";
+import type { HassEntityState, UnsubscribeFunc } from "home-assistant-js-websocket";
 
-import { connectionContext, statesContext } from "@ha/data/context";
+import { consumeEntityState } from "@ha/common/decorators/consume-context-entry";
+import { connectionContext } from "@ha/data/context";
 
 import { subscribeRenderTemplate } from "@ha/data/ws-templates";
 
@@ -36,17 +37,8 @@ export class KnxExposeTemplatePreview extends LitElement {
   private _haConnection!: ContextType<typeof connectionContext>;
 
   @state()
-  @consume({
-    context: statesContext,
-    subscribe: true,
-    transform: function (this: KnxExposeTemplatePreview, entityStates: HassEntityStates) {
-      return this.attribute
-        ? entityStates?.[this.entityId]?.attributes[this.attribute]
-        : entityStates?.[this.entityId]?.state || "";
-    },
-    watch: ["entityId", "attribute"],
-  })
-  private _stateOrAttribute?: unknown;
+  @consumeEntityState({ entityIdPath: ["entityId"] })
+  private _stateObj?: HassEntityState | null;
 
   @state()
   @consumeKnxLocalize()
@@ -68,6 +60,15 @@ export class KnxExposeTemplatePreview extends LitElement {
     this._unsubscribeTemplate();
   }
 
+  /** The `value` variable of the template: the state of the entity, or one of its attributes. */
+  private get _stateOrAttribute(): unknown {
+    return this._valueOf(this._stateObj);
+  }
+
+  private _valueOf(stateObj: HassEntityState | null | undefined): unknown {
+    return this.attribute ? stateObj?.attributes[this.attribute] : stateObj?.state || "";
+  }
+
   protected willUpdate(changedProperties: PropertyValues) {
     if (changedProperties.has("valueTemplate")) {
       this._scheduleTemplateUpdateTyping();
@@ -75,7 +76,9 @@ export class KnxExposeTemplatePreview extends LitElement {
       changedProperties.has("entityId") ||
       // to update value variable for template calculation
       changedProperties.has("attribute") ||
-      changedProperties.has("_stateOrAttribute")
+      // the entity is updated for other attributes too - only a new value needs a new result
+      (changedProperties.has("_stateObj") &&
+        this._valueOf(changedProperties.get("_stateObj")) !== this._stateOrAttribute)
     ) {
       this._rateLimitTemplateUpdate();
     }

@@ -198,7 +198,6 @@ export class KnxForm extends LitElement {
       case "knx_group_address":
         return html`
           <knx-group-address-selector
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${selectorPath}
             .required=${selector.required}
@@ -215,7 +214,6 @@ export class KnxForm extends LitElement {
         const gaPath = selector.ga_path ? pathAdd(path, selector.ga_path) : undefined;
         return html`
           <knx-payload-selector
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${selectorPath}
             .gaKey=${gaPath}
@@ -233,7 +231,6 @@ export class KnxForm extends LitElement {
         const optionsGaPath = pathAdd(path, selector.ga_path);
         return html`
           <knx-select-options-list
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${selectorPath}
             .gaKey=${optionsGaPath}
@@ -291,7 +288,6 @@ export class KnxForm extends LitElement {
       case "ha_selector":
         return html`
           <knx-selector-row
-            .hass=${this.hass}
             .key=${selectorPath}
             .selector=${selector}
             .value=${getNestedValue(this.config!, selectorPath)}

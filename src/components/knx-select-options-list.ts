@@ -14,13 +14,14 @@ import { fireEvent } from "@ha/common/dom/fire_event";
 import { clamp } from "@ha/common/number/clamp";
 import type { HaInput } from "@ha/components/input/ha-input";
 import type { NumberSelector } from "@ha/data/selector";
-import type { HomeAssistant } from "@ha/types";
 
 import "./knx-payload-selector";
 import type { PayloadConfigValue } from "./knx-payload-selector";
 import { extractValidationErrors, getValidationError } from "../utils/validation";
 import type { ErrorDescription } from "../types/entity_data";
 import type { KNX } from "../types/knx";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 export interface SelectOption extends PayloadConfigValue {
   option: string;
@@ -31,8 +32,6 @@ const MAX_PAYLOAD_LENGTH = 14;
 
 @customElement("knx-select-options-list")
 export class KnxSelectOptionsList extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
 
   @property() public key!: string;
@@ -60,6 +59,10 @@ export class KnxSelectOptionsList extends LitElement {
   @state() private _payloadLength = 1;
 
   private _lengthInitialized = false;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   protected willUpdate(changedProperties: PropertyValues): void {
     if (!this._lengthInitialized && changedProperties.has("value") && this.value?.length) {
@@ -125,7 +128,6 @@ export class KnxSelectOptionsList extends LitElement {
           ? nothing
           : html`<ha-selector
               class="payload-length"
-              .hass=${this.hass}
               .selector=${
                 {
                   number: { mode: "box", min: 0, max: MAX_PAYLOAD_LENGTH, step: 1 },
@@ -170,14 +172,13 @@ export class KnxSelectOptionsList extends LitElement {
         <ha-icon-button
           class="remove"
           .path=${mdiDelete}
-          .label=${this.knx.localize("ui.common.remove")}
+          .label=${this.localize("ui.common.remove")}
           .disabled=${!canDelete}
           data-index=${index}
           @click=${this._removeOption}
         ></ha-icon-button>
       </div>
       <knx-payload-selector
-        .hass=${this.hass}
         .knx=${this.knx}
         .key=${`${this.key}_${index}`}
         .gaKey=${this.gaKey}
@@ -213,7 +214,7 @@ export class KnxSelectOptionsList extends LitElement {
   private _emptyLocalize = (_key: string): string => "";
 
   private _localizePayload = (key: string): string =>
-    this.knx.localize(`component.knx.config_panel.selectors.knx-payload-selector.${key}`);
+    this.localize(`component.knx.config_panel.selectors.knx-payload-selector.${key}`);
 
   private _payloadLengthChanged(ev: CustomEvent<{ value: number }>): void {
     ev.stopPropagation();
@@ -270,7 +271,7 @@ export class KnxSelectOptionsList extends LitElement {
   }
 
   private _localize = (key: string): string =>
-    this.knx.localize(`component.knx.config_panel.selectors.knx-select-options-selector.${key}`);
+    this.localize(`component.knx.config_panel.selectors.knx-select-options-selector.${key}`);
 
   static styles = css`
     :host {

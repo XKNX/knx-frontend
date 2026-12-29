@@ -8,18 +8,17 @@ import "@ha/components/ha-checkbox";
 import "@ha/components/ha-selector/ha-selector";
 import "@ha/components/ha-switch";
 
-import type { HomeAssistant } from "@ha/types";
 import { getValidationError } from "../utils/validation";
 import { numberRangeHelper } from "../utils/format";
 import type { ErrorDescription } from "../types/entity_data";
 import type { KnxHaSelector } from "../types/schema";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const CLEARABLE_SELECTORS = ["area", "device_class", "state_class", "unit_of_measurement"];
 
 @customElement("knx-selector-row")
 export class KnxSelectorRow extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @property() public key!: string;
 
   @property({ attribute: false }) public selector!: KnxHaSelector;
@@ -35,6 +34,10 @@ export class KnxSelectorRow extends LitElement {
   ) => key;
 
   @state() private _enabled = true;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   private _haSelectorValue: any = null;
 
@@ -89,18 +92,18 @@ export class KnxSelectorRow extends LitElement {
 
   protected render(): TemplateResult {
     const invalid = getValidationError(this.validationErrors);
+    // localize.optional on purpose: values without a translation fall back to their label.
     const haSelector = this._optionalBooleanSelector
       ? nothing
       : html`<ha-selector
           class=${classMap({ "newline-selector": !this._inlineSelector })}
-          .hass=${this.hass}
           .selector=${this.selector.selector}
           .disabled=${!this._enabled}
           .required=${!this._optionalClearableSelector}
           .placeholder=${this.selector.placeholder}
           .value=${this._haSelectorValue}
           .context=${this.context}
-          .localizeValue=${this.hass.localize}
+          .localizeValue=${this.localize.optional}
           .helper=${this._selectorHelper}
           @value-changed=${this._valueChange}
         ></ha-selector>`;

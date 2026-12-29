@@ -8,6 +8,7 @@ import {
 } from "@mdi/js";
 
 import { consume } from "@ha/common/decorators/consume";
+import { consumeEntityStates } from "@ha/common/decorators/consume-context-entry";
 import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, nothing } from "lit";
 import { customElement, property, query, state } from "lit/decorators";
@@ -69,8 +70,6 @@ import type { KNXProject } from "../types/websocket";
 import { getPlatformStyle } from "../utils/common";
 import { takeCreatedEntity } from "../utils/created-entity";
 import { scrollDataTableRowIntoView } from "../utils/data-table-row";
-import { selectEntityStates } from "../utils/entity-states";
-import type { EntityStates } from "../utils/entity-states";
 import { dropUnavailableSelections } from "../utils/list-filters";
 import { getListSearch, setListSearch } from "../utils/list-search";
 
@@ -279,9 +278,21 @@ export class KNXEntitiesView extends LitElement {
       createGroupAddressesByEntityMap(entitiesByGroup, { ui: true, yaml: false }),
   );
 
+  private _getEntityIds = memoize((entries: EntityRegistryEntry[]): string[] =>
+    entries.map((entry) => entry.entity_id),
+  );
+
+  // protected: only read through the `entityIdPath` below
+  protected get _knxEntityIds(): string[] {
+    return this._getEntityIds(this._knx_entities);
+  }
+
   // The states of the listed entities; only replaced when one of them changes, so the rows
   // (and with them the data table) are rebuilt on relevant state updates only.
-  private _entityStates: EntityStates = {};
+  // null while the states are loading.
+  @state()
+  @consumeEntityStates({ entityIdPath: ["_knxEntityIds"] })
+  private _entityStates?: Record<string, HassEntityState> | null;
 
   private _computeRows = memoize(
     (
@@ -289,10 +300,10 @@ export class KNXEntitiesView extends LitElement {
       labels: LabelRegistryEntry[],
       groupAddressesByEntity: Record<string, EntityGroupAddresses>,
       projectData: KNXProject | null,
-      entityStates: EntityStates,
+      entityStates: Record<string, HassEntityState> | null | undefined,
     ): EntityRow[] =>
       entries.map((entry) => {
-        const entityState: HassEntityState | undefined = entityStates[entry.entity_id]; // undefined for disabled entities
+        const entityState: HassEntityState | undefined = entityStates?.[entry.entity_id]; // undefined for disabled entities
         const device = entry.device_id ? this.hass.devices[entry.device_id] : undefined;
         const areaId = entry.area_id ?? device?.area_id;
         const area = areaId ? this.hass.areas[areaId] : undefined;
@@ -663,16 +674,9 @@ export class KNXEntitiesView extends LitElement {
     ).length;
   }
 
-  protected willUpdate(changedProps: PropertyValues): void {
+  protected willUpdate(_changedProps: PropertyValues): void {
     if (!this.hasUpdated) {
       this._restoreFilters();
-    }
-    if (this.hass && (changedProps.has("hass") || changedProps.has("_knx_entities"))) {
-      this._entityStates = selectEntityStates(
-        this._knx_entities.map((entry) => entry.entity_id),
-        this.hass.states,
-        this._entityStates,
-      );
     }
   }
 

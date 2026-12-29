@@ -13,6 +13,7 @@ import { customElement, property, query, state } from "lit/decorators";
 import { consume } from "@lit/context";
 import { Task } from "@lit/task";
 import { repeat } from "lit/directives/repeat";
+import type { HassEntityState } from "home-assistant-js-websocket";
 import memoize from "memoize-one";
 
 import "@ha/layouts/hass-loading-screen";
@@ -29,6 +30,7 @@ import "@ha/components/ha-svg-icon";
 import "@ha/components/ha-tooltip";
 import type { HaTooltip } from "@ha/components/ha-tooltip";
 import "@ha/components/input/ha-input";
+import { consumeEntityStates } from "@ha/common/decorators/consume-context-entry";
 import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import type { HomeAssistant, Route } from "@ha/types";
@@ -147,6 +149,14 @@ interface RowState {
   area?: RegistryAreaOption | null;
 }
 
+/** The entities a suggestion copies its configuration from, by platform. */
+const templateEntityIdsByPlatform = (suggestion: EntitySuggestion): Record<string, unknown> => {
+  const entityIds = suggestion.metadata.template_entity_ids;
+  return typeof entityIds === "object" && entityIds !== null
+    ? (entityIds as Record<string, unknown>)
+    : {};
+};
+
 @customElement("knx-entities-suggestions")
 export class KNXEntitiesSuggestions extends LitElement {
   @property({ type: Object }) public hass!: HomeAssistant;
@@ -199,6 +209,28 @@ export class KNXEntitiesSuggestions extends LitElement {
     args: () => [this.knx.projectInfo] as const,
     task: () => getEntitySuggestions(this.hass),
   });
+
+  private _getTemplateEntityIds = memoize(
+    (suggestions: EntitySuggestion[] | undefined): string[] => [
+      ...new Set(
+        (suggestions ?? []).flatMap((suggestion) =>
+          Object.values(templateEntityIdsByPlatform(suggestion)).filter(
+            (entityId): entityId is string => typeof entityId === "string",
+          ),
+        ),
+      ),
+    ],
+  );
+
+  // protected: only read through the `entityIdPath` below
+  protected get _templateEntityIds(): string[] {
+    return this._getTemplateEntityIds(this._suggestionsTask.value?.suggestions);
+  }
+
+  // the entities named as the template of a suggestion
+  @state()
+  @consumeEntityStates({ entityIdPath: ["_templateEntityIds"] })
+  private _templateEntityStates?: Record<string, HassEntityState> | null;
 
   // areas of the building structure for the area pickers - undefined if the backend has none
   private _projectAreasTask = new Task(this, {
@@ -910,12 +942,10 @@ export class KNXEntitiesSuggestions extends LitElement {
     suggestion: EntitySuggestion,
     platform: SupportedPlatform,
   ): string | undefined {
-    const templateEntityIds = suggestion.metadata.template_entity_ids;
-    if (typeof templateEntityIds !== "object" || templateEntityIds === null) return undefined;
-    const entityId = (templateEntityIds as Record<string, unknown>)[platform];
+    const entityId = templateEntityIdsByPlatform(suggestion)[platform];
     if (typeof entityId !== "string") return undefined;
     return this.knx.localize("suggestions_template_entity", {
-      entity: this.hass.states[entityId]?.attributes.friendly_name ?? entityId,
+      entity: this._templateEntityStates?.[entityId]?.attributes.friendly_name ?? entityId,
     });
   }
 

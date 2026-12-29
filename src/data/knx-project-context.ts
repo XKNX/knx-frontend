@@ -28,7 +28,7 @@ export class KnxProjectContextProvider {
   /** Whether any consumer has requested this context. This will not be unset on unsubscribe. */
   private _requested = false;
 
-  private _hass?: HomeAssistant;
+  private _hass?: Pick<HomeAssistant, "callWS">;
 
   private _projectInfo: KNXProjectInfo | null = null;
 
@@ -49,7 +49,7 @@ export class KnxProjectContextProvider {
    * a consumer has previously requested data (`_requested`) or data has
    * already been loaded (`_provider.value`).
    */
-  public update(hass: HomeAssistant, projectInfo: KNXProjectInfo | null): void {
+  public update(hass: Pick<HomeAssistant, "callWS">, projectInfo: KNXProjectInfo | null): void {
     this._hass = hass;
     if (!projectInfo) {
       this._projectInfo = null;

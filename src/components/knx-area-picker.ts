@@ -64,7 +64,8 @@ export class KnxAreaPicker extends LitElement {
       floors: HomeAssistant["floors"],
       projectAreas: ProjectArea[],
     ): PickerComboBoxItem[] => [
-      ...getAreas(areas, floors, this.hass.devices, this.hass.entities, this.hass.states),
+      // no entity states: they are only read to filter the areas by their entities
+      ...getAreas(areas, floors, this.hass.devices, this.hass.entities, {}),
       ...projectAreas
         // existing ones are listed as Home Assistant areas - once Home Assistant lists them
         .filter((area) => !area.area_id || !areas[area.area_id])

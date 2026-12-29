@@ -95,7 +95,7 @@ class KnxDevicePicker extends LitElement {
   );
 
   private async _addDevice(device: DeviceRegistryEntry) {
-    const knxDevicesList = knxDevices(this.hass);
+    const knxDevicesList = knxDevices(this.hass.devices);
     const deviceEntries = [...knxDevicesList, device];
     this._allDevices = this._getDevices(deviceEntries, this.hass.areas);
     await this.updateComplete;
@@ -115,7 +115,7 @@ class KnxDevicePicker extends LitElement {
   protected updated(changedProps: PropertyValues) {
     if ((!this._init && this.hass) || (this._init && changedProps.has("_opened") && this._opened)) {
       this._init = true;
-      this._allDevices = this._getDevices(knxDevices(this.hass), this.hass.areas);
+      this._allDevices = this._getDevices(knxDevices(this.hass.devices), this.hass.areas);
       const deviceId = this.value
         ? this._allDevices.find((d) => d.identifier === this.value)?.id
         : undefined;

@@ -7,6 +7,7 @@ import { fullEntitiesContext } from "@ha/data/context";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { LazyContextProvider } from "@ha/state/lazy-context-provider";
 
+import { provideEntityStates } from "../../test/helpers/entity-states";
 import { createMockHass } from "../../test/helpers/mock-hass";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { exposeGroupsContext } from "../data/knx-expose-groups-context";
@@ -68,15 +69,15 @@ const createHass = (overrides: Record<string, unknown> = {}) =>
   ({
     ...createMockHass(),
     config: { state: "RUNNING" },
-    states,
     devices: {},
     areas: {},
     ...overrides,
   }) as any;
 
-const openView = async ({ narrow = false, hass = createHass() } = {}) => {
+const openView = async ({ narrow = false, hass = createHass(), statesLoaded = true } = {}) => {
   const host = new ContextHost();
   host.registry.setConnection({} as Connection);
+  const entityStates = provideEntityStates(host, statesLoaded ? states : undefined);
   const view = new KNXExposeView();
   view.hass = hass;
   // the real localize: hass has none of the texts, like an older Home Assistant
@@ -95,7 +96,7 @@ const openView = async ({ narrow = false, hass = createHass() } = {}) => {
     render(table().columns[column].template(row(entityId)), container);
     return container;
   };
-  return { host, view, row, cell };
+  return { host, view, entityStates, row, cell };
 };
 
 const openLoadedView = async (options?: Parameters<typeof openView>[0]) => {
@@ -154,19 +155,30 @@ describe("KNXExposeView missing entity", () => {
   });
 
   it("clears the warning when the entity gets a state or a registry entry", async () => {
-    const { host, view, row } = await openLoadedView();
-    const entityState = { entity_id: "light.gone", state: "on", attributes: {} };
-    view.hass = createHass({ states: { ...states, "light.gone": entityState } });
+    const { host, view, entityStates, row } = await openLoadedView();
+    entityStates.set({ ...states, "light.gone": { state: "on" } });
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(false);
 
-    view.hass = createHass();
+    entityStates.set(states);
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(true);
 
     host.setRegistry([...registry, { id: "2", entity_id: "light.gone" }]);
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(false);
+  });
+
+  it("waits for the entity states", async () => {
+    const { host, view, entityStates, row } = await openView({ statesLoaded: false });
+    host.setRegistry(registry);
+    host.groups.setValue(exposeGroups("light.gone"));
+    await view.updateComplete;
+    expect(row("light.gone").missing).toBe(false);
+
+    entityStates.set(states);
+    await view.updateComplete;
+    expect(row("light.gone").missing).toBe(true);
   });
 
   it("waits for the entity registry and the start of Home Assistant", async () => {

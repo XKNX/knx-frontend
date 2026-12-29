@@ -8,7 +8,6 @@ import memoize from "memoize-one";
 
 import "@ha/components/ha-icon-button";
 import "@ha/components/ha-svg-icon";
-import type { HomeAssistant } from "@ha/types";
 import { fireEvent } from "@ha/common/dom/fire_event";
 
 import "./knx-dpt-option-selector";
@@ -43,8 +42,6 @@ export class GroupAddressSelector extends LitElement {
   private _groupAddressUsage?: GroupAddressUsageMap;
 
   // optional - for the state icons of entities also using a group address
-  @property({ attribute: false }) public hass?: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
 
   @property() public label?: string;
@@ -501,7 +498,6 @@ export class GroupAddressSelector extends LitElement {
       <ha-svg-icon .path=${mdiInformationOutline}></ha-svg-icon>
       <span>${this._baseTranslation("used_by")}</span>
       <knx-data-table-related-label
-        .hass=${this.hass}
         .entities=${usage.entities}
         .exposes=${usage.exposes}
       ></knx-data-table-related-label>

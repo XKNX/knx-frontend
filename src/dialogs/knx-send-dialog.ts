@@ -94,7 +94,6 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
         ></ha-markdown>
         <knx-group-address-selector
           autofocus
-          .hass=${this.hass}
           .knx=${this.knx}
           .label=${this.knx.localize("component.knx.config_panel.common.group_address")}
           .key=${"ga"}
@@ -109,7 +108,6 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
           @value-changed=${this._selectorChanged}
         ></knx-group-address-selector>
         <knx-payload-selector
-          .hass=${this.hass}
           .knx=${this.knx}
           .key=${"data"}
           .dpt=${this._data.ga?.dpt}
@@ -119,7 +117,6 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
           @value-changed=${this._selectorChanged}
         ></knx-payload-selector>
         <knx-selector-row
-          .hass=${this.hass}
           .key=${"response"}
           .selector=${
             {
