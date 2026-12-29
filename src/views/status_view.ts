@@ -1,13 +1,15 @@
 import type { CSSResultGroup } from "lit";
 import { css, LitElement } from "lit";
-import { property } from "lit/decorators";
+import { property, state } from "lit/decorators";
 
 import "@ha/components/ha-button";
 import { goBack, navigate } from "@ha/common/navigate";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { Route } from "@ha/types";
 
 import "../components/knx-status-page";
 import { BASE_URL } from "../knx-router";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 import type { KNX } from "../types/knx";
 
 /**
@@ -18,9 +20,9 @@ import type { KNX } from "../types/knx";
  * actions the status pages share: a step back and the panel dashboard.
  */
 export abstract class KnxStatusView extends LitElement {
-  // Not read here: the views render local translation keys with `knx.localize`,
-  // and the `hass` updates are what rerenders them on a language change.
-  @property({ attribute: false }) public hass!: HomeAssistant;
+  @state()
+  @consumeKnxLocalize()
+  protected localize!: KnxLocalizeFunc;
 
   @property({ attribute: false }) public knx!: KNX;
 

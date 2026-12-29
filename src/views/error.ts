@@ -22,29 +22,28 @@ const ISSUES_URL = "https://github.com/XKNX/knx-integration/issues";
 @customElement("knx-error")
 export class KNXError extends KnxStatusView {
   protected render(): TemplateResult {
-    const message =
-      mainWindow.history.state?.message ?? this.knx.localize("ui.common.unknown_error");
+    const message = mainWindow.history.state?.message ?? this.localize("ui.common.unknown_error");
     return html`
       <knx-status-page
         .narrow=${this.narrow}
         header="KNX"
         variant="error"
-        .eyebrow=${this.knx.localize("error_eyebrow")}
-        .rateUnit=${this.knx.localize("status_rate_unit")}
-        .headline=${this.knx.localize("error_headline")}
-        .description=${this.knx.localize("error_description")}
-        .detailLabel=${this.knx.localize("error_message")}
+        .eyebrow=${this.localize("error_eyebrow")}
+        .rateUnit=${this.localize("status_rate_unit")}
+        .headline=${this.localize("error_headline")}
+        .description=${this.localize("error_description")}
+        .detailLabel=${this.localize("error_message")}
         .detail=${message}
         copyable
       >
         <ha-button appearance="filled" size="s" @click=${this._retry}>
-          ${this.knx.localize("status_try_again")}
+          ${this.localize("status_try_again")}
         </ha-button>
         <ha-button appearance="plain" size="s" @click=${this._goToDashboard}>
-          ${this.knx.localize("status_go_to_dashboard")}
+          ${this.localize("status_go_to_dashboard")}
         </ha-button>
         <ha-button appearance="plain" size="s" href=${ISSUES_URL} target="_blank" rel="noreferrer">
-          ${this.knx.localize("error_report")}
+          ${this.localize("error_report")}
         </ha-button>
       </knx-status-page>
     `;

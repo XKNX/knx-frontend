@@ -12,10 +12,6 @@ const languages = {
 };
 const DEFAULT_LANGUAGE = "en";
 const logger = new KNXLogger("localize");
-const warnings: { language: string[]; sting: Record<string, string[]> } = {
-  language: [],
-  sting: {},
-};
 
 const _localizationCache = {};
 
@@ -25,66 +21,37 @@ export type LocalKnxKey = keyof typeof en;
 /** Keys accepted by `knx.localize`: Core and HA frontend keys, or local panel keys. */
 export type KnxLocalizeKey = LocalizeKeys | LocalKnxKey;
 
-/** HA `localize` that reports missing keys, with `optional` for lookups that may miss. */
-export type KnxLocalizeFunc = LocalizeFunc & {
+/**
+ * `localize` of the panel: resolves Core, HA frontend and local panel keys, and reports
+ * missing ones. `optional` is for lookups that may miss.
+ */
+export type KnxLocalizeFunc = LocalizeFunc<KnxLocalizeKey> & {
   /** Plain HA lookup: returns an empty string for missing keys, without logging. */
   optional: LocalizeFunc;
 };
 
-// Keys provided by Core (backend translations) or the HA frontend; never defined locally.
-// The HA frontend prefixes are the root keys of its `src/translations/en.json`.
-const HASS_KEY_PREFIXES = [
-  "component.",
-  "config_entry.",
-  "groups.",
-  "landing-page.",
-  "panel.",
-  "state.",
-  "state_badge.",
-  "ui.",
-];
+/** What the panel's `localize` is built from - `hass` or HA's internationalization context. */
+type LocalizeSource = Pick<HomeAssistant, "localize"> & Partial<Pick<HomeAssistant, "language">>;
 
 const reportMissingKey = (key: string, language?: string): string => {
   logger.error(`Translation problem with '${key}'${language ? ` for '${language}'` : ""}`);
   return key;
 };
 
-/**
- * Wraps HA's `localize` so that missing keys are logged and rendered as the key
- * instead of silently returning an empty string.
- */
-export const withMissingKeyReporting = (haLocalize: LocalizeFunc): KnxLocalizeFunc =>
-  Object.assign(
-    ((key, values) => haLocalize(key, values) || reportMissingKey(key)) as LocalizeFunc,
-    { optional: haLocalize },
-  );
-
-export function localize(
-  hass: HomeAssistant,
-  key: KnxLocalizeKey,
-  replace?: Record<string, any>,
-): string {
-  if (HASS_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))) {
-    return hass.localize(key as LocalizeKeys, replace) || reportMissingKey(key, hass.language);
-  }
-
-  let lang = (hass.language || localStorage.getItem("selectedLanguage") || DEFAULT_LANGUAGE)
+/** The language of the local translation files to use for a Home Assistant language. */
+const localLanguage = (language: string | undefined): keyof typeof languages => {
+  const lang = (language || localStorage.getItem("selectedLanguage") || DEFAULT_LANGUAGE)
     .replace(/['"]+/g, "")
     .replace("-", "_");
+  return lang in languages ? (lang as keyof typeof languages) : DEFAULT_LANGUAGE;
+};
 
-  if (!languages[lang]) {
-    if (!warnings.language?.includes(lang)) {
-      warnings.language.push(lang);
-    }
-    lang = DEFAULT_LANGUAGE;
-  }
-
-  const translatedValue = languages[lang]?.[key] || languages[DEFAULT_LANGUAGE][key];
-
-  if (!translatedValue) {
-    return hass.localize(key as LocalizeKeys, replace) || reportMissingKey(key, lang);
-  }
-
+const formatLocal = (
+  key: string,
+  translatedValue: string,
+  lang: string,
+  replace?: Record<string, any>,
+): string => {
   const messageKey = key + translatedValue;
 
   let translatedMessage = _localizationCache[messageKey] as IntlMessageFormat | undefined;
@@ -105,4 +72,51 @@ export function localize(
     logger.warn(`Translation problem with '${key}' for '${lang}'`);
     return key;
   }
-}
+};
+
+const createKnxLocalize = (
+  haLocalize: LocalizeFunc,
+  language: string | undefined,
+): KnxLocalizeFunc => {
+  // resolved once per function, not for every lookup
+  const lang = localLanguage(language);
+  const knxLocalize: LocalizeFunc<KnxLocalizeKey> = (key, replace) => {
+    // Keys that are not in the local files belong to Core or the HA frontend.
+    const translatedValue: string | undefined =
+      languages[lang][key] || languages[DEFAULT_LANGUAGE][key];
+    return translatedValue
+      ? formatLocal(key, translatedValue, lang, replace)
+      : haLocalize(key as LocalizeKeys, replace) || reportMissingKey(key, language ?? lang);
+  };
+  return Object.assign(knxLocalize, { optional: haLocalize });
+};
+
+const knxLocalizeFuncs = new WeakMap<
+  LocalizeFunc,
+  { language: string | undefined; localize: KnxLocalizeFunc }
+>();
+
+/**
+ * The panel's `localize` for a `hass` object or HA's internationalization context.
+ *
+ * Returns the same function until Home Assistant's `localize` or the language changes,
+ * so components that consume it rerender only then.
+ */
+export const getKnxLocalize = ({
+  localize: haLocalize,
+  language,
+}: LocalizeSource): KnxLocalizeFunc => {
+  const cached = knxLocalizeFuncs.get(haLocalize);
+  if (cached && cached.language === language) {
+    return cached.localize;
+  }
+  const knxLocalize = createKnxLocalize(haLocalize, language);
+  knxLocalizeFuncs.set(haLocalize, { language, localize: knxLocalize });
+  return knxLocalize;
+};
+
+export const localize = (
+  hass: LocalizeSource,
+  key: KnxLocalizeKey,
+  replace?: Record<string, any>,
+): string => getKnxLocalize(hass)(key, replace);

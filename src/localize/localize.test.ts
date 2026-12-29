@@ -23,7 +23,7 @@ describe("localize", () => {
     "ui.common.name",
     "panel.notfound",
     "state.default.unknown",
-  ])("passes %s directly to hass.localize", (key) => {
+  ])("passes %s on to hass.localize", (key) => {
     const hass = createMockHass({ translations: { [key]: "Translated {value}" } });
 
     expect(localize(hass, key as KnxLocalizeKey, { value: "1" })).toBe("Translated 1");
