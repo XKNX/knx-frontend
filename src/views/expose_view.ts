@@ -10,6 +10,7 @@ import {
 import type { PropertyValues, TemplateResult } from "lit";
 import { LitElement, html, nothing } from "lit";
 import { consume } from "@ha/common/decorators/consume";
+import { consumeEntityStates } from "@ha/common/decorators/consume-context-entry";
 import { customElement, property, state } from "lit/decorators";
 import { storage } from "@ha/common/decorators/storage";
 
@@ -55,8 +56,6 @@ import type { KNX } from "../types/knx";
 import type { KNXProject } from "../types/websocket";
 import type { Config as ListFilterConfig } from "../components/data-table/filter/knx-list-filter";
 import { getPlatformStyle } from "../utils/common";
-import { selectEntityStates } from "../utils/entity-states";
-import type { EntityStates } from "../utils/entity-states";
 import { dropUnavailableSelections } from "../utils/list-filters";
 import { getListSearch, setListSearch } from "../utils/list-search";
 import type { SupportedPlatform } from "../types/entity_data";
@@ -174,22 +173,34 @@ export class KNXExposeView extends LitElement {
     narrow?: { columnOrder?: string[]; hiddenColumns?: string[] };
   };
 
+  private _getEntityIds = memoize((entries: ExposedEntity[]): string[] =>
+    entries.map((entry) => entry.entity_id),
+  );
+
+  // protected: only read through the `entityIdPath` below
+  protected get _exposedEntityIds(): string[] {
+    return this._getEntityIds(this._exposes);
+  }
+
   // The states of the listed entities; only replaced when one of them changes, so the rows
   // (and with them the data table) are rebuilt on relevant state updates only.
-  private _entityStates: EntityStates = {};
+  // null while the states are loading.
+  @state()
+  @consumeEntityStates({ entityIdPath: ["_exposedEntityIds"] })
+  private _entityStates?: Record<string, HassEntityState> | null;
 
   private _computeRows = memoize(
     (
       entries: ExposedEntity[],
       projectData: KNXProject | null,
-      entityStates: EntityStates,
+      entityStates: Record<string, HassEntityState> | null | undefined,
       uiExposeGroups: Record<string, string[]>,
       entityRegistry: EntityRegistryEntry[] | undefined,
       coreState: HassConfig["state"],
     ): EntityRow[] =>
       entries.map((entry) => {
         const groupAddresses = uiExposeGroups[entry.entity_id] ?? [];
-        const entityState: HassEntityState | undefined = entityStates[entry.entity_id]; // undefined for disabled entities
+        const entityState: HassEntityState | undefined = entityStates?.[entry.entity_id]; // undefined for disabled entities
         const device = entry.device_id ? this.hass.devices[entry.device_id] : undefined;
         const areaId = entry.area_id ?? device?.area_id;
         const area = areaId ? this.hass.areas[areaId] : undefined;
@@ -207,7 +218,12 @@ export class KNXExposeView extends LitElement {
           device_name: device?.name_by_user ?? device?.name ?? "",
           area_name: area?.name ?? "",
           disabled: !!entry.disabled_by,
-          missing: isMissingEntity(entry.entity_id, entityState, entityRegistry, coreState),
+          missing: isMissingEntity(
+            entry.entity_id,
+            entityStates ? entityState : null,
+            entityRegistry,
+            coreState,
+          ),
           domain: domainName,
           group_addresses: groupAddresses,
           // matched by index with group_addresses
@@ -547,18 +563,6 @@ export class KNXExposeView extends LitElement {
     if (_changedProperties.has("_exposeGroupsCtx") && this._exposeGroupsCtx?.error) {
       navigateToError(this._exposeGroupsCtx.error);
     }
-  }
-
-  protected update(changedProperties: PropertyValues): void {
-    // not in willUpdate: `_exposes` follows new expose groups only after it
-    if (this.hass && (changedProperties.has("hass") || changedProperties.has("_exposes"))) {
-      this._entityStates = selectEntityStates(
-        this._exposes.map((entry) => entry.entity_id),
-        this.hass.states,
-        this._entityStates,
-      );
-    }
-    super.update(changedProperties);
   }
 
   protected render(): TemplateResult | typeof nothing {

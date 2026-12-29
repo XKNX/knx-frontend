@@ -181,7 +181,14 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
   @state()
   @consumeEntityState({ entityIdPath: ["_entityId"] })
-  private _stateObj?: HassEntityState;
+  private _stateObj?: HassEntityState | null;
+
+  /** The entity of the `copy` URL parameter, whose expose options are taken over. */
+  @state() private _copyFromEntityId?: string;
+
+  @state()
+  @consumeEntityState({ entityIdPath: ["_copyFromEntityId"] })
+  private _copyFromStateObj?: HassEntityState | null;
 
   /** undefined until loaded */
   @state()
@@ -233,6 +240,8 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   protected willUpdate(changedProperties: PropertyValues<this>) {
     super.willUpdate(changedProperties); // unsaved changes listeners are handled by the mixin
     if (changedProperties.has("route")) {
+      this._copyFromEntityId =
+        new URLSearchParams(mainWindow.location.search).get("copy") ?? undefined;
       const intent = this.route.prefix.split("/").slice(-1)[0];
       if (intent === "create" || intent === "edit") {
         this._intent = intent;
@@ -302,8 +311,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   }
 
   private _renderEntityPicker(): TemplateResult {
-    const urlParams = new URLSearchParams(mainWindow.location.search);
-    const copyFrom = urlParams.get("copy");
+    const copyFrom = this._copyFromEntityId;
 
     return html`
       <hass-subpage
@@ -329,7 +337,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             copyFrom
               ? html` <ha-alert alert-type="info">
                   ${this.knx.localize("component.knx.config_panel.expose.create.copy_info", {
-                    entity_name: this.hass.states[copyFrom]?.attributes.friendly_name ?? "?",
+                    entity_name: this._copyFromStateObj?.attributes.friendly_name ?? "?",
                     entity_id: copyFrom,
                   })}
                 </ha-alert>`
@@ -428,14 +436,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
   private _renderMissingEntityAlert(): TemplateResult | typeof nothing {
     const entityId = this._entityId!;
-    if (
-      !isMissingEntity(
-        entityId,
-        this.hass.states[entityId],
-        this._entityRegistry,
-        this.hass.config.state,
-      )
-    ) {
+    if (!isMissingEntity(entityId, this._stateObj, this._entityRegistry, this.hass.config.state)) {
       return nothing;
     }
     return html`

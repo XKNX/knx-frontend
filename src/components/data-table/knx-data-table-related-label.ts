@@ -14,9 +14,9 @@ import "@ha/components/ha-label";
 import "@ha/components/ha-state-icon";
 import "@ha/components/ha-svg-icon";
 
+import { consumeEntityStates } from "@ha/common/decorators/consume-context-entry";
 import { navigate } from "@ha/common/navigate";
 import { stopPropagation } from "@ha/common/dom/stop_propagation";
-import type { HomeAssistant } from "@ha/types";
 
 import type { RelatedExpose } from "../../data/exposes-by-group";
 import type { RelatedEntity } from "../../data/knx-entities-by-group-context";
@@ -29,11 +29,21 @@ const exposeKey = (expose: RelatedExpose): string =>
 
 @customElement("knx-data-table-related-label")
 class KnxDataTableRelatedLabel extends LitElement {
-  @property({ attribute: false }) public hass?: HomeAssistant;
-
   @property({ attribute: false }) public entities: RelatedEntity[] = [];
 
   @property({ attribute: false }) public exposes: RelatedExpose[] = [];
+
+  /**
+   * The entities an icon is derived from. A disabled entity has no state object.
+   * Protected: only read through the `entityIdPath` below.
+   */
+  protected get _iconEntityIds(): string[] {
+    return this.entities.filter((entity) => !entity.disabled).map((entity) => entity.entity_id);
+  }
+
+  @state()
+  @consumeEntityStates({ entityIdPath: ["_iconEntityIds"] })
+  private _entityStates?: Record<string, HassEntityState> | null;
 
   @state()
   @consumeKnxLocalize()
@@ -156,11 +166,10 @@ class KnxDataTableRelatedLabel extends LitElement {
   }
 
   private _renderEntityIcon(entity: RelatedEntity): TemplateResult {
-    // a disabled entity has no state object to derive an icon from
     if (entity.disabled) {
       return html`<ha-svg-icon slot="icon" .path=${mdiInformationOffOutline}></ha-svg-icon>`;
     }
-    const stateObj: HassEntityState | undefined = this.hass?.states[entity.entity_id];
+    const stateObj: HassEntityState | undefined = this._entityStates?.[entity.entity_id];
     return html`<ha-state-icon slot="icon" .stateObj=${stateObj}></ha-state-icon>`;
   }
 

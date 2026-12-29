@@ -146,7 +146,6 @@ describe("KNXEntitiesView filters and search", () => {
     Reflect.set(view, "_createdEntityId", takeCreatedEntity());
     view.hass = {
       ...createMockHass(),
-      states: {},
       areas: { kitchen: { name: "Kitchen" }, office: { name: "Office" } },
       devices: { "dev-1": { name: "Device 1" }, "dev-2": { name: "Device 2" } },
     } as any;
@@ -158,7 +157,7 @@ describe("KNXEntitiesView filters and search", () => {
     Reflect.set(view, "_knx_entities", rows);
     // the first update enables HA's storage setter
     Reflect.set(view, "__initialized", true);
-    view["willUpdate"](new Map([["hass", undefined]]));
+    view["willUpdate"](new Map());
 
     const host = document.createElement("div");
     const update = () => render(view["render"](), host, { host: view });

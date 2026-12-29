@@ -297,7 +297,6 @@ export class GroupMonitorTelegramInfoDialog
                         ${this.knx.localize("ui.dialogs.entity_registry.related")}
                       </div>
                       <knx-data-table-related-label
-                        .hass=${this.hass}
                         .entities=${relatedEntities}
                         .exposes=${relatedExposes}
                       ></knx-data-table-related-label>

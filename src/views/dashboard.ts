@@ -12,8 +12,11 @@ import {
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators";
 import { map } from "lit/directives/map";
+import type { HassEntityState } from "home-assistant-js-websocket";
+import memoize from "memoize-one";
 import { ConnectionSubscriptionController } from "@ha/data/connection-subscription-controller";
 
+import { consumeEntityState } from "@ha/common/decorators/consume-context-entry";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import "@ha/components/ha-card";
 import "@ha/components/ha-icon-button";
@@ -74,6 +77,43 @@ export class KnxDashboard extends LitElement {
   @property({ type: Boolean }) public narrow = false;
 
   @state() private _configEntryState: ConfigEntry["state"] | "unknown" = "unknown";
+
+  @state()
+  @consumeEntityState({ entityIdPath: ["_interface", "connectionSensorId"] })
+  private _connectionSensor?: HassEntityState | null;
+
+  @state()
+  @consumeEntityState({ entityIdPath: ["_interface", "addressSensorId"] })
+  private _addressSensor?: HassEntityState | null;
+
+  /** The interface device of the config entry and the entity IDs of its status sensors. */
+  private _getInterface = memoize(
+    (_devices: HomeAssistant["devices"], entities: HomeAssistant["entities"], entryId: string) => {
+      const device = deviceFromIdentifier(this.hass, `_${entryId}_interface`);
+      const sensorId = (translationKey: string): string | undefined =>
+        Object.values(entities).find(
+          (entity) =>
+            entity.platform === "knx" &&
+            entity.device_id === device?.id &&
+            entity.translation_key === translationKey,
+        )?.entity_id;
+      return {
+        device,
+        connectionSensorId: sensorId("connected_since"),
+        addressSensorId: sensorId("individual_address"),
+      };
+    },
+  );
+
+  private get _interface() {
+    // read by the state decorators above as soon as the dashboard is connected
+    if (!this.hass || !this.knx) return undefined;
+    return this._getInterface(
+      this.hass.devices,
+      this.hass.entities,
+      this.knx.config_entry.entry_id,
+    );
+  }
 
   constructor() {
     super();
@@ -182,22 +222,10 @@ export class KnxDashboard extends LitElement {
   }
 
   protected render() {
-    const interfaceDevice = deviceFromIdentifier(
-      this.hass,
-      `_${this.knx.config_entry.entry_id}_interface`,
-    );
-    const interfaceEntities = Object.values(this.hass.entities).filter(
-      (entity) => entity.platform === "knx" && entity.device_id === interfaceDevice?.id,
-    );
-    const connectionSensor = interfaceEntities.find(
-      (entity) => entity.translation_key === "connected_since",
-    );
-    const sensorState = connectionSensor
-      ? this.hass.states[connectionSensor.entity_id]?.state
-      : undefined;
+    const interfaceDevice = this._interface?.device;
     const status = getConnectionStatus(
       this._configEntryState === "unknown" ? this.knx.config_entry.state : this._configEntryState,
-      sensorState,
+      this._connectionSensor?.state,
     );
     const statusIcon =
       status === "connected"
@@ -205,10 +233,7 @@ export class KnxDashboard extends LitElement {
         : status === "disconnected"
           ? mdiCloseCircleOutline
           : mdiAlertCircleOutline;
-    const addressSensor = interfaceEntities.find(
-      (entity) => entity.translation_key === "individual_address",
-    );
-    const address = addressSensor ? this.hass.states[addressSensor.entity_id]?.state : undefined;
+    const address = this._addressSensor?.state;
     const hasAddress =
       status === "connected" &&
       address &&

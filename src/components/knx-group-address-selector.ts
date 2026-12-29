@@ -501,7 +501,6 @@ export class GroupAddressSelector extends LitElement {
       <ha-svg-icon .path=${mdiInformationOutline}></ha-svg-icon>
       <span>${this._baseTranslation("used_by")}</span>
       <knx-data-table-related-label
-        .hass=${this.hass}
         .entities=${usage.entities}
         .exposes=${usage.exposes}
       ></knx-data-table-related-label>
