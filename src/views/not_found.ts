@@ -20,7 +20,6 @@ export class KnxNotFound extends KnxStatusView {
   protected render(): TemplateResult {
     return html`
       <knx-status-page
-        .hass=${this.hass}
         .narrow=${this.narrow}
         header="KNX"
         headline="4/0/4"

@@ -12,7 +12,6 @@ import { conditionalClamp } from "@ha/common/number/clamp";
 import { deepEqual } from "@ha/common/util/deep-equal";
 import type { HaInput } from "@ha/components/input/ha-input";
 import type { NumberSelector, SelectSelector, StringSelector } from "@ha/data/selector";
-import type { HomeAssistant } from "@ha/types";
 import type { ControlSelectOption } from "@ha/components/ha-control-select";
 
 import { getValidationError } from "../utils/validation";
@@ -24,6 +23,8 @@ import type { DPTComplexFieldSchema, DPTMetadata } from "../types/websocket";
 import { KNXLogger } from "../tools/knx-logger";
 import "./knx-selector-row";
 import type { KnxHaSelector } from "../types/schema";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("knx-payload-selector");
 
@@ -35,8 +36,6 @@ export interface PayloadConfigValue {
 
 @customElement("knx-payload-selector")
 export class KnxPayloadSelector extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
 
   @property() public key!: string;
@@ -61,6 +60,10 @@ export class KnxPayloadSelector extends LitElement {
   @property({ attribute: false }) public localizeFunction: (key: string) => string = (
     key: string,
   ) => key;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @state() private _mode: "typed" | "raw" = "raw";
 
@@ -99,11 +102,6 @@ export class KnxPayloadSelector extends LitElement {
       this._handleGroupAddressChanged as EventListener,
     );
     super.disconnectedCallback();
-  }
-
-  shouldUpdate(changedProperties: Map<string, any>) {
-    // Omit rerender when only hass changed
-    return !(changedProperties.has("hass") && changedProperties.size === 1);
   }
 
   protected willUpdate(changedProperties: PropertyValues): void {
@@ -341,7 +339,6 @@ export class KnxPayloadSelector extends LitElement {
         },
       };
       return html`<ha-selector
-        .hass=${this.hass}
         .selector=${numberSelector}
         .helper=${numberRangeHelper(dptMeta.min, dptMeta.max)}
         .value=${typeof this._typedValue === "number" ? this._typedValue : undefined}
@@ -352,7 +349,6 @@ export class KnxPayloadSelector extends LitElement {
     if (dptMeta.dpt_class === "string") {
       const textSelector: StringSelector = { text: {} };
       return html`<ha-selector
-        .hass=${this.hass}
         .selector=${textSelector}
         .value=${typeof this._typedValue === "string" ? this._typedValue : undefined}
         @value-changed=${this._typedValueChanged}
@@ -383,7 +379,6 @@ export class KnxPayloadSelector extends LitElement {
         select: { options: enumOptions, mode: "dropdown" },
       };
       return html`<ha-selector
-        .hass=${this.hass}
         .selector=${selectSelector}
         .value=${this._typedValue}
         @value-changed=${this._typedValueChanged}
@@ -457,7 +452,6 @@ export class KnxPayloadSelector extends LitElement {
       ${schema.map(
         (field) => html`
           <knx-selector-row
-            .hass=${this.hass}
             .key=${field.name}
             .selector=${this._fieldToKnxHaSelector(field)}
             .value=${currentValue[field.name]}
@@ -525,7 +519,6 @@ export class KnxPayloadSelector extends LitElement {
     return html`
       <div class="raw-grid">
         <ha-selector
-          .hass=${this.hass}
           .selector=${rawLengthSelector}
           .label=${this._localizeSelector("raw_length")}
           .helper=${`${numberRangeHelper(0, maxLength)} ${this._localizeSelector("raw_length_description")}`}
@@ -746,7 +739,7 @@ export class KnxPayloadSelector extends LitElement {
   };
 
   private _localizeSelector = (key: string): string =>
-    this.knx.localize(`component.knx.config_panel.selectors.knx-payload-selector.${key}`);
+    this.localize(`component.knx.config_panel.selectors.knx-payload-selector.${key}`);
 
   static styles = css`
     :host {

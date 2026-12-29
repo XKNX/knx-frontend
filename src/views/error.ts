@@ -26,7 +26,6 @@ export class KNXError extends KnxStatusView {
       mainWindow.history.state?.message ?? this.knx.localize("ui.common.unknown_error");
     return html`
       <knx-status-page
-        .hass=${this.hass}
         .narrow=${this.narrow}
         header="KNX"
         variant="error"

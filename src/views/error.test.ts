@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { KNXError } from "./error";
+import { provideLocalize } from "../../test/helpers/localize";
 
 // HA's button, alert and subpage need browser APIs jsdom lacks (ElementInternals,
 // the localize context); leave them undefined so they stay plain elements.
@@ -25,6 +26,9 @@ const fakeMainWindow = vi.hoisted(() => ({
   document: { title: "" },
 }));
 vi.mock("@ha/common/dom/get_main_window", () => ({ mainWindow: fakeMainWindow }));
+
+// knx-status-page takes `localize` from context
+provideLocalize();
 
 describe("KNXError", () => {
   let element: KNXError;

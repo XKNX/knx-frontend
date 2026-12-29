@@ -18,6 +18,8 @@ import type { KNX } from "../types/knx";
  * actions the status pages share: a step back and the panel dashboard.
  */
 export abstract class KnxStatusView extends LitElement {
+  // Not read here: the views render local translation keys with `knx.localize`,
+  // and the `hass` updates are what rerenders them on a language change.
   @property({ attribute: false }) public hass!: HomeAssistant;
 
   @property({ attribute: false }) public knx!: KNX;

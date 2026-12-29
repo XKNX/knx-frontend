@@ -709,7 +709,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           }
           <knx-group-address-selector
             data-idx=${idx}
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${"ga"}
             .options=${GA_SELECTOR_OPTIONS}
@@ -726,7 +725,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           >
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"default"}
               .selector=${DEFAULT_SELECTOR}
               .value=${option.default ?? undefined}
@@ -736,7 +734,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             ></knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"value_template"}
               .selector=${VALUE_TEMPLATE_SELECTOR}
               .value=${option.value_template}
@@ -752,7 +749,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             </knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"cooldown"}
               .selector=${COOLDOWN_SELECTOR}
               .value=${option.cooldown}
@@ -762,7 +758,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             ></knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"send_on_init"}
               .selector=${SEND_ON_INIT_SELECTOR}
               .value=${option.send_on_init}
@@ -772,7 +767,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             ></knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"periodic_send"}
               .selector=${PERIODIC_SEND_SELECTOR}
               .value=${option.periodic_send}
@@ -782,7 +776,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             ></knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"respond_to_read"}
               .selector=${RESPOND_TO_READ_SELECTOR}
               .value=${option.respond_to_read}

@@ -7,6 +7,7 @@ import type { KnxLocalizeKey } from "./localize/localize";
 import { localize } from "./localize/localize";
 import type { KNX } from "./types/knx";
 import type { KnxStatusView } from "./views/status_view";
+import { provideLocalize } from "../test/helpers/localize";
 import "./views/entities_router";
 import "./views/expose_router";
 
@@ -18,6 +19,9 @@ vi.mock("@ha/common/navigate", () => ({
 vi.mock("@ha/components/ha-button", () => ({}));
 vi.mock("@ha/components/ha-icon-button", () => ({}));
 vi.mock("@ha/layouts/hass-subpage", () => ({}));
+
+// knx-status-page takes `localize` from context
+provideLocalize();
 
 const routerAt = (tag: string, prefix: string, path: string) => {
   const router = document.createElement(tag) as KnxRouter;
