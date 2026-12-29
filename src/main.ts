@@ -45,6 +45,9 @@ class KnxFrontend extends contextMixin(KnxElement) {
 
   @state() private _translationsLoaded = false;
 
+  /** The language the translations were last requested for. */
+  private _translationsLanguage?: string;
+
   /**
    * Provides HA's viewport context inside the iframe, which outer context events cannot cross.
    * `knx-tabs-subpage-data`'s HA subpage consumes this independently of the view's own `narrow` property.
@@ -141,6 +144,22 @@ class KnxFrontend extends contextMixin(KnxElement) {
       // dialogs opened from the panel only receive hass updates through this
       this.hassChanged(this.hass, changedProperties.get("hass"));
       this._themeChanged(changedProperties.get("hass"));
+      this._languageChanged();
+    }
+  }
+
+  /**
+   * Home Assistant drops the translations a panel requested when the language changes
+   * and does not fetch them again, so the panel has to request them for the new language.
+   */
+  private _languageChanged() {
+    if (
+      this.knx &&
+      this._translationsLanguage !== undefined &&
+      this._translationsLanguage !== this.hass.language
+    ) {
+      // the page stays rendered - its texts follow as the translations arrive
+      void this._loadTranslations();
     }
   }
 
@@ -157,6 +176,7 @@ class KnxFrontend extends contextMixin(KnxElement) {
   }
 
   private async _loadTranslations() {
+    this._translationsLanguage = this.hass.language;
     const results = await Promise.allSettled([
       // FE translation fragment
       this.hass.loadFragmentTranslation("config"),

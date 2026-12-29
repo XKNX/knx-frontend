@@ -44,6 +44,7 @@ import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-tabs-subpage-data-table";
 import type { HaTabsSubpageDataTable } from "@ha/layouts/hass-tabs-subpage-data-table";
 import type { HomeAssistant, Route } from "@ha/types";
+import type { LocalizeFunc } from "@ha/common/translations/localize";
 import "../components/knx-row-overflow-menu";
 import { iconMenuColumnWidth } from "../components/knx-icon-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
@@ -118,13 +119,17 @@ export class KNXEntitiesView extends LitElement {
 
   @property({ type: Object }) public route?: Route;
 
+  /**
+   * Key for memoized localized content. Unlike the language, it also changes when the
+   * translations of a new language have been loaded.
+   */
   @state()
   @consume({
     context: internationalizationContext,
     subscribe: true,
-    transform: ({ language }) => language,
+    transform: ({ localize }) => localize,
   })
-  private _language!: string;
+  private _haLocalize!: LocalizeFunc;
 
   @state()
   @consume({ context: entitiesByGroupContext, subscribe: true })
@@ -504,7 +509,7 @@ export class KNXEntitiesView extends LitElement {
     };
   };
 
-  private _columns = memoize((_language, narrow): DataTableColumnContainer<EntityRow> => {
+  private _columns = memoize((_localize, narrow): DataTableColumnContainer<EntityRow> => {
     const iconWidth = "56px";
 
     return {
@@ -739,7 +744,7 @@ export class KNXEntitiesView extends LitElement {
         .narrow=${this.narrow}
         .route=${this.route!}
         .tabs=${[entitiesTab]}
-        .columns=${this._columns(this._language, this.narrow)}
+        .columns=${this._columns(this._haLocalize, this.narrow)}
         .data=${filteredEntities}
         .hasFab=${true}
         .searchLabel=${this.knx.localize("ui.panel.config.entities.picker.search", {
