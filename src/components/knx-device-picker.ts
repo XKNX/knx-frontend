@@ -17,8 +17,7 @@ import type { ScorableTextItem } from "@ha/common/string/filter/sequence-matchin
 import { stringCompare } from "@ha/common/string/compare";
 
 import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
-import type { AreaRegistryEntry } from "@ha/data/area/area_registry";
-import { internationalizationContext } from "@ha/data/context";
+import { areasContext, devicesContext, internationalizationContext } from "@ha/data/context";
 import type { DeviceRegistryEntry } from "@ha/data/device/device_registry";
 
 import type { PickerComboBoxItem } from "@ha/components/ha-picker-combo-box";
@@ -56,6 +55,16 @@ class KnxDevicePicker extends LitElement {
   })
   private _localeLanguage!: string;
 
+  // The device list is built from these when the picker opens. `@state()` only for the first
+  // list: it is built once both contexts have answered.
+  @state()
+  @consume({ context: devicesContext, subscribe: true })
+  private _devices?: HomeAssistant["devices"];
+
+  @state()
+  @consume({ context: areasContext, subscribe: true })
+  private _areas?: HomeAssistant["areas"];
+
   @query("ha-generic-picker", true) public picker!: HaGenericPicker;
 
   // value is the knx identifier (device_info), not the device id
@@ -66,10 +75,7 @@ class KnxDevicePicker extends LitElement {
   private _allDevices: ScorableDevice[] = [];
 
   private _getDevices = memoizeOne(
-    (
-      devices: DeviceRegistryEntry[],
-      areas: Record<string, AreaRegistryEntry>,
-    ): ScorableDevice[] => {
+    (devices: DeviceRegistryEntry[], areas: HomeAssistant["areas"] = {}): ScorableDevice[] => {
       const outputDevices = devices.map((device) => {
         const name =
           device.name_by_user ??
@@ -105,9 +111,9 @@ class KnxDevicePicker extends LitElement {
   );
 
   private async _addDevice(device: DeviceRegistryEntry) {
-    const knxDevicesList = knxDevices(this.hass.devices);
+    const knxDevicesList = knxDevices(this._devices ?? {});
     const deviceEntries = [...knxDevicesList, device];
-    this._allDevices = this._getDevices(deviceEntries, this.hass.areas);
+    this._allDevices = this._getDevices(deviceEntries, this._areas);
     await this.updateComplete;
     await this.picker.updateComplete;
   }
@@ -123,9 +129,10 @@ class KnxDevicePicker extends LitElement {
   }
 
   protected updated(changedProps: PropertyValues) {
-    if ((!this._init && this.hass) || (this._init && changedProps.has("_opened") && this._opened)) {
+    if (!this.hass || !this._devices || !this._areas) return;
+    if (!this._init || (changedProps.has("_opened") && this._opened)) {
       this._init = true;
-      this._allDevices = this._getDevices(knxDevices(this.hass.devices), this.hass.areas);
+      this._allDevices = this._getDevices(knxDevices(this._devices), this._areas);
       const deviceId = this.value
         ? this._allDevices.find((d) => d.identifier === this.value)?.id
         : undefined;

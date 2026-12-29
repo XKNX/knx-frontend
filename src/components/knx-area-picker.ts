@@ -14,9 +14,11 @@ import "@ha/components/ha-icon";
 import "@ha/components/ha-svg-icon";
 import type { PickerComboBoxItem } from "@ha/components/ha-picker-combo-box";
 import type { PickerValueRenderer } from "@ha/components/ha-picker-field";
+import { consume } from "@ha/common/decorators/consume";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { areaComboBoxKeys, getAreas } from "@ha/data/area/area_picker";
 import { createAreaRegistryEntry } from "@ha/data/area/area_registry";
+import { areasContext, floorsContext } from "@ha/data/context";
 import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { showAreaRegistryDetailDialog } from "@ha/panels/config/areas/show-dialog-area-registry-detail";
 import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
@@ -44,14 +46,23 @@ export class KnxAreaPicker extends LitElement {
 
   @property() public helper?: string;
 
-  // an area just created in the dialog - picked once `hass.areas` lists it
+  // undefined until the contexts answer
+  @state()
+  @consume({ context: areasContext, subscribe: true })
+  private _areas?: HomeAssistant["areas"];
+
+  @state()
+  @consume({ context: floorsContext, subscribe: true })
+  private _floors?: HomeAssistant["floors"];
+
+  // an area just created in the dialog - picked once the area registry lists it
   @state() private _pendingAreaId?: string;
 
   protected willUpdate(changedProperties: PropertyValues) {
     if (
       this._pendingAreaId &&
-      changedProperties.has("hass") &&
-      this.hass.areas[this._pendingAreaId]
+      changedProperties.has("_areas") &&
+      this._areas?.[this._pendingAreaId]
     ) {
       this._setValue({ area_id: this._pendingAreaId });
       this._pendingAreaId = undefined;
@@ -60,12 +71,12 @@ export class KnxAreaPicker extends LitElement {
 
   private _items = memoizeOne(
     (
-      areas: HomeAssistant["areas"],
-      floors: HomeAssistant["floors"],
+      areas: HomeAssistant["areas"] = {},
+      floors: HomeAssistant["floors"] = {},
       projectAreas: ProjectArea[],
     ): PickerComboBoxItem[] => [
-      // no entity states: they are only read to filter the areas by their entities
-      ...getAreas(areas, floors, this.hass.devices, this.hass.entities, {}),
+      // no devices, entities and entity states: they are only read to filter the areas
+      ...getAreas(areas, floors, {}, {}, {}),
       ...projectAreas
         // existing ones are listed as Home Assistant areas - once Home Assistant lists them
         .filter((area) => !area.area_id || !areas[area.area_id])
@@ -82,7 +93,7 @@ export class KnxAreaPicker extends LitElement {
   );
 
   private _getItems = (): PickerComboBoxItem[] =>
-    this._items(this.hass.areas, this.hass.floors, this.projectAreas);
+    this._items(this._areas, this._floors, this.projectAreas);
 
   private _getAdditionalItems = (searchString?: string): PickerComboBoxItem[] => [
     {
@@ -144,7 +155,7 @@ export class KnxAreaPicker extends LitElement {
     if (!value?.area_from_space) return value?.area_id;
     const area = projectAreas.find((candidate) => candidate.space_id === value.area_from_space);
     // switches together with the list - the picker marks a value it doesn't list as unknown
-    return area?.area_id && this.hass.areas[area.area_id]
+    return area?.area_id && this._areas?.[area.area_id]
       ? area.area_id
       : SPACE_PREFIX + value.area_from_space;
   }
@@ -188,7 +199,7 @@ export class KnxAreaPicker extends LitElement {
         try {
           const area = await createAreaRegistryEntry(this.hass, values);
           // the picker tells an area it doesn't list as unknown - and doesn't check again
-          if (this.hass.areas[area.area_id]) {
+          if (this._areas?.[area.area_id]) {
             this._setValue({ area_id: area.area_id });
           } else {
             this._pendingAreaId = area.area_id;

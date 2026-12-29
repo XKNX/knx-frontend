@@ -33,7 +33,7 @@ import "@ha/components/input/ha-input";
 import { consumeEntityStates } from "@ha/common/decorators/consume-context-entry";
 import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
-import { internationalizationContext } from "@ha/data/context";
+import { areasContext, internationalizationContext } from "@ha/data/context";
 import type { HomeAssistant, Route } from "@ha/types";
 import type { LocalizeFunc } from "@ha/common/translations/localize";
 
@@ -185,6 +185,11 @@ export class KNXEntitiesSuggestions extends LitElement {
     transform: ({ localize }) => localize,
   })
   private _haLocalize!: LocalizeFunc;
+
+  // undefined until the context answers
+  @state()
+  @consume({ context: areasContext, subscribe: true })
+  private _areas?: HomeAssistant["areas"];
 
   @state() private _rowStates: Record<string, RowState> = {};
 
@@ -993,7 +998,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     // the room of the picker's list - reloaded after creating, and the space of a
     // suggestion may be a segment of it
     const room = this._projectAreasTask.value?.find((area) => area.name === suggested.name);
-    if (room?.area_id && this.hass.areas[room.area_id]) return { area_id: room.area_id };
+    if (room?.area_id && this._areas?.[room.area_id]) return { area_id: room.area_id };
     return { area_from_space: room?.space_id ?? suggestion.space_id };
   }
 

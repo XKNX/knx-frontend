@@ -33,7 +33,13 @@ import type {
   DataTableColumnContainer,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import { configContext, fullEntitiesContext, internationalizationContext } from "@ha/data/context";
+import {
+  areasContext,
+  configContext,
+  devicesContext,
+  fullEntitiesContext,
+  internationalizationContext,
+} from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
@@ -139,6 +145,15 @@ export class KNXExposeView extends LitElement {
   @consume({ context: knxProjectContext, subscribe: true })
   private _projectData: KNXProject | null = null;
 
+  // Registries the rows and filters are built from; undefined until the contexts answer.
+  @state()
+  @consume({ context: devicesContext, subscribe: true })
+  private _devices?: HomeAssistant["devices"];
+
+  @state()
+  @consume({ context: areasContext, subscribe: true })
+  private _areas?: HomeAssistant["areas"];
+
   /** undefined until loaded */
   @state()
   @consume({ context: fullEntitiesContext, subscribe: true })
@@ -214,13 +229,15 @@ export class KNXExposeView extends LitElement {
       uiExposeGroups: Record<string, string[]>,
       entityRegistry: EntityRegistryEntry[] | undefined,
       coreState: HassConfig["state"],
+      devices: HomeAssistant["devices"] | undefined,
+      areas: HomeAssistant["areas"] | undefined,
     ): EntityRow[] =>
       entries.map((entry) => {
         const groupAddresses = uiExposeGroups[entry.entity_id] ?? [];
         const entityState: HassEntityState | undefined = entityStates?.[entry.entity_id]; // undefined for disabled entities
-        const device = entry.device_id ? this.hass.devices[entry.device_id] : undefined;
+        const device = entry.device_id ? devices?.[entry.device_id] : undefined;
         const areaId = entry.area_id ?? device?.area_id;
-        const area = areaId ? this.hass.areas[areaId] : undefined;
+        const area = areaId ? areas?.[areaId] : undefined;
         const domain = computeDomain(entry.entity_id);
         // hass.localize on purpose: domains without a loaded title fall back to the domain name.
         const domainName = this.hass.localize(`component.${domain}.title`) || domain;
@@ -250,7 +267,11 @@ export class KNXExposeView extends LitElement {
   );
 
   private _filterEntities = memoize(
-    (entities: EntityRow[], filters: DataTableFiltersValues): EntityRow[] => {
+    (
+      entities: EntityRow[],
+      filters: DataTableFiltersValues,
+      devices: HomeAssistant["devices"] | undefined,
+    ): EntityRow[] => {
       let result = entities;
 
       // Apply filter panel filters
@@ -258,7 +279,7 @@ export class KNXExposeView extends LitElement {
         if (key === "area" && Array.isArray(filter) && filter.length) {
           result = result.filter((entity) => {
             const areaId =
-              entity.area_id || (entity.device_id && this.hass.devices[entity.device_id]?.area_id);
+              entity.area_id || (entity.device_id && devices?.[entity.device_id]?.area_id);
             return areaId && (filter as string[]).includes(areaId);
           });
         } else if (key === "device" && Array.isArray(filter) && filter.length) {
@@ -276,33 +297,46 @@ export class KNXExposeView extends LitElement {
     },
   );
 
-  private _getAreaFilterData = memoize((entities: ExposedEntity[]): AreaFilterItem[] => {
-    const areas = new Map<string, string>();
-    entities.forEach((entity) => {
-      const areaId =
-        entity.area_id || (entity.device_id && this.hass.devices[entity.device_id]?.area_id);
-      if (areaId) {
-        const area = this.hass.areas[areaId];
-        if (area) {
-          areas.set(areaId, area.name);
+  private _getAreaFilterData = memoize(
+    (
+      entities: ExposedEntity[],
+      devices: HomeAssistant["devices"] | undefined,
+      areas: HomeAssistant["areas"] | undefined,
+    ): AreaFilterItem[] => {
+      const areaNames = new Map<string, string>();
+      entities.forEach((entity) => {
+        const areaId = entity.area_id || (entity.device_id && devices?.[entity.device_id]?.area_id);
+        if (areaId) {
+          const area = areas?.[areaId];
+          if (area) {
+            areaNames.set(areaId, area.name);
+          }
         }
-      }
-    });
-    return Array.from(areas, ([id, name]) => ({ id, name }));
-  });
+      });
+      return Array.from(areaNames, ([id, name]) => ({ id, name }));
+    },
+  );
 
-  private _getDeviceFilterData = memoize((entities: ExposedEntity[]): DeviceFilterItem[] => {
-    const devices = new Map<string, string>();
-    entities.forEach((entity) => {
-      if (entity.device_id) {
-        const device = this.hass.devices[entity.device_id];
-        if (device) {
-          devices.set(entity.device_id, device.name_by_user ?? device.name ?? entity.device_id);
+  private _getDeviceFilterData = memoize(
+    (
+      entities: ExposedEntity[],
+      devices: HomeAssistant["devices"] | undefined,
+    ): DeviceFilterItem[] => {
+      const deviceNames = new Map<string, string>();
+      entities.forEach((entity) => {
+        if (entity.device_id) {
+          const device = devices?.[entity.device_id];
+          if (device) {
+            deviceNames.set(
+              entity.device_id,
+              device.name_by_user ?? device.name ?? entity.device_id,
+            );
+          }
         }
-      }
-    });
-    return Array.from(devices, ([id, name]) => ({ id, name }));
-  });
+      });
+      return Array.from(deviceNames, ([id, name]) => ({ id, name }));
+    },
+  );
 
   private _getDomainFilterData = memoize((entities: ExposedEntity[]): DomainFilterItem[] => {
     const domains = new Map<string, string>();
@@ -364,7 +398,7 @@ export class KNXExposeView extends LitElement {
       ...base,
       primaryField: {
         ...base.primaryField,
-        iconMapper: (item) => this.hass.areas[item.id]?.icon ?? "mdi:texture-box",
+        iconMapper: (item) => this._areas?.[item.id]?.icon ?? "mdi:texture-box",
       },
     };
   };
@@ -563,17 +597,22 @@ export class KNXExposeView extends LitElement {
   }
 
   private _getActiveFilters = memoize(
-    (filters: DataTableFiltersValues, entities: ExposedEntity[]): DataTableFiltersValues =>
+    (
+      filters: DataTableFiltersValues,
+      entities: ExposedEntity[],
+      devices: HomeAssistant["devices"] | undefined,
+      areas: HomeAssistant["areas"] | undefined,
+    ): DataTableFiltersValues =>
       dropUnavailableSelections(filters, {
         domain: this._getDomainFilterData(entities),
-        area: this._getAreaFilterData(entities),
-        device: this._getDeviceFilterData(entities),
+        area: this._getAreaFilterData(entities, devices, areas),
+        device: this._getDeviceFilterData(entities, devices),
       }),
   );
 
   /** The filters without selections the filter pane does not offer. */
   private get _activeFilters(): DataTableFiltersValues {
-    return this._getActiveFilters(this._filters, this._exposes);
+    return this._getActiveFilters(this._filters, this._exposes, this._devices, this._areas);
   }
 
   protected willUpdate(_changedProperties: PropertyValues): void {
@@ -593,9 +632,11 @@ export class KNXExposeView extends LitElement {
       createUiExposeGroups(this._exposeGroupsCtx.groups),
       this._entityRegistry,
       this._configState,
+      this._devices,
+      this._areas,
     );
     const filters = this._activeFilters;
-    const filteredEntities = this._filterEntities(computedRows, filters);
+    const filteredEntities = this._filterEntities(computedRows, filters, this._devices);
 
     // Keyed by entity_id: rows for deleted entities have no registry `id`, and an unkeyed
     // row gets its DOM replaced (closing an open menu) whenever the rows are rebuilt.
@@ -651,7 +692,7 @@ export class KNXExposeView extends LitElement {
           slot="filter-pane"
           data-filter="area"
           .knx=${this.knx}
-          .data=${this._getAreaFilterData(this._exposes)}
+          .data=${this._getAreaFilterData(this._exposes, this._devices, this._areas)}
           .config=${this._getAreaFilterConfig<AreaFilterItem>()}
           .selectedOptions=${filters.area as string[] | undefined}
           .expanded=${this._expandedFilter === "area"}
@@ -664,7 +705,7 @@ export class KNXExposeView extends LitElement {
           slot="filter-pane"
           data-filter="device"
           .knx=${this.knx}
-          .data=${this._getDeviceFilterData(this._exposes)}
+          .data=${this._getDeviceFilterData(this._exposes, this._devices)}
           .config=${this._getBasicFilterConfig<DeviceFilterItem>()}
           .selectedOptions=${filters.device as string[] | undefined}
           .expanded=${this._expandedFilter === "device"}

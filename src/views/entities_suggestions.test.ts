@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
 import type { HaSelect, HaSelectOption } from "@ha/components/ha-select";
 import type { HomeAssistant } from "@ha/types";
+import { provideHassContexts } from "../../test/helpers/hass-contexts";
 import type { KnxStickyExpansionPanel } from "../components/knx-sticky-expansion-panel";
 import type { KNX } from "../types/knx";
 import type {
@@ -565,11 +566,20 @@ describe("KNXEntitiesSuggestions", () => {
     /** `projectAreas` null like a backend without `knx/get_suggested_areas` */
     const drawAreas = (projectAreas: ProjectArea[] | null = PROJECT_AREAS) => {
       const drawn = draw(AREA_RESULT);
-      drawn.view.hass = { ...drawn.view.hass, areas: { bath: {} } } as unknown as HomeAssistant;
+      // The area registry comes from a context. The provider is not in the document, so the
+      // area pickers of the rows stay unconnected like the view.
+      const provider = document.createElement("div");
+      const contexts = provideHassContexts(provider, {
+        ...drawn.view.hass,
+        areas: { bath: {} },
+      } as unknown as HomeAssistant);
+      provider.append(drawn.view);
+      Reflect.set(drawn.view, "enableUpdating", () => undefined);
+      drawn.view.connectedCallback();
       const run = vi.fn();
       Reflect.set(drawn.view, "_projectAreasTask", { value: projectAreas ?? undefined, run });
       drawn.update();
-      return { ...drawn, run };
+      return { ...drawn, run, contexts };
     };
     const registry = (view: KNXEntitiesSuggestions, id: string) => {
       const item = AREA_RESULT.suggestions.find((candidate) => candidate.id === id)!;
@@ -617,10 +627,10 @@ describe("KNXEntitiesSuggestions", () => {
         { ...PROJECT_AREAS[0], area_id: "kitchen" },
         { ...PROJECT_AREAS[1], area_id: null },
       ];
-      const { view } = drawAreas(created);
+      const { view, contexts } = drawAreas(created);
       // not listed by Home Assistant yet - still the room
       expect(registry(view, "new")).toEqual({ area_from_space: "room_kitchen" });
-      view.hass = { ...view.hass, areas: { kitchen: {} } } as unknown as HomeAssistant;
+      contexts.set({ ...view.hass, areas: { kitchen: {} } } as unknown as HomeAssistant);
       expect(registry(view, "new")).toEqual({ area_id: "kitchen" });
       // the stale area id of the suggestion doesn't count
       expect(registry(view, "existing")).toEqual({ area_from_space: "room_bath" });

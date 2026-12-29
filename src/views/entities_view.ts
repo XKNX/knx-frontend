@@ -35,7 +35,13 @@ import type {
   HaDataTable,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import { fullEntitiesContext, internationalizationContext, labelsContext } from "@ha/data/context";
+import {
+  areasContext,
+  devicesContext,
+  fullEntitiesContext,
+  internationalizationContext,
+  labelsContext,
+} from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import type { LabelRegistryEntry } from "@ha/data/label/label_registry";
@@ -154,6 +160,15 @@ export class KNXEntitiesView extends LitElement {
     watch: ["_entitiesByGroupCtx"],
   })
   private _knx_entities: EntityRegistryEntry[] = [];
+
+  // Registries the rows and filters are built from; undefined until the contexts answer.
+  @state()
+  @consume({ context: devicesContext, subscribe: true })
+  private _devices?: HomeAssistant["devices"];
+
+  @state()
+  @consume({ context: areasContext, subscribe: true })
+  private _areas?: HomeAssistant["areas"];
 
   @state()
   @consume({ context: labelsContext, subscribe: true })
@@ -314,12 +329,14 @@ export class KNXEntitiesView extends LitElement {
       groupAddressesByEntity: Record<string, EntityGroupAddresses>,
       projectData: KNXProject | null,
       entityStates: Record<string, HassEntityState> | null | undefined,
+      devices: HomeAssistant["devices"] | undefined,
+      areas: HomeAssistant["areas"] | undefined,
     ): EntityRow[] =>
       entries.map((entry) => {
         const entityState: HassEntityState | undefined = entityStates?.[entry.entity_id]; // undefined for disabled entities
-        const device = entry.device_id ? this.hass.devices[entry.device_id] : undefined;
+        const device = entry.device_id ? devices?.[entry.device_id] : undefined;
         const areaId = entry.area_id ?? device?.area_id;
-        const area = areaId ? this.hass.areas[areaId] : undefined;
+        const area = areaId ? areas?.[areaId] : undefined;
         const labelEntries = entry.labels
           .map((labelId) => labels.find((label) => label.label_id === labelId))
           .filter((label): label is LabelRegistryEntry => Boolean(label));
@@ -350,6 +367,7 @@ export class KNXEntitiesView extends LitElement {
       filters: DataTableFiltersValues,
       alwaysShownEntityId: string | undefined,
       search: string,
+      devices: HomeAssistant["devices"] | undefined,
     ): EntityRow[] => {
       let result = entities;
 
@@ -358,7 +376,7 @@ export class KNXEntitiesView extends LitElement {
         if (key === "area" && Array.isArray(filter) && filter.length) {
           result = result.filter((entity) => {
             const areaId =
-              entity.area_id || (entity.device_id && this.hass.devices[entity.device_id]?.area_id);
+              entity.area_id || (entity.device_id && devices?.[entity.device_id]?.area_id);
             return areaId && (filter as string[]).includes(areaId);
           });
         } else if (key === "device" && Array.isArray(filter) && filter.length) {
@@ -387,33 +405,46 @@ export class KNXEntitiesView extends LitElement {
     },
   );
 
-  private _getAreaFilterData = memoize((entities: EntityRegistryEntry[]): AreaFilterItem[] => {
-    const areas = new Map<string, string>();
-    entities.forEach((entity) => {
-      const areaId =
-        entity.area_id || (entity.device_id && this.hass.devices[entity.device_id]?.area_id);
-      if (areaId) {
-        const area = this.hass.areas[areaId];
-        if (area) {
-          areas.set(areaId, area.name);
+  private _getAreaFilterData = memoize(
+    (
+      entities: EntityRegistryEntry[],
+      devices: HomeAssistant["devices"] | undefined,
+      areas: HomeAssistant["areas"] | undefined,
+    ): AreaFilterItem[] => {
+      const areaNames = new Map<string, string>();
+      entities.forEach((entity) => {
+        const areaId = entity.area_id || (entity.device_id && devices?.[entity.device_id]?.area_id);
+        if (areaId) {
+          const area = areas?.[areaId];
+          if (area) {
+            areaNames.set(areaId, area.name);
+          }
         }
-      }
-    });
-    return Array.from(areas, ([id, name]) => ({ id, name }));
-  });
+      });
+      return Array.from(areaNames, ([id, name]) => ({ id, name }));
+    },
+  );
 
-  private _getDeviceFilterData = memoize((entities: EntityRegistryEntry[]): DeviceFilterItem[] => {
-    const devices = new Map<string, string>();
-    entities.forEach((entity) => {
-      if (entity.device_id) {
-        const device = this.hass.devices[entity.device_id];
-        if (device) {
-          devices.set(entity.device_id, device.name_by_user ?? device.name ?? entity.device_id);
+  private _getDeviceFilterData = memoize(
+    (
+      entities: EntityRegistryEntry[],
+      devices: HomeAssistant["devices"] | undefined,
+    ): DeviceFilterItem[] => {
+      const deviceNames = new Map<string, string>();
+      entities.forEach((entity) => {
+        if (entity.device_id) {
+          const device = devices?.[entity.device_id];
+          if (device) {
+            deviceNames.set(
+              entity.device_id,
+              device.name_by_user ?? device.name ?? entity.device_id,
+            );
+          }
         }
-      }
-    });
-    return Array.from(devices, ([id, name]) => ({ id, name }));
-  });
+      });
+      return Array.from(deviceNames, ([id, name]) => ({ id, name }));
+    },
+  );
 
   private _getDomainFilterData = memoize((entities: EntityRegistryEntry[]): DomainFilterItem[] => {
     const domains = new Map<string, string>();
@@ -488,7 +519,7 @@ export class KNXEntitiesView extends LitElement {
       ...base,
       primaryField: {
         ...base.primaryField,
-        iconMapper: (item) => this.hass.areas[item.id]?.icon ?? "mdi:texture-box",
+        iconMapper: (item) => this._areas?.[item.id]?.icon ?? "mdi:texture-box",
       },
     };
   };
@@ -698,18 +729,26 @@ export class KNXEntitiesView extends LitElement {
       filters: DataTableFiltersValues,
       entities: EntityRegistryEntry[],
       labels: LabelRegistryEntry[],
+      devices: HomeAssistant["devices"] | undefined,
+      areas: HomeAssistant["areas"] | undefined,
     ): DataTableFiltersValues =>
       dropUnavailableSelections(filters, {
         domain: this._getDomainFilterData(entities),
-        area: this._getAreaFilterData(entities),
-        device: this._getDeviceFilterData(entities),
+        area: this._getAreaFilterData(entities, devices, areas),
+        device: this._getDeviceFilterData(entities, devices),
         label: this._getLabelFilterData(entities, labels),
       }),
   );
 
   /** The filters without selections the filter pane does not offer. */
   private get _activeFilters(): DataTableFiltersValues {
-    return this._getActiveFilters(this._filters, this._knx_entities, this._labels);
+    return this._getActiveFilters(
+      this._filters,
+      this._knx_entities,
+      this._labels,
+      this._devices,
+      this._areas,
+    );
   }
 
   /** The rows passed to the data table - without the ones hidden by the filter pane. */
@@ -720,12 +759,15 @@ export class KNXEntitiesView extends LitElement {
       this._getGroupAddressesByEntity(this._entitiesByGroupCtx?.groups),
       this._projectData,
       this._entityStates,
+      this._devices,
+      this._areas,
     );
     return this._filterEntities(
       computedRows,
       this._activeFilters,
       this._alwaysShownEntityId,
       this._search,
+      this._devices,
     );
   }
 
@@ -789,7 +831,7 @@ export class KNXEntitiesView extends LitElement {
           slot="filter-pane"
           data-filter="area"
           .knx=${this.knx}
-          .data=${this._getAreaFilterData(this._knx_entities)}
+          .data=${this._getAreaFilterData(this._knx_entities, this._devices, this._areas)}
           .config=${this._getAreaFilterConfig<AreaFilterItem>()}
           .selectedOptions=${filters.area as string[] | undefined}
           .expanded=${this._expandedFilter === "area"}
@@ -802,7 +844,7 @@ export class KNXEntitiesView extends LitElement {
           slot="filter-pane"
           data-filter="device"
           .knx=${this.knx}
-          .data=${this._getDeviceFilterData(this._knx_entities)}
+          .data=${this._getDeviceFilterData(this._knx_entities, this._devices)}
           .config=${this._getBasicFilterConfig<DeviceFilterItem>()}
           .selectedOptions=${filters.device as string[] | undefined}
           .expanded=${this._expandedFilter === "device"}

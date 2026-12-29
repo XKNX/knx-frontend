@@ -1,19 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HomeAssistant } from "@ha/types";
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import type { KNX } from "../types/knx";
 import { KnxAreaPicker } from "./knx-area-picker";
 
-const picker = () => {
+const AREAS = {
+  bath: { area_id: "bath", name: "Bath", floor_id: null, aliases: [], labels: [], icon: null },
+} as unknown as HomeAssistant["areas"];
+
+/** A picker that gets the registries from contexts, like in the panel. */
+const connectedPicker = () => {
   const element = new KnxAreaPicker();
-  element.hass = {
-    areas: {
-      bath: { area_id: "bath", name: "Bath", floor_id: null, aliases: [], labels: [], icon: null },
-    },
-    floors: {},
-    devices: {},
-    entities: {},
-    states: {},
-  } as unknown as HomeAssistant;
+  const contexts = connectToHassContexts(element, { areas: AREAS, floors: {} });
   element.knx = {
     localize: (key: string, args?: { floor?: string }) =>
       args?.floor ? `New · ${args.floor}` : key,
@@ -22,10 +20,16 @@ const picker = () => {
     { space_id: "room_bath", name: "Bath", floor: null, area_id: "bath" },
     { space_id: "room_kitchen", name: "Kitchen", floor: "Ground floor", area_id: null },
   ];
-  return element;
+  return { element, contexts };
 };
 
+const picker = () => connectedPicker().element;
+
 describe("knx-area-picker", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
   it("lists Home Assistant areas and the areas of the building structure to create", () => {
     const items = picker()["_getItems"]();
     expect(items.map(({ id, primary, secondary }) => ({ id, primary, secondary }))).toEqual([
@@ -48,7 +52,7 @@ describe("knx-area-picker", () => {
     element.projectAreas = [
       { space_id: "room_office", name: "Office", floor: null, area_id: "office" },
     ];
-    // eg. reloaded right after creating suggestions, before `hass.areas` is updated
+    // eg. reloaded right after creating suggestions, before the area registry is updated
     expect(element["_pickerValue"]({ area_from_space: "room_office" }, element.projectAreas)).toBe(
       "knx_space:room_office",
     );
@@ -57,19 +61,21 @@ describe("knx-area-picker", () => {
   });
 
   it("picks an area created in the dialog once Home Assistant lists it", () => {
-    const element = picker();
+    const { element, contexts } = connectedPicker();
     const changed = vi.fn();
     element.addEventListener("value-changed", (ev) => changed((ev as CustomEvent).detail.value));
     Reflect.set(element, "_pendingAreaId", "office");
-    element["willUpdate"](new Map([["hass", element.hass]]));
+    element["willUpdate"](new Map([["_areas", undefined]]));
     expect(changed).not.toHaveBeenCalled();
 
-    element.hass = {
-      ...element.hass,
-      areas: { ...element.hass.areas, office: { area_id: "office", name: "Office" } },
-    } as unknown as HomeAssistant;
-    element["willUpdate"](new Map([["hass", element.hass]]));
+    contexts.set({
+      areas: { ...AREAS, office: { ...AREAS.bath, area_id: "office", name: "Office" } },
+      floors: {},
+    } as unknown as HomeAssistant);
+    element["willUpdate"](new Map([["_areas", AREAS]]));
     expect(changed).toHaveBeenCalledWith({ area_id: "office" });
+    // listed by now as well
+    expect(element["_getItems"]().map(({ id }) => id)).toContain("office");
   });
 
   it("tells the registry options of the area picked", () => {
