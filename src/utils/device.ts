@@ -6,14 +6,14 @@ const isKnxIdentifier = (identifier: [string, string]): boolean => identifier[0]
 const isKnxDevice = (device: DeviceRegistryEntry): boolean =>
   device.identifiers.some(isKnxIdentifier);
 
-export const knxDevices = (hass: HomeAssistant): DeviceRegistryEntry[] =>
-  Object.values(hass.devices).filter(isKnxDevice);
+export const knxDevices = (devices: HomeAssistant["devices"]): DeviceRegistryEntry[] =>
+  Object.values(devices).filter(isKnxDevice);
 
 export const deviceFromIdentifier = (
-  hass: HomeAssistant,
+  devices: HomeAssistant["devices"],
   identifier: string,
 ): DeviceRegistryEntry | undefined => {
-  const deviceEntry = Object.values(hass.devices).find((entry) =>
+  const deviceEntry = Object.values(devices).find((entry) =>
     entry.identifiers.find(
       (deviceIdentifier) => isKnxIdentifier(deviceIdentifier) && deviceIdentifier[1] === identifier,
     ),

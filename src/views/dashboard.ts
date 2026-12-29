@@ -89,7 +89,7 @@ export class KnxDashboard extends LitElement {
   /** The interface device of the config entry and the entity IDs of its status sensors. */
   private _getInterface = memoize(
     (_devices: HomeAssistant["devices"], entities: HomeAssistant["entities"], entryId: string) => {
-      const device = deviceFromIdentifier(this.hass, `_${entryId}_interface`);
+      const device = deviceFromIdentifier(this.hass.devices, `_${entryId}_interface`);
       const sensorId = (translationKey: string): string | undefined =>
         Object.values(entities).find(
           (entity) =>

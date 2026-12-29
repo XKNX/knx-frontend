@@ -21,7 +21,7 @@ export const renderConfigureEntityCard = (
   localizeFunction: (key: string) => string = (key: string) => key,
 ) => {
   const device = entityConfig.device_info
-    ? deviceFromIdentifier(hass, entityConfig.device_info)
+    ? deviceFromIdentifier(hass.devices, entityConfig.device_info)
     : undefined;
   const deviceName = device ? (device.name_by_user ?? device.name) : "";
   // currently only baseError is possible, others shouldn't be possible due to selectors / optional
