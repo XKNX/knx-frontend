@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TelegramDict } from "../../../types/websocket";
-import { isMarkedSorted } from "../../../utils/sorted-rows";
 import { GroupMonitorController } from "./group-monitor-controller";
 
 vi.mock("@ha/common/dom/get_main_window", () => ({ mainWindow: { location: { search: "" } } }));
@@ -65,22 +64,19 @@ describe("GroupMonitorController live telegrams", () => {
     for (const second of [1, 5, 3]) receive(telegram(second));
     expect(seconds()).toEqual([5, 3, 1]);
     expect(rows().map((row) => row.offset)).toEqual([2_000_000, 2_000_000, null]);
-    expect(isMarkedSorted(rows(), "timestampIso", "desc")).toBe(true);
 
     controller.sortDirection = "asc";
     expect(seconds()).toEqual([1, 3, 5]);
     expect(rows().map((row) => row.offset)).toEqual([null, 2_000_000, 2_000_000]);
-    expect(isMarkedSorted(rows(), "timestampIso", "asc")).toBe(true);
     expect(controller.telegrams.map((row) => row.timestamp.getUTCSeconds())).toEqual([1, 3, 5]);
   });
 
-  it("leaves other sort columns to the data table", () => {
+  it("sorts by other columns", () => {
     receive(telegram(1, "1.1.2"));
     receive(telegram(2, "1.1.1"));
     controller.sortColumn = "sourceAddress";
     controller.sortDirection = "asc";
     expect(rows().map((row) => row.sourceAddress)).toEqual(["1.1.1", "1.1.2"]);
-    expect(isMarkedSorted(rows(), "sourceAddress", "asc")).toBe(false);
   });
 
   it("sorts filtered telegrams and measures their offset to each other", () => {

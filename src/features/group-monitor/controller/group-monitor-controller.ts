@@ -23,7 +23,6 @@ import {
 import { KNXLogger } from "../../../tools/knx-logger";
 import { TelegramRow, type OffsetMicros } from "../types/telegram-row";
 import { ERR_TELEGRAM_STORE_INITIALIZING, type TelegramDict } from "../../../types/websocket";
-import { markSorted } from "../../../utils/sorted-rows";
 
 const logger = new KNXLogger("group_monitor_controller");
 
@@ -524,7 +523,6 @@ export class GroupMonitorController implements ReactiveController {
       if (sortedByTime) {
         // The buffer is chronological and filtering keeps its order.
         if (sortDirection === "desc") filteredTelegrams.reverse();
-        markSorted(filteredTelegrams, sortColumn, sortDirection);
       } else if (sortColumn && sortDirection) {
         filteredTelegrams.sort((a, b) => {
           let aValue: any;

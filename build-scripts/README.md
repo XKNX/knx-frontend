@@ -87,9 +87,3 @@ throwing somewhere deep inside it.
 Point `require.resolve` at the entry file rspack actually picks: `main` is often the CommonJS
 build while the bundle gets `browser` or `module`, and a stub aimed at the wrong file silently
 matches nothing.
-
-### Overrides
-
-[overrides.cjs](overrides.cjs) lists the upstream modules the panel extends. Unlike stubs they are
-in use: the replacements in [../src/overrides](../src/overrides) import the original and change one
-aspect that has no option upstream.
