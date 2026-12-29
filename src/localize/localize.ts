@@ -33,19 +33,6 @@ export type KnxLocalizeFunc = LocalizeFunc<KnxLocalizeKey> & {
 /** What the panel's `localize` is built from - `hass` or HA's internationalization context. */
 type LocalizeSource = Pick<HomeAssistant, "localize"> & Partial<Pick<HomeAssistant, "language">>;
 
-// Keys provided by Core (backend translations) or the HA frontend; never defined locally.
-// The HA frontend prefixes are the root keys of its `src/translations/en.json`.
-const HASS_KEY_PREFIXES = [
-  "component.",
-  "config_entry.",
-  "groups.",
-  "landing-page.",
-  "panel.",
-  "state.",
-  "state_badge.",
-  "ui.",
-];
-
 const reportMissingKey = (key: string, language?: string): string => {
   logger.error(`Translation problem with '${key}'${language ? ` for '${language}'` : ""}`);
   return key;
@@ -94,11 +81,9 @@ const createKnxLocalize = (
   // resolved once per function, not for every lookup
   const lang = localLanguage(language);
   const knxLocalize: LocalizeFunc<KnxLocalizeKey> = (key, replace) => {
-    const translatedValue: string | undefined = HASS_KEY_PREFIXES.some((prefix) =>
-      key.startsWith(prefix),
-    )
-      ? undefined
-      : languages[lang][key] || languages[DEFAULT_LANGUAGE][key];
+    // Keys that are not in the local files belong to Core or the HA frontend.
+    const translatedValue: string | undefined =
+      languages[lang][key] || languages[DEFAULT_LANGUAGE][key];
     return translatedValue
       ? formatLocal(key, translatedValue, lang, replace)
       : haLocalize(key as LocalizeKeys, replace) || reportMissingKey(key, language ?? lang);
