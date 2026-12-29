@@ -4,6 +4,7 @@ import { nothing, render } from "lit";
 import type { HaExpansionPanel } from "@ha/components/ha-expansion-panel";
 import { uploadFile } from "@ha/data/file_upload";
 import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
 import type { KnxLocalizeKey } from "../localize/localize";
 import { localize } from "../localize/localize";
@@ -41,7 +42,8 @@ const CURRENT_PROJECT_TRANSLATIONS: Record<string, string> = {
   [`${CORE_PREFIX}.imported_with.label`]: "Imported with",
 };
 
-const createHass = (translations: Record<string, string> = {}) => createMockHass({ translations });
+const createHass = (translations: Record<string, string> = {}) =>
+  Object.assign(createMockHass({ translations }), { fetchWithAuth: vi.fn() });
 
 const createDialog = (
   projectInfo: KNXProjectInfo | null = PROJECT_INFO,
@@ -57,6 +59,7 @@ const createDialog = (
   } as unknown as KNX;
   dialog.params = { hass, knx };
   dialog.hass = hass;
+  connectToHassContexts(dialog, hass);
   const container = document.createElement("div");
   const rerender = () => {
     render((dialog as any).render(), container, { host: dialog });

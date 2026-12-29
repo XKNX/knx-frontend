@@ -1,14 +1,17 @@
 import type { TemplateResult } from "lit";
 import { css, nothing, html, LitElement } from "lit";
-import { customElement, property } from "lit/decorators";
+import { customElement, property, state } from "lit/decorators";
 
 import { formatDateTime } from "@ha/common/datetime/format_date_time";
+import { consume } from "@ha/common/decorators/consume";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import "@ha/components/ha-card";
 import "@ha/layouts/hass-subpage";
 import "@ha/components/ha-button";
+import { configContext, internationalizationContext } from "@ha/data/context";
+import type { FrontendLocaleData } from "@ha/data/translation";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { HomeAssistant, HomeAssistantConfig, Route } from "@ha/types";
 
 import { removeProjectFile } from "../services/websocket.service";
 
@@ -31,6 +34,18 @@ export class KNXInfo extends LitElement {
   @property({ type: Boolean, reflect: true }) public narrow!: boolean;
 
   @property({ type: Object }) public route?: Route;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale,
+  })
+  private _locale!: FrontendLocaleData;
+
+  @state()
+  @consume({ context: configContext, subscribe: true, transform: ({ config }) => config })
+  private _hassConfig!: HomeAssistantConfig["config"];
 
   protected render(): TemplateResult {
     return html`
@@ -154,7 +169,7 @@ export class KNXInfo extends LitElement {
                     <div>
                       ${this.knx.localize("component.knx.config_panel.info.project_data.last_modified.label")}
                     </div>
-                    <div>${formatDateTime(lastModified, this.hass.locale, this.hass.config)}</div>
+                    <div>${formatDateTime(lastModified, this._locale, this._hassConfig)}</div>
                   </div>`
                 : nothing
             }

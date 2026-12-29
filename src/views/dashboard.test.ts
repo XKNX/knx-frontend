@@ -6,6 +6,7 @@ import { ConnectionSubscriptionController } from "@ha/data/connection-subscripti
 import type { HomeAssistant } from "@ha/types";
 
 import { provideEntityStates } from "../../test/helpers/entity-states";
+import { provideHassContexts } from "../../test/helpers/hass-contexts";
 import type { KNX } from "../types/knx";
 import type { KnxLocalizeKey } from "../localize/localize";
 import { localize } from "../localize/localize";
@@ -87,10 +88,11 @@ const STATES = {
   "sensor.individual_address": { state: "1.1.250" },
 };
 
-/** Connects the dashboard to the entity states. It is not updated: the tests render it. */
+/** Connects the dashboard to the entity states and Home Assistant contexts. It is not updated: the tests render it. */
 const connect = (view: KnxDashboard) => {
   const host = document.createElement("div");
   const entityStates = provideEntityStates(host, STATES);
+  provideHassContexts(host, view.hass);
   Reflect.set(view, "enableUpdating", () => undefined);
   host.append(view);
   document.body.append(host);

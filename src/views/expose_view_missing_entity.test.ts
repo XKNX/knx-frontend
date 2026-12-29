@@ -8,6 +8,7 @@ import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { LazyContextProvider } from "@ha/state/lazy-context-provider";
 
 import { provideEntityStates } from "../../test/helpers/entity-states";
+import { provideHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { exposeGroupsContext } from "../data/knx-expose-groups-context";
@@ -78,6 +79,7 @@ const openView = async ({ narrow = false, hass = createHass(), statesLoaded = tr
   const host = new ContextHost();
   host.registry.setConnection({} as Connection);
   const entityStates = provideEntityStates(host, statesLoaded ? states : undefined);
+  const hassContexts = provideHassContexts(host, hass);
   const view = new KNXExposeView();
   view.hass = hass;
   // the real localize: hass has none of the texts, like an older Home Assistant
@@ -96,7 +98,7 @@ const openView = async ({ narrow = false, hass = createHass(), statesLoaded = tr
     render(table().columns[column].template(row(entityId)), container);
     return container;
   };
-  return { host, view, entityStates, row, cell };
+  return { host, view, entityStates, hassContexts, row, cell };
 };
 
 const openLoadedView = async (options?: Parameters<typeof openView>[0]) => {
@@ -182,14 +184,14 @@ describe("KNXExposeView missing entity", () => {
   });
 
   it("waits for the entity registry and the start of Home Assistant", async () => {
-    const { host, view, row } = await openView({
+    const { host, view, hassContexts, row } = await openView({
       hass: createHass({ config: { state: "STARTING" } }),
     });
     host.groups.setValue(exposeGroups("light.gone"));
     await view.updateComplete;
     expect(row("light.gone")).toMatchObject({ missing: false, friendly_name: "light.gone" });
 
-    view.hass = createHass();
+    hassContexts.set(createHass());
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(false); // registry not loaded
 

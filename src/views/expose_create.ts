@@ -9,11 +9,11 @@ import {
 import deepClone from "deep-clone-simple";
 import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, css, nothing } from "lit";
-import { consume } from "@lit/context";
+import { consume } from "@ha/common/decorators/consume";
 import { customElement, property, state, query } from "lit/decorators";
 import { Task } from "@lit/task";
 
-import type { HassEntityState } from "home-assistant-js-websocket";
+import type { HassConfig, HassEntityState } from "home-assistant-js-websocket";
 
 import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-subpage";
@@ -35,12 +35,12 @@ import "@ha/components/entity/ha-entity-attribute-picker";
 import { consumeEntityState } from "@ha/common/decorators/consume-context-entry";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { throttle } from "@ha/common/util/throttle";
-import { fullEntitiesContext } from "@ha/data/context";
+import { configContext, formattersContext, fullEntitiesContext } from "@ha/data/context";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { HomeAssistant, HomeAssistantFormatters, Route } from "@ha/types";
 
 import "../components/knx-expose-template-preview";
 import "../components/knx-group-address-selector";
@@ -194,6 +194,14 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   @state()
   @consume({ context: fullEntitiesContext, subscribe: true })
   private _entityRegistry?: EntityRegistryEntry[];
+
+  @state()
+  @consume({ context: configContext, subscribe: true, transform: ({ config }) => config.state })
+  private _configState!: HassConfig["state"];
+
+  @state()
+  @consume({ context: formattersContext, subscribe: true })
+  private _formatters!: HomeAssistantFormatters;
 
   @consume({ context: exposeGroupsContext, subscribe: false })
   private _exposeGroupsCtx: ExposeGroupsContextValue | null = null;
@@ -436,7 +444,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
   private _renderMissingEntityAlert(): TemplateResult | typeof nothing {
     const entityId = this._entityId!;
-    if (!isMissingEntity(entityId, this._stateObj, this._entityRegistry, this.hass.config.state)) {
+    if (!isMissingEntity(entityId, this._stateObj, this._entityRegistry, this._configState)) {
       return nothing;
     }
     return html`
@@ -485,7 +493,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
                 >${
                   this._showRawValues
                     ? this._toRawValueString(stateObj.state)
-                    : this.hass.formatEntityState(stateObj)
+                    : this._formatters.formatEntityState(stateObj)
                 }</span
               >
             </div>
@@ -493,13 +501,13 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
               (attr) => html`
                 <div class="entity-attr">
                   <span class="attr-name"
-                    >${this.hass.formatEntityAttributeName(stateObj, attr)}</span
+                    >${this._formatters.formatEntityAttributeName(stateObj, attr)}</span
                   >
                   <span class="attr-value"
                     >${
                       this._showRawValues
                         ? this._toRawValueString(stateObj.attributes[attr])
-                        : this.hass.formatEntityAttributeValue(stateObj, attr)
+                        : this._formatters.formatEntityAttributeValue(stateObj, attr)
                     }</span
                   >
                 </div>
@@ -662,7 +670,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
     const gaErrors = extractValidationErrors(optionErrors, "ga");
     const title = this._stateObj
       ? option.attribute
-        ? this.hass.formatEntityAttributeName(this._stateObj, option.attribute)
+        ? this._formatters.formatEntityAttributeName(this._stateObj, option.attribute)
         : this.knx.localize("ui.components.selectors.selector.types.state")
       : "";
     const gaName = option.ga?.write

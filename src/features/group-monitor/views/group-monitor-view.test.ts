@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
+import { connectToHassContexts } from "../../../../test/helpers/hass-contexts";
 import { TelegramRow } from "../types/telegram-row";
 import { KNXGroupMonitor, migrateStoredColumns } from "./group-monitor-view";
 
@@ -31,6 +32,7 @@ describe("KNXGroupMonitor", () => {
 
   afterEach(() => {
     delete (window.parent as { customPanel?: HTMLElement }).customPanel;
+    document.body.replaceChildren();
   });
 
   it("opens the ETS project upload dialog from the missing-project alert", () => {
@@ -66,7 +68,9 @@ describe("KNXGroupMonitor", () => {
   describe("cut-off notice", () => {
     const renderNotice = (narrow: boolean, scope: "recent" | "range") => {
       element.narrow = narrow;
-      element.hass.locale = { language: "en", number_format: "language" } as any;
+      connectToHassContexts(element, {
+        locale: { language: "en", number_format: "language" } as any,
+      });
       (element.knx as any).projectInfo = {};
       const controller = (element as any).controller;
       vi.spyOn(controller, "historyCutOff", "get").mockReturnValue({

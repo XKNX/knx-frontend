@@ -33,7 +33,7 @@ import type {
   DataTableColumnContainer,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import { fullEntitiesContext } from "@ha/data/context";
+import { configContext, fullEntitiesContext, internationalizationContext } from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
@@ -113,6 +113,18 @@ export class KNXExposeView extends LitElement {
   @property({ type: Boolean, reflect: true }) public narrow!: boolean;
 
   @property({ type: Object }) public route?: Route;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ language }) => language,
+  })
+  private _language!: string;
+
+  @state()
+  @consume({ context: configContext, subscribe: true, transform: ({ config }) => config.state })
+  private _configState!: HassConfig["state"];
 
   @state()
   @consume({ context: exposeGroupsContext, subscribe: true })
@@ -575,7 +587,7 @@ export class KNXExposeView extends LitElement {
       this._entityStates,
       createUiExposeGroups(this._exposeGroupsCtx.groups),
       this._entityRegistry,
-      this.hass.config.state,
+      this._configState,
     );
     const filters = this._activeFilters;
     const filteredEntities = this._filterEntities(computedRows, filters);
@@ -588,7 +600,7 @@ export class KNXExposeView extends LitElement {
         .narrow=${this.narrow}
         .route=${this.route!}
         .tabs=${[exposeTab]}
-        .columns=${this._columns(this.hass.language, this.narrow)}
+        .columns=${this._columns(this._language, this.narrow)}
         .data=${filteredEntities}
         .id=${"entity_id"}
         .hasFab=${true}

@@ -11,7 +11,7 @@ import {
 import type { PropertyValues, TemplateResult } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, query, state } from "lit/decorators";
-import { consume } from "@lit/context";
+import { consume } from "@ha/common/decorators/consume";
 
 import memoize from "memoize-one";
 
@@ -40,7 +40,9 @@ import "../components/data-table/filter/knx-list-filter";
 
 import { compare } from "compare-versions";
 
-import type { HomeAssistant, Route, ToggleButton } from "@ha/types";
+import { apiContext, internationalizationContext } from "@ha/data/context";
+import type { FrontendLocaleData } from "@ha/data/translation";
+import type { HomeAssistant, HomeAssistantApi, Route, ToggleButton } from "@ha/types";
 import { dptInClasses, dptToString } from "utils/dpt";
 import "../components/knx-icon-overflow-menu";
 import "../components/knx-row-overflow-menu";
@@ -141,6 +143,25 @@ export class KNXProjectView extends LitElement {
   @state() private _subscribed?: () => void;
 
   @state() private _lastTelegrams: Record<string, TelegramDict> = {};
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ language }) => language,
+  })
+  private _language!: string;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale,
+  })
+  private _locale!: FrontendLocaleData;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @state()
   @consume({ context: knxProjectContext, subscribe: true })
@@ -326,7 +347,7 @@ export class KNXProjectView extends LitElement {
           if (!lastTelegram) return "";
           const tooltip = `${TelegramDictFormatter.dateWithMilliseconds(lastTelegram)}\n\n${lastTelegram.source} ${lastTelegram.source_name}`;
           return html`<div title=${tooltip}>
-            ${relativeTime(new Date(lastTelegram.timestamp), this.hass.locale)}
+            ${relativeTime(new Date(lastTelegram.timestamp), this._locale)}
           </div>`;
         },
       },
@@ -387,7 +408,7 @@ export class KNXProjectView extends LitElement {
         path: mdiDownloadNetworkOutline,
         label: this.knx.localize("component.knx.config_panel.common.read_value"),
         action: () => {
-          this.hass.callService("knx", "read", { address: groupAddress.address });
+          this._api.callService("knx", "read", { address: groupAddress.address });
         },
       });
     }
@@ -553,7 +574,7 @@ export class KNXProjectView extends LitElement {
       slot="toolbar-icon"
       size="s"
       variant="neutral"
-      .buttons=${this._viewToggleButtons(this.narrow, this.hass.language)}
+      .buttons=${this._viewToggleButtons(this.narrow, this._language)}
       .active=${this._viewMode}
       @value-changed=${this._viewModeChanged}
     ></ha-button-toggle-group>`;
@@ -596,7 +617,7 @@ export class KNXProjectView extends LitElement {
       .narrow=${this.narrow}
       .route=${this.route}
       .tabs=${[projectTab]}
-      .columns=${this._columns(this.narrow, this.hass.language)}
+      .columns=${this._columns(this.narrow, this._language)}
       .data=${filtered as DataTableRowData[]}
       .id=${"address"}
       .hasFab=${false}
@@ -771,7 +792,7 @@ export class KNXProjectView extends LitElement {
   }
 
   private _renderDevicesFilters(projectData: KNXProject, filters: DevicesFilters): TemplateResult {
-    const config = this._deviceFilterConfig(this.hass.language);
+    const config = this._deviceFilterConfig(this._language);
     const deviceTree = this._devicesTree(projectData);
     return html`
       <knx-list-filter
