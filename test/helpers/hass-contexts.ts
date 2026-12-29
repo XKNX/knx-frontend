@@ -4,6 +4,7 @@ import type { LitElement } from "lit";
 import {
   apiContext,
   configContext,
+  connectionContext,
   formattersContext,
   internationalizationContext,
   uiContext,
@@ -19,6 +20,7 @@ export const provideHassContexts = (host: HTMLElement, hass: Partial<HomeAssista
   const providers = [
     new ContextProvider(host, { context: internationalizationContext, initialValue }),
     new ContextProvider(host, { context: apiContext, initialValue }),
+    new ContextProvider(host, { context: connectionContext, initialValue }),
     new ContextProvider(host, { context: configContext, initialValue }),
     new ContextProvider(host, { context: uiContext, initialValue }),
     new ContextProvider(host, { context: formattersContext, initialValue }),

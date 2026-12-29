@@ -33,8 +33,8 @@ import "@ha/components/input/ha-input";
 import { consumeEntityStates } from "@ha/common/decorators/consume-context-entry";
 import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
-import { internationalizationContext } from "@ha/data/context";
-import type { HomeAssistant, Route } from "@ha/types";
+import { apiContext, internationalizationContext } from "@ha/data/context";
+import type { HomeAssistant, HomeAssistantApi, Route } from "@ha/types";
 import type { LocalizeFunc } from "@ha/common/translations/localize";
 
 import "../components/knx-area-picker";
@@ -163,6 +163,9 @@ const templateEntityIdsByPlatform = (suggestion: EntitySuggestion): Record<strin
 export class KNXEntitiesSuggestions extends LitElement {
   @property({ type: Object }) public hass!: HomeAssistant;
 
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
+
   @property({ attribute: false }) public knx!: KNX;
 
   @property({ type: Object }) public route?: Route;
@@ -222,7 +225,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   private _suggestionsTask = new Task(this, {
     // generated anew when another project file was imported
     args: () => [this.knx.projectInfo] as const,
-    task: () => getEntitySuggestions(this.hass),
+    task: () => getEntitySuggestions(this._api),
   });
 
   private _getTemplateEntityIds = memoize(
@@ -251,7 +254,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   private _projectAreasTask = new Task(this, {
     args: () => [this.knx.projectInfo] as const,
     task: () =>
-      getSuggestedAreas(this.hass).catch((err) => {
+      getSuggestedAreas(this._api).catch((err) => {
         logger.debug("no suggested areas", err);
         return undefined;
       }),
@@ -1147,7 +1150,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         try {
           // validate before creation for proper error messages
           // eslint-disable-next-line no-await-in-loop
-          const validationResult = await validateEntity(this.hass, createData);
+          const validationResult = await validateEntity(this._api, createData);
           if (validationResult.success === false) {
             this._updateRowState(suggestion, {
               status: "error",
@@ -1158,7 +1161,7 @@ export class KNXEntitiesSuggestions extends LitElement {
             continue;
           }
           // eslint-disable-next-line no-await-in-loop
-          const result = await createEntity(this.hass, createData);
+          const result = await createEntity(this._api, createData);
           if (result.success === false) {
             this._updateRowState(suggestion, {
               status: "error",

@@ -8,10 +8,10 @@ import { fireEvent } from "@ha/common/dom/fire_event";
 import "@ha/components/ha-card";
 import "@ha/layouts/hass-subpage";
 import "@ha/components/ha-button";
-import { configContext, internationalizationContext } from "@ha/data/context";
+import { apiContext, configContext, internationalizationContext } from "@ha/data/context";
 import type { FrontendLocaleData } from "@ha/data/translation";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
-import type { HomeAssistant, HomeAssistantConfig, Route } from "@ha/types";
+import type { HomeAssistant, HomeAssistantApi, HomeAssistantConfig, Route } from "@ha/types";
 
 import { removeProjectFile } from "../services/websocket.service";
 
@@ -28,6 +28,9 @@ const logger = new KNXLogger("info");
 @customElement("knx-info")
 export class KNXInfo extends LitElement {
   @property({ type: Object }) public hass!: HomeAssistant;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
 
@@ -209,7 +212,7 @@ export class KNXInfo extends LitElement {
     }
 
     try {
-      await removeProjectFile(this.hass);
+      await removeProjectFile(this._api);
     } catch (err: unknown) {
       showAlertDialog(this, {
         title: this.knx.localize("ui.common.deleting_failed"),

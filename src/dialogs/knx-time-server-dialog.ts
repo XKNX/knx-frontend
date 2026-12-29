@@ -11,7 +11,9 @@ import "@ha/components/ha-dialog";
 import "@ha/layouts/hass-loading-screen";
 
 import { DialogMixin } from "@ha/dialogs/dialog-mixin";
-import type { HomeAssistant } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
 
 import { getTimeServerConfig, updateTimeServerConfig } from "../services/websocket.service";
 import "../components/knx-group-address-selector";
@@ -41,6 +43,9 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
 
   public hass!: HomeAssistant; // no need for @property here - save rendering cycles
 
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
+
   private _backendLocalize = (key: string) => {
     const fullKey = `component.knx.config_panel.dialogs.time_server.${key}` as const;
     // Form descriptions are optional (some fields have none on purpose), so look them up
@@ -52,7 +57,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
     args: () => [],
     task: async () => {
       this._errors = undefined;
-      this._data = await getTimeServerConfig(this.hass);
+      this._data = await getTimeServerConfig(this._api);
       logger.debug("getTimeServerConfig", this._data);
     },
   });
@@ -70,7 +75,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
     // Send update using the TimeServerData shape
     const payload: TimeServerData = this._data ?? {};
     logger.debug("updateTimeServerConfig request", payload);
-    updateTimeServerConfig(this.hass, payload)
+    updateTimeServerConfig(this._api, payload)
       .then((res: CreateEntityResult) => {
         logger.debug("updateTimeServerConfig response", res);
         if (!res.success) {

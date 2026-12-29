@@ -19,7 +19,9 @@ import { areaComboBoxKeys, getAreas } from "@ha/data/area/area_picker";
 import { createAreaRegistryEntry } from "@ha/data/area/area_registry";
 import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { showAreaRegistryDetailDialog } from "@ha/panels/config/areas/show-dialog-area-registry-detail";
-import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistant, HomeAssistantApi, ValueChangedEvent } from "@ha/types";
 
 import type { KNX } from "../types/knx";
 import type { RegistryAreaOption } from "../types/entity_data";
@@ -32,6 +34,9 @@ const ADD_NEW_ID = "___ADD_NEW___";
 @customElement("knx-area-picker")
 export class KnxAreaPicker extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
 
@@ -186,7 +191,7 @@ export class KnxAreaPicker extends LitElement {
       suggestedName,
       createEntry: async (values) => {
         try {
-          const area = await createAreaRegistryEntry(this.hass, values);
+          const area = await createAreaRegistryEntry(this._api, values);
           // the picker tells an area it doesn't list as unknown - and doesn't check again
           if (this.hass.areas[area.area_id]) {
             this._setValue({ area_id: area.area_id });

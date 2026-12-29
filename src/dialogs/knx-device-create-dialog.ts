@@ -30,7 +30,9 @@ import "@ha/components/ha-button";
 import "@ha/components/ha-selector/ha-selector-text";
 
 import type { DeviceRegistryEntry } from "@ha/data/device/device_registry";
-import type { HomeAssistant } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
 import type { HassDialog } from "@ha/dialogs/make-dialog-manager";
 
 import { createDevice } from "../services/websocket.service";
@@ -76,6 +78,9 @@ export class DeviceCreateDialog
    * Required for API calls, localization, and component integration
    */
   @property({ attribute: false }) public hass!: HomeAssistant;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   // ============================================================================
   // Internal State
@@ -176,7 +181,7 @@ export class DeviceCreateDialog
    * error details for user troubleshooting and support.
    */
   private _createDevice(): void {
-    createDevice(this.hass, { name: this._deviceName!, area_id: this._area })
+    createDevice(this._api, { name: this._deviceName!, area_id: this._area })
       .then((resultDevice) => {
         if (this._params?.onClose) {
           this._params.onClose(resultDevice);

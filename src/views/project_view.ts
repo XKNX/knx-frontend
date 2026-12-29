@@ -40,9 +40,15 @@ import "../components/data-table/filter/knx-list-filter";
 
 import { compare } from "compare-versions";
 
-import { apiContext, internationalizationContext } from "@ha/data/context";
+import { apiContext, connectionContext, internationalizationContext } from "@ha/data/context";
 import type { FrontendLocaleData } from "@ha/data/translation";
-import type { HomeAssistant, HomeAssistantApi, Route, ToggleButton } from "@ha/types";
+import type {
+  HomeAssistant,
+  HomeAssistantApi,
+  HomeAssistantConnection,
+  Route,
+  ToggleButton,
+} from "@ha/types";
 import type { LocalizeFunc } from "@ha/common/translations/localize";
 import { dptInClasses, dptToString } from "utils/dpt";
 import "../components/knx-icon-overflow-menu";
@@ -168,6 +174,9 @@ export class KNXProjectView extends LitElement {
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 
+  @consume({ context: connectionContext, subscribe: true })
+  private _connection!: HomeAssistantConnection;
+
   @state()
   @consume({ context: knxProjectContext, subscribe: true })
   private _projectData: KNXProject | null = null;
@@ -228,7 +237,7 @@ export class KNXProjectView extends LitElement {
   }
 
   protected async firstUpdated() {
-    getGroupTelegrams(this.hass)
+    getGroupTelegrams(this._api)
       .then((groupTelegrams) => {
         this._lastTelegrams = groupTelegrams;
       })
@@ -236,7 +245,7 @@ export class KNXProjectView extends LitElement {
         logger.error("getGroupTelegrams", err);
         navigateToError(err);
       });
-    this._subscribed = await subscribeKnxTelegrams(this.hass, (telegram) => {
+    this._subscribed = await subscribeKnxTelegrams(this._connection, (telegram) => {
       this.telegram_callback(telegram);
     });
   }

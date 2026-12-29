@@ -15,9 +15,9 @@ import type {
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
 import { consume } from "@ha/common/decorators/consume";
-import { internationalizationContext } from "@ha/data/context";
+import { apiContext, connectionContext, internationalizationContext } from "@ha/data/context";
 import type { FrontendLocaleData } from "@ha/data/translation";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { HomeAssistant, HomeAssistantApi, HomeAssistantConnection, Route } from "@ha/types";
 import type { PageNavigation } from "@ha/layouts/hass-tabs-subpage";
 import { isMobileClient } from "@ha/util/is_mobile";
 import { isTouch } from "@ha/util/is_touch";
@@ -193,6 +193,12 @@ export class KNXGroupMonitor extends LitElement {
   /** Home Assistant instance for API communication */
   @property({ type: Object }) public hass!: HomeAssistant;
 
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
+
+  @consume({ context: connectionContext, subscribe: true })
+  private _connection!: HomeAssistantConnection;
+
   /** KNX integration instance providing localization and configuration */
   @property({ attribute: false }) public knx!: KNX;
 
@@ -307,7 +313,11 @@ export class KNXGroupMonitor extends LitElement {
     if (migrated !== this._storedColumns) {
       this._storedColumns = migrated;
     }
-    await this.controller.setup(this.hass, this.knx.connectionInfo.telegram_retention);
+    await this.controller.setup(
+      this._api,
+      this._connection,
+      this.knx.connectionInfo.telegram_retention,
+    );
   }
 
   /**
@@ -572,12 +582,12 @@ export class KNXGroupMonitor extends LitElement {
 
   /** Reloads recent telegrams from the server */
   private async _handleReload(): Promise<void> {
-    await this.controller.reload(this.hass);
+    await this.controller.reload(this._api);
   }
 
   /** Attempts to reconnect after a connection error */
   private async _retryConnection(): Promise<void> {
-    await this.controller.retryConnection(this.hass);
+    await this.controller.retryConnection(this._api, this._connection);
   }
 
   private _openProjectUploadDialog(): void {
@@ -591,7 +601,7 @@ export class KNXGroupMonitor extends LitElement {
   /** Clears the persistent cache (IndexedDB + coverage), then reloads */
   private async _handleClearCache(): Promise<void> {
     await this.controller.clearCache();
-    await this.controller.reload(this.hass);
+    await this.controller.reload(this._api);
   }
 
   /** Clears all active filters */
@@ -610,7 +620,7 @@ export class KNXGroupMonitor extends LitElement {
   /** Applies a selected time range, transparently loading any missing history */
   private _handleTimeRangeChanged = (ev: HASSDomEvent<TimeRangeChangedEvent>): void => {
     this.controller.applyTimeRangeFilter(
-      this.hass,
+      this._api,
       ev.detail.startMs,
       ev.detail.endMs,
       this.knx.connectionInfo.telegram_retention,
@@ -654,7 +664,7 @@ export class KNXGroupMonitor extends LitElement {
   }
 
   private _loadOlderTelegrams(): void {
-    this.controller.loadOlderTelegrams(this.hass, this.knx.connectionInfo.telegram_retention);
+    this.controller.loadOlderTelegrams(this._api, this.knx.connectionInfo.telegram_retention);
   }
 
   private _dismissHistoryCutOff(): void {

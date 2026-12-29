@@ -26,15 +26,15 @@ import "@ha/components/item/ha-list-item-button";
 import "@ha/components/list/ha-list-base";
 import "@ha/components/list/ha-list-nav";
 import "@ha/components/ha-svg-icon";
-import { configContext, uiContext } from "@ha/data/context";
+import { apiContext, configContext, uiContext } from "@ha/data/context";
 import { fetchIntegrationManifest } from "@ha/data/integration";
 import "@ha/layouts/hass-subpage";
 import { showConfigFlowDialog } from "@ha/dialogs/config-flow/show-dialog-config-flow";
 import { showOptionsFlowDialog } from "@ha/dialogs/config-flow/show-dialog-options-flow";
 import { subscribeConfigEntries } from "@ha/data/config_entries";
 import type { ConfigEntry } from "@ha/data/config_entries";
-import type { HomeAssistant } from "@ha/types";
-import { documentationUrl } from "@ha/util/documentation-url";
+import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
+import { documentationUrlForVersion } from "@ha/util/documentation-url";
 import { brandsUrl } from "@ha/util/brands-url";
 
 import { showKnxProjectUploadDialog } from "../dialogs/show-knx-project-upload-dialog";
@@ -74,6 +74,9 @@ interface DashboardButton {
 export class KnxDashboard extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
 
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
+
   @property({ attribute: false }) public knx!: KNX;
 
   @property({ type: Boolean }) public narrow = false;
@@ -87,6 +90,10 @@ export class KnxDashboard extends LitElement {
   @state()
   @consume({ context: configContext, subscribe: true, transform: ({ auth }) => auth.data.hassUrl })
   private _hassUrl!: string;
+
+  @state()
+  @consume({ context: configContext, subscribe: true, transform: ({ config }) => config.version })
+  private _haVersion!: string;
 
   @state()
   @consumeEntityState({ entityIdPath: ["_interface", "connectionSensorId"] })
@@ -221,7 +228,7 @@ export class KnxDashboard extends LitElement {
   private async _openReconfigureFlow() {
     showConfigFlowDialog(this, {
       startFlowHandler: this.knx.config_entry.domain,
-      manifest: await fetchIntegrationManifest(this.hass, this.knx.config_entry.domain),
+      manifest: await fetchIntegrationManifest(this._api, this.knx.config_entry.domain),
       entryId: this.knx.config_entry.entry_id,
       dialogClosedCallback: (params) => {
         if (params?.flowFinished) {
@@ -282,7 +289,7 @@ export class KnxDashboard extends LitElement {
           slot="toolbar-icon"
           .path=${mdiHelpCircleOutline}
           .label=${this.knx.localize("ui.panel.config.integrations.config_flow.open_documentation")}
-          .href=${documentationUrl(this.hass, "/integrations/knx")}
+          .href=${documentationUrlForVersion(this._haVersion, "/integrations/knx")}
           target="_blank"
           rel="noopener noreferrer"
         ></ha-icon-button>

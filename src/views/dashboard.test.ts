@@ -178,9 +178,14 @@ describe("dashboard status details", () => {
 });
 
 describe("dashboard actions", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
   it("opens the ETS project upload dialog with hass and knx", () => {
     const view = createDashboard("en");
     (view as unknown as { _configEntryState: string })._configEntryState = "loaded";
+    connect(view);
     let dialogEvent: CustomEvent | undefined;
     view.addEventListener("show-dialog", (event) => {
       dialogEvent = event as CustomEvent;

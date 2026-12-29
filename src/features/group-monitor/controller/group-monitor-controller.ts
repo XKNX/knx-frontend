@@ -251,11 +251,14 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Setup method to be called from the host's firstUpdated.
    *
+   * @param hass - API for backend queries (`apiContext`)
+   * @param connection - Connection the live telegrams are subscribed on (`connectionContext`)
    * @param retentionDays - Backend telegram retention in days; used to trim the
    *   coverage cache to the available window before restoring persisted data.
    */
   public async setup(
-    hass: Pick<HomeAssistant, "callWS" | "connection">,
+    hass: Pick<HomeAssistant, "callWS">,
+    connection: Pick<HomeAssistant, "connection">,
     retentionDays: number | null = null,
   ): Promise<void> {
     this._hass = hass;
@@ -265,7 +268,7 @@ export class GroupMonitorController implements ReactiveController {
 
     // Live telegrams never depend on the history store, so subscribe first.
     try {
-      await this._connectionService.subscribe(hass);
+      await this._connectionService.subscribe(connection);
     } catch (err) {
       logger.error("Failed to setup connection", err);
       this._connectionError = err instanceof Error ? err.message : String(err);
@@ -1165,10 +1168,13 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Attempts to reconnect after a connection error and reloads the recent history
    */
-  public async retryConnection(hass: Pick<HomeAssistant, "callWS" | "connection">): Promise<void> {
+  public async retryConnection(
+    hass: Pick<HomeAssistant, "callWS">,
+    connection: Pick<HomeAssistant, "connection">,
+  ): Promise<void> {
     if (!this._connectionService.isConnected) {
       try {
-        await this._connectionService.reconnect(hass);
+        await this._connectionService.reconnect(connection);
       } catch (err) {
         logger.error("Failed to reconnect", err);
         return;

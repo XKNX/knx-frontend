@@ -35,12 +35,17 @@ import "@ha/components/entity/ha-entity-attribute-picker";
 import { consumeEntityState } from "@ha/common/decorators/consume-context-entry";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { throttle } from "@ha/common/util/throttle";
-import { configContext, formattersContext, fullEntitiesContext } from "@ha/data/context";
+import {
+  apiContext,
+  configContext,
+  formattersContext,
+  fullEntitiesContext,
+} from "@ha/data/context";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
-import type { HomeAssistant, HomeAssistantFormatters, Route } from "@ha/types";
+import type { HomeAssistant, HomeAssistantApi, HomeAssistantFormatters, Route } from "@ha/types";
 
 import "../components/knx-expose-template-preview";
 import "../components/knx-group-address-selector";
@@ -149,6 +154,9 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 ) {
   @property({ type: Object }) public hass!: HomeAssistant;
 
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
+
   @property({ attribute: false }) public knx!: KNX;
 
   @property({ type: Object }) public route!: Route;
@@ -217,12 +225,12 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
       if (!entityId) return;
       // clone into this realm - the panel runs in an iframe, and the `deepEqual` used for
       // dirty state tracking compares constructors, which differ between the two realms
-      this._config = deepClone(await getExposeConfig(this.hass, entityId));
+      this._config = deepClone(await getExposeConfig(this._api, entityId));
 
       const urlParams = new URLSearchParams(mainWindow.location.search);
       const copyFrom = urlParams.get("copy");
       if (copyFrom && copyFrom !== entityId) {
-        const copyConfig = await getExposeConfig(this.hass, copyFrom);
+        const copyConfig = await getExposeConfig(this._api, copyFrom);
         logger.debug("Copying expose options from", copyFrom, copyConfig);
         this._config = deepClone(copyConfig);
       }
@@ -893,7 +901,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
   private _validate = throttle(() => {
     if (!this._entityId) return;
-    validateExposeConfig(this.hass, this._entityId, this._config)
+    validateExposeConfig(this._api, this._entityId, this._config)
       .then((result) => this._handleResult(result, false))
       .catch((err) => {
         logger.error("validateExposeConfig", err);
@@ -906,7 +914,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
     if (!this._entityId) return;
     try {
       logger.debug("Saving expose config", this._config);
-      const result = await updateExpose(this.hass, this._entityId, this._config);
+      const result = await updateExpose(this._api, this._entityId, this._config);
       if (this._handleResult(result, true)) return;
       logger.debug("Successfully saved expose", this._entityId);
       this._markDirtyStateClean();
