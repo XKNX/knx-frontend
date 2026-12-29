@@ -132,14 +132,17 @@ At runtime these come from the installed Home Assistant, not from the `homeassis
 
 - **`this.knx.localize(key)` — default.** Keys with a Core or HA frontend prefix go straight to `hass.localize`, other keys are looked up locally. A missing key is logged (`Translation problem with '<key>'`) and rendered as the key. Keys are typed (`KnxLocalizeKey`): static `ui.*` keys and local keys are checked at compile time; `component.*` and wildcard prefixes like `ui.common.*` are not, so the runtime logging matters.
 - **`this.hass.localize(key)` — only when a miss is expected.** It returns `""` without logging. Use it only together with a fallback (`|| domain`, `|| page.name`, metadata names, optional form descriptions) and add a short comment saying why, e.g. `// hass.localize on purpose: falls back to the domain name.` Components without `knx` (generic `ui.*`-only components) may use it as well.
-- **`@consumeKnxLocalize()` — instead of HA's `@consumeLocalize()`.** For components that get `localize` from context instead of `knx`. The consumed `KnxLocalizeFunc` reports missing keys like `knx.localize`; use `this.localize.optional(key)` for lookups that are expected to miss (plain HA behaviour, `""` without logging). Do not override HA's context provider — HA components inside the panel rely on `""` for missing keys.
+- **`@consumeKnxLocalize()` — instead of HA's `@consumeLocalize()`.** For components that get `localize` from context instead of `knx`. The consumed `KnxLocalizeFunc` resolves the same keys as `knx.localize`, local ones included, and reports missing keys like it does. It changes only with the language or newly loaded translations, so a component that consumes it with `@state()` rerenders then - without taking `hass`. Use `this.localize.optional(key)` for lookups that are expected to miss (plain HA behaviour, `""` without logging). Do not override HA's context provider — HA components inside the panel rely on `""` for missing keys.
 
 ```typescript
+@state()
 @consumeKnxLocalize()
 private localize!: KnxLocalizeFunc;
 
 // reported if missing
 this.localize("component.knx.config_panel.common.group_addresses");
+// a local key
+this.localize("status_try_again");
 // DPTs without a translation fall back to their metadata name
 this.localize.optional(`component.knx.config_panel.dpt.options.${dpt}`) || metadataName;
 ```

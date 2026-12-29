@@ -21,10 +21,10 @@ declare global {
 const translations: Record<string, string> = { "ui.common.name": "Name" };
 const haLocalize = vi.fn((key: string) => translations[key] ?? "");
 
-const createElement = () => {
+const createElement = (language?: string, localize = haLocalize) => {
   const element = new TestElement();
   // The context delivers the internationalization object; the decorator wraps its `localize`.
-  Reflect.set(element, "localize", { localize: haLocalize });
+  Reflect.set(element, "localize", { localize, language });
   return element;
 };
 
@@ -35,6 +35,26 @@ describe("consumeKnxLocalize", () => {
 
   it("resolves keys through the context localize", () => {
     expect(createElement().localize!("ui.common.name")).toBe("Name");
+  });
+
+  it("resolves local panel keys in the language of the context", () => {
+    haLocalize.mockClear();
+
+    expect(createElement("de").localize!("status_try_again")).toBe("Erneut versuchen");
+    expect(createElement("en").localize!("status_try_again")).toBe("Try again");
+    // a language without local translations falls back to English
+    expect(createElement("fr").localize!("status_try_again")).toBe("Try again");
+    expect(haLocalize).not.toHaveBeenCalled();
+  });
+
+  it("hands out the same function until localize or the language changes", () => {
+    const consumed = createElement("de").localize;
+
+    // consumers are not rerendered for other changes of the context
+    expect(createElement("de").localize).toBe(consumed);
+    expect(createElement("en").localize).not.toBe(consumed);
+    // newly loaded translations come with a new `localize` of Home Assistant
+    expect(createElement("de", vi.fn(haLocalize)).localize).not.toBe(consumed);
   });
 
   it("logs and returns the key when a translation is missing", () => {
