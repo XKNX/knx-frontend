@@ -43,6 +43,7 @@ import { compare } from "compare-versions";
 import { apiContext, internationalizationContext } from "@ha/data/context";
 import type { FrontendLocaleData } from "@ha/data/translation";
 import type { HomeAssistant, HomeAssistantApi, Route, ToggleButton } from "@ha/types";
+import type { LocalizeFunc } from "@ha/common/translations/localize";
 import { dptInClasses, dptToString } from "utils/dpt";
 import "../components/knx-icon-overflow-menu";
 import "../components/knx-row-overflow-menu";
@@ -144,13 +145,17 @@ export class KNXProjectView extends LitElement {
 
   @state() private _lastTelegrams: Record<string, TelegramDict> = {};
 
+  /**
+   * Key for memoized localized content. Unlike the language, it also changes when the
+   * translations of a new language have been loaded.
+   */
   @state()
   @consume({
     context: internationalizationContext,
     subscribe: true,
-    transform: ({ language }) => language,
+    transform: ({ localize }) => localize,
   })
-  private _language!: string;
+  private _haLocalize!: LocalizeFunc;
 
   @state()
   @consume({
@@ -271,7 +276,7 @@ export class KNXProjectView extends LitElement {
     };
   }
 
-  private _columns = memoize((narrow, _language): DataTableColumnContainer<GroupAddressRow> => {
+  private _columns = memoize((narrow, _localize): DataTableColumnContainer<GroupAddressRow> => {
     const addressWidth = "100px";
     const dptWidth = "82px";
     // The data table's default minimum of 150px per column would push the menu off a phone screen
@@ -555,7 +560,7 @@ export class KNXProjectView extends LitElement {
           <knx-row-overflow-menu></knx-row-overflow-menu>`;
   }
 
-  private _viewToggleButtons = memoize((narrow: boolean, _language: string): ToggleButton[] => [
+  private _viewToggleButtons = memoize((narrow: boolean, _localize: unknown): ToggleButton[] => [
     {
       value: "group_addresses",
       // ha-button-toggle-group renders either the icon or the label text
@@ -574,7 +579,7 @@ export class KNXProjectView extends LitElement {
       slot="toolbar-icon"
       size="s"
       variant="neutral"
-      .buttons=${this._viewToggleButtons(this.narrow, this._language)}
+      .buttons=${this._viewToggleButtons(this.narrow, this._haLocalize)}
       .active=${this._viewMode}
       @value-changed=${this._viewModeChanged}
     ></ha-button-toggle-group>`;
@@ -617,7 +622,7 @@ export class KNXProjectView extends LitElement {
       .narrow=${this.narrow}
       .route=${this.route}
       .tabs=${[projectTab]}
-      .columns=${this._columns(this.narrow, this._language)}
+      .columns=${this._columns(this.narrow, this._haLocalize)}
       .data=${filtered as DataTableRowData[]}
       .id=${"address"}
       .hasFab=${false}
@@ -687,7 +692,7 @@ export class KNXProjectView extends LitElement {
   );
 
   private _deviceFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DeviceFilterOption> => ({
+    (_localize: unknown): ListFilterConfig<DeviceFilterOption> => ({
       idField: {
         filterable: false,
         sortable: false,
@@ -792,7 +797,7 @@ export class KNXProjectView extends LitElement {
   }
 
   private _renderDevicesFilters(projectData: KNXProject, filters: DevicesFilters): TemplateResult {
-    const config = this._deviceFilterConfig(this._language);
+    const config = this._deviceFilterConfig(this._haLocalize);
     const deviceTree = this._devicesTree(projectData);
     return html`
       <knx-list-filter

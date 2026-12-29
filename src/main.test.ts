@@ -151,3 +151,53 @@ describe("KNX theme", () => {
     expect(applyThemesOnElement).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("KNX translations", () => {
+  const createView = () => {
+    const view = document.createElement("knx-frontend");
+    vi.spyOn(view as unknown as Record<string, () => void>, "_updateHass").mockReturnValue(
+      undefined,
+    );
+    const loadFragmentTranslation = vi.fn().mockResolvedValue(undefined);
+    const loadBackendTranslation = vi.fn().mockResolvedValue(undefined);
+    const hassFor = (language: string) =>
+      ({ language, loadFragmentTranslation, loadBackendTranslation }) as unknown as HomeAssistant;
+    const update = (hass: HomeAssistant) => {
+      const changes: PropertyValues<typeof view> = new Map();
+      changes.set("hass", view.hass);
+      view.hass = hass;
+      view["willUpdate"](changes);
+    };
+    view.knx = { supportedPlatforms: ["light"] } as unknown as KNX;
+    return { view, hassFor, update, loadFragmentTranslation, loadBackendTranslation };
+  };
+
+  // Home Assistant does not refetch the translations a panel requested after a language
+  // change. Without a reload the panel shows raw keys until the page is reloaded.
+  it("requests the translations again when the language changes", async () => {
+    const { view, hassFor, update, loadFragmentTranslation, loadBackendTranslation } = createView();
+    update(hassFor("en"));
+    await view["_loadTranslations"]();
+    expect(loadFragmentTranslation).toHaveBeenCalledTimes(1);
+    const backendRequests = loadBackendTranslation.mock.calls.length;
+
+    update(hassFor("en"));
+    expect(loadFragmentTranslation).toHaveBeenCalledTimes(1);
+
+    update(hassFor("de"));
+    expect(loadFragmentTranslation).toHaveBeenCalledTimes(2);
+    expect(loadBackendTranslation).toHaveBeenCalledTimes(backendRequests * 2);
+    expect(loadBackendTranslation).toHaveBeenLastCalledWith("selector", ["light"], false);
+
+    // the same language again does not reload
+    update(hassFor("de"));
+    expect(loadFragmentTranslation).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not request translations for a language change before the first load", () => {
+    const { hassFor, update, loadFragmentTranslation } = createView();
+    update(hassFor("en"));
+    update(hassFor("de"));
+    expect(loadFragmentTranslation).not.toHaveBeenCalled();
+  });
+});

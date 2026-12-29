@@ -32,6 +32,7 @@ import { customElement, property, state } from "lit/decorators";
 import { storage } from "@ha/common/decorators/storage";
 import { navigate } from "@ha/common/navigate";
 import { formatNumber } from "@ha/common/number/format_number";
+import type { LocalizeFunc } from "@ha/common/translations/localize";
 import {
   mdiClose,
   mdiDatabaseRemove,
@@ -211,13 +212,17 @@ export class KNXGroupMonitor extends LitElement {
   })
   private _storedColumns?: StoredColumns;
 
+  /**
+   * Key for memoized localized content. Unlike the language, it also changes when the
+   * translations of a new language have been loaded.
+   */
   @state()
   @consume({
     context: internationalizationContext,
     subscribe: true,
-    transform: ({ language }) => language,
+    transform: ({ localize }) => localize,
   })
-  private _language!: string;
+  private _haLocalize!: LocalizeFunc;
 
   @state()
   @consume({
@@ -330,7 +335,7 @@ export class KNXGroupMonitor extends LitElement {
    * Memoized configuration for source address filter
    */
   private _sourceFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DistinctValueInfo> => ({
+    (_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
       idField: {
         filterable: false,
         sortable: false,
@@ -372,7 +377,7 @@ export class KNXGroupMonitor extends LitElement {
    * Memoized configuration for destination address filter
    */
   private _destinationFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DistinctValueInfo> => ({
+    (_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
       idField: {
         filterable: false,
         sortable: false,
@@ -414,7 +419,7 @@ export class KNXGroupMonitor extends LitElement {
    * Memoized configuration for direction filter (Incoming/Outgoing)
    */
   private _directionFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DistinctValueInfo> => ({
+    (_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
       idField: {
         filterable: false,
         sortable: false,
@@ -442,7 +447,7 @@ export class KNXGroupMonitor extends LitElement {
    * Memoized configuration for telegram type filter
    */
   private _telegramTypeFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DistinctValueInfo> => ({
+    (_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
       idField: {
         filterable: false,
         sortable: false,
@@ -469,7 +474,7 @@ export class KNXGroupMonitor extends LitElement {
   /**
    * Memoized configuration for DPT filter
    */
-  private _dptFilterConfig = memoize((_language: string): ListFilterConfig<DistinctValueInfo> => ({
+  private _dptFilterConfig = memoize((_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
     idField: {
       filterable: false,
       sortable: false,
@@ -775,13 +780,13 @@ export class KNXGroupMonitor extends LitElement {
    * Adapts column visibility and behavior based on layout and project status
    * @param narrow - Whether the UI is in narrow/mobile layout
    * @param projectLoaded - Whether a KNX project is loaded (affects column visibility)
-   * @param _language - Current language (triggers re-memoization for localization)
+   * @param _localize - Changes with the language and its translations (triggers re-memoization)
    */
   private _columns = memoize(
     (
       narrow: boolean,
       projectLoaded: boolean,
-      _language: string,
+      _localize: unknown,
     ): DataTableColumnContainer<TelegramRow> => ({
       // Time/date column: time with milliseconds (primary) and date (secondary)
       ["timestampIso" as TelegramRowKeys]: {
@@ -1202,7 +1207,7 @@ export class KNXGroupMonitor extends LitElement {
         .narrow=${this.narrow!}
         .tabs=${[groupMonitorTab]}
         .route=${this.route!}
-        .columns=${this._columns(this.narrow, this.knx.projectInfo !== null, this._language)}
+        .columns=${this._columns(this.narrow, this.knx.projectInfo !== null, this._haLocalize)}
         .noDataText=${this.knx.localize("component.knx.config_panel.group_monitor.waiting_message")}
         .data=${filteredTelegrams as any}
         .hasFab=${false}
@@ -1348,7 +1353,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${Object.values(distinctValues.source)}
-          .config=${this._sourceFilterConfig(this._language) as any}
+          .config=${this._sourceFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.source}
           .expanded=${this.controller.expandedFilter === "source"}
           .narrow=${this.narrow}
@@ -1364,7 +1369,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${Object.values(distinctValues.destination)}
-          .config=${this._destinationFilterConfig(this._language) as any}
+          .config=${this._destinationFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.destination}
           .expanded=${this.controller.expandedFilter === "destination"}
           .narrow=${this.narrow}
@@ -1379,7 +1384,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${Object.values(distinctValues.direction)}
-          .config=${this._directionFilterConfig(this._language) as any}
+          .config=${this._directionFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.direction}
           .pinSelectedItems=${false}
           .expanded=${this.controller.expandedFilter === "direction"}
@@ -1395,7 +1400,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${Object.values(distinctValues.telegramtype)}
-          .config=${this._telegramTypeFilterConfig(this._language) as any}
+          .config=${this._telegramTypeFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.telegramtype}
           .pinSelectedItems=${false}
           .expanded=${this.controller.expandedFilter === "telegramtype"}
@@ -1412,7 +1417,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${this._getDptFilterData(distinctValues)}
-          .config=${this._dptFilterConfig(this._language) as any}
+          .config=${this._dptFilterConfig(this._haLocalize) as any}
           .selectedOptions=${this.controller.filters.dpt}
           .expanded=${this.controller.expandedFilter === "dpt"}
           .narrow=${this.narrow}

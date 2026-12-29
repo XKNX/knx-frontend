@@ -35,6 +35,7 @@ import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
 import { internationalizationContext } from "@ha/data/context";
 import type { HomeAssistant, Route } from "@ha/types";
+import type { LocalizeFunc } from "@ha/common/translations/localize";
 
 import "../components/knx-area-picker";
 import "../components/knx-sticky-expansion-panel";
@@ -173,13 +174,17 @@ export class KNXEntitiesSuggestions extends LitElement {
   @consume({ context: entitiesByGroupContext, subscribe: false })
   private _entitiesByGroupCtx?: EntitiesByGroupContextValue | null;
 
+  /**
+   * Key for memoized localized content. Unlike the language, it also changes when the
+   * translations of a new language have been loaded.
+   */
   @state()
   @consume({
     context: internationalizationContext,
     subscribe: true,
-    transform: ({ language }) => language,
+    transform: ({ localize }) => localize,
   })
-  private _language!: string;
+  private _haLocalize!: LocalizeFunc;
 
   @state() private _rowStates: Record<string, RowState> = {};
 
@@ -416,7 +421,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     `;
   }
 
-  private _filterConfig = memoize((_language: string): ListFilterConfig<FilterOption> => ({
+  private _filterConfig = memoize((_localize: unknown): ListFilterConfig<FilterOption> => ({
     idField: {
       filterable: false,
       sortable: false,
@@ -448,7 +453,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     (
       suggestions: EntitySuggestion[],
       project: KNXProject | null,
-      _language: string,
+      _localize: unknown,
     ): { key: FilterKey; title: string; options: FilterOption[] }[] => {
       const counts = suggestionFilterCounts(this._facets(suggestions, project).values());
       const spaces = projectSpaceIndex(project?.locations).spaces;
@@ -519,11 +524,11 @@ export class KNXEntitiesSuggestions extends LitElement {
   );
 
   private _renderFilters(): TemplateResult {
-    const config = this._filterConfig(this._language);
+    const config = this._filterConfig(this._haLocalize);
     const filters = this._filterOptions(
       this._suggestionsTask.value?.suggestions ?? [],
       this._projectData,
-      this._language,
+      this._haLocalize,
     );
     return html`${filters.map(
       ({ key, title, options }) => html`

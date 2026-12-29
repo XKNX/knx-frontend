@@ -214,7 +214,7 @@ describe("KNXProjectView", () => {
       const element = new KNXProjectView();
       element.hass = { localize: (key: string) => key } as HomeAssistant;
       element.knx = { localize: (key: string) => key } as KNX;
-      return { element, columns: element["_columns"](narrow, "en") };
+      return { element, columns: element["_columns"](narrow, element.hass.localize) };
     };
     const defaultColumns = (narrow: boolean) =>
       Object.entries(columnsFor(narrow).columns)

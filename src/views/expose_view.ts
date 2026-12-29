@@ -38,6 +38,7 @@ import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import type { HomeAssistant, Route } from "@ha/types";
+import type { LocalizeFunc } from "@ha/common/translations/localize";
 import "../components/knx-row-overflow-menu";
 import { iconMenuColumnWidth } from "../components/knx-icon-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
@@ -114,13 +115,17 @@ export class KNXExposeView extends LitElement {
 
   @property({ type: Object }) public route?: Route;
 
+  /**
+   * Key for memoized localized content. Unlike the language, it also changes when the
+   * translations of a new language have been loaded.
+   */
   @state()
   @consume({
     context: internationalizationContext,
     subscribe: true,
-    transform: ({ language }) => language,
+    transform: ({ localize }) => localize,
   })
-  private _language!: string;
+  private _haLocalize!: LocalizeFunc;
 
   @state()
   @consume({ context: configContext, subscribe: true, transform: ({ config }) => config.state })
@@ -364,7 +369,7 @@ export class KNXExposeView extends LitElement {
     };
   };
 
-  private _columns = memoize((_language, narrow): DataTableColumnContainer<EntityRow> => {
+  private _columns = memoize((_localize, narrow): DataTableColumnContainer<EntityRow> => {
     const iconWidth = "56px";
 
     return {
@@ -600,7 +605,7 @@ export class KNXExposeView extends LitElement {
         .narrow=${this.narrow}
         .route=${this.route!}
         .tabs=${[exposeTab]}
-        .columns=${this._columns(this._language, this.narrow)}
+        .columns=${this._columns(this._haLocalize, this.narrow)}
         .data=${filteredEntities}
         .id=${"entity_id"}
         .hasFab=${true}
