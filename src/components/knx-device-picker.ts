@@ -11,12 +11,14 @@ import memoizeOne from "memoize-one";
 import "@ha/components/ha-generic-picker";
 import type { HaGenericPicker } from "@ha/components/ha-generic-picker";
 
+import { consume } from "@ha/common/decorators/consume";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import type { ScorableTextItem } from "@ha/common/string/filter/sequence-matching";
 import { stringCompare } from "@ha/common/string/compare";
 
 import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
 import type { AreaRegistryEntry } from "@ha/data/area/area_registry";
+import { internationalizationContext } from "@ha/data/context";
 import type { DeviceRegistryEntry } from "@ha/data/device/device_registry";
 
 import type { PickerComboBoxItem } from "@ha/components/ha-picker-combo-box";
@@ -45,6 +47,14 @@ class KnxDevicePicker extends LitElement {
   @property() public value?: string;
 
   @state() private _opened?: boolean;
+
+  // sorts the device list, which is built when the picker opens
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale.language,
+  })
+  private _localeLanguage!: string;
 
   @query("ha-generic-picker", true) public picker!: HaGenericPicker;
 
@@ -79,7 +89,7 @@ class KnxDevicePicker extends LitElement {
       });
 
       const sortedDevices = outputDevices.sort((a, b) =>
-        stringCompare(a.primary || "", b.primary || "", this.hass.locale.language),
+        stringCompare(a.primary || "", b.primary || "", this._localeLanguage),
       );
 
       return [

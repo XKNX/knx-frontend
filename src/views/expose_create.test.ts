@@ -96,7 +96,8 @@ describe("KNXCreateExpose missing entity", () => {
   // `stateObj` like the editor gets it: undefined without a state, null while states load
   const renderAlert = (stateObj: unknown, registry: unknown[]) => {
     const editor = createEditor();
-    editor.hass = { config: { state: "RUNNING" } } as any;
+    // assigned like the context delivers it: the field keeps the state of its config
+    (editor as any)._configState = { config: { state: "RUNNING" } };
     (editor as any)._entityId = "light.gone";
     (editor as any)._stateObj = stateObj;
     (editor as any)._entityRegistry = registry;

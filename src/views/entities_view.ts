@@ -35,7 +35,7 @@ import type {
   HaDataTable,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import { fullEntitiesContext, labelsContext } from "@ha/data/context";
+import { fullEntitiesContext, internationalizationContext, labelsContext } from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import type { LabelRegistryEntry } from "@ha/data/label/label_registry";
@@ -117,6 +117,14 @@ export class KNXEntitiesView extends LitElement {
   @property({ type: Boolean, reflect: true }) public narrow!: boolean;
 
   @property({ type: Object }) public route?: Route;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ language }) => language,
+  })
+  private _language!: string;
 
   @state()
   @consume({ context: entitiesByGroupContext, subscribe: true })
@@ -731,7 +739,7 @@ export class KNXEntitiesView extends LitElement {
         .narrow=${this.narrow}
         .route=${this.route!}
         .tabs=${[entitiesTab]}
-        .columns=${this._columns(this.hass.language, this.narrow)}
+        .columns=${this._columns(this._language, this.narrow)}
         .data=${filteredEntities}
         .hasFab=${true}
         .searchLabel=${this.knx.localize("ui.panel.config.entities.picker.search", {

@@ -16,16 +16,18 @@ import "@ha/components/item/ha-list-item-value";
 import "@ha/components/list/ha-list-base";
 
 import { STRINGS_SEPARATOR_DOT } from "@ha/common/const";
+import { consume } from "@ha/common/decorators/consume";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { formatDateTime } from "@ha/common/datetime/format_date_time";
 import { relativeTime } from "@ha/common/datetime/relative_time";
 import { DialogMixin } from "@ha/dialogs/dialog-mixin";
+import { apiContext, configContext, internationalizationContext } from "@ha/data/context";
 import { uploadFile } from "@ha/data/file_upload";
 import type { StringSelector } from "@ha/data/selector";
 import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
 import type { FrontendLocaleData } from "@ha/data/translation";
 import type { HassConfig } from "home-assistant-js-websocket";
-import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
+import type { HomeAssistant, HomeAssistantApi, ValueChangedEvent } from "@ha/types";
 
 import { processProjectFile } from "../services/websocket.service";
 import type { KNX } from "../types/knx";
@@ -53,6 +55,21 @@ interface CurrentProjectView {
 @customElement("knx-project-upload-dialog")
 export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogParams>(LitElement) {
   @state() public hass!: HomeAssistant;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale,
+  })
+  private _locale!: FrontendLocaleData;
+
+  @state()
+  @consume({ context: configContext, subscribe: true, transform: ({ config }) => config })
+  private _hassConfig!: HassConfig;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @state() private _projectPassword?: string;
 
@@ -209,8 +226,8 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
     const view = this._currentProjectView(
       projectInfo,
       this.hass.localize,
-      this.hass.locale,
-      this.hass.config,
+      this._locale,
+      this._hassConfig,
     );
 
     return html`
@@ -249,7 +266,7 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
 
     this._uploading = true;
     try {
-      const projectFileId = await uploadFile(this.hass.fetchWithAuth, this.hass.localize, file);
+      const projectFileId = await uploadFile(this._api.fetchWithAuth, this.hass.localize, file);
       await processProjectFile(this.hass, projectFileId, password);
     } catch (err: unknown) {
       this._uploading = false;

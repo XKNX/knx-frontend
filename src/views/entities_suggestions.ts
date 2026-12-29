@@ -10,7 +10,7 @@ import {
 import type { TemplateResult } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, query, state } from "lit/decorators";
-import { consume } from "@lit/context";
+import { consume } from "@ha/common/decorators/consume";
 import { Task } from "@lit/task";
 import { repeat } from "lit/directives/repeat";
 import type { HassEntityState } from "home-assistant-js-websocket";
@@ -33,6 +33,7 @@ import "@ha/components/input/ha-input";
 import { consumeEntityStates } from "@ha/common/decorators/consume-context-entry";
 import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
+import { internationalizationContext } from "@ha/data/context";
 import type { HomeAssistant, Route } from "@ha/types";
 
 import "../components/knx-area-picker";
@@ -172,11 +173,20 @@ export class KNXEntitiesSuggestions extends LitElement {
   @consume({ context: entitiesByGroupContext, subscribe: false })
   private _entitiesByGroupCtx?: EntitiesByGroupContextValue | null;
 
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ language }) => language,
+  })
+  private _language!: string;
+
   @state() private _rowStates: Record<string, RowState> = {};
 
   @state() private _creating = false;
 
   // device and building structure details the suggestions are filtered by
+  @state()
   @consume({ context: knxProjectContext, subscribe: true })
   private _projectData: KNXProject | null = null;
 
@@ -509,11 +519,11 @@ export class KNXEntitiesSuggestions extends LitElement {
   );
 
   private _renderFilters(): TemplateResult {
-    const config = this._filterConfig(this.hass.language);
+    const config = this._filterConfig(this._language);
     const filters = this._filterOptions(
       this._suggestionsTask.value?.suggestions ?? [],
       this._projectData,
-      this.hass.language,
+      this._language,
     );
     return html`${filters.map(
       ({ key, title, options }) => html`

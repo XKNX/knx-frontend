@@ -8,8 +8,10 @@ import "@ha/components/ha-markdown";
 import "@ha/components/ha-adaptive-dialog";
 import "@ha/layouts/hass-loading-screen";
 
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
 import { DialogMixin } from "@ha/dialogs/dialog-mixin";
-import type { HomeAssistant } from "@ha/types";
+import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
 
 import "../components/knx-group-address-selector";
 import "../components/knx-payload-selector";
@@ -51,6 +53,9 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
   @state() private _data: KnxSendData = structuredClone(lastUsedData) ?? {};
 
   public hass!: HomeAssistant; // no need for @property here - save rendering cycles
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   constructor() {
     super();
@@ -182,7 +187,7 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
     this.closeDialog();
     let result: { response?: KnxReadResponse };
     try {
-      result = await this.hass.callService("knx", "read", { address }, undefined, true, true);
+      result = await this._api.callService("knx", "read", { address }, undefined, true, true);
     } catch (err) {
       // callService already shows the error (e.g. no response received) in a toast.
       logger.debug("Read failed", err);
@@ -226,7 +231,7 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
     }
     serviceData["response"] = !!this._data.response;
     lastUsedData = structuredClone(this._data);
-    this.hass.callService("knx", "send", serviceData, undefined, true, false);
+    this._api.callService("knx", "send", serviceData, undefined, true, false);
     this.closeDialog();
   }
 

@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
 import type { TemplateResult } from "lit";
 
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
 import type { KnxLocalizeKey } from "../localize/localize";
 import { localize } from "../localize/localize";
@@ -52,10 +53,15 @@ const renderInfo = (projectInfo: KNXProjectInfo | null) => {
     localize: (key: KnxLocalizeKey, replace?: Record<string, string>) =>
       localize(view.hass, key, replace),
   } as unknown as KNX;
+  connectToHassContexts(view, view.hass);
   const host = document.createElement("div");
   render((view as unknown as { render: () => TemplateResult }).render(), host, { host: view });
   return Object.assign(host, { view });
 };
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 const projectRows = (host: HTMLElement) =>
   Object.fromEntries(

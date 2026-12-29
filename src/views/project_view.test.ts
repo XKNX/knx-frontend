@@ -3,6 +3,7 @@ import { render } from "lit";
 import type { HomeAssistant } from "@ha/types";
 import { getStorage } from "@ha/common/decorators/storage";
 import { fireEvent } from "@ha/common/dom/fire_event";
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import type { KnxTabsSubpageData } from "../layouts/knx-tabs-subpage-data";
 import type { KNX } from "../types/knx";
 import type {
@@ -78,6 +79,7 @@ const drawDevices = () => {
 
 afterEach(() => {
   delete (window.parent as { customPanel?: HTMLElement }).customPanel;
+  document.body.replaceChildren();
 });
 
 describe("KNXProjectView", () => {
@@ -331,7 +333,8 @@ describe("KNXProjectView", () => {
     const menuItems = (communicationObjects: Record<string, CommunicationObject>) => {
       const element = new KNXProjectView();
       const callService = vi.fn();
-      element.hass = { localize: vi.fn((key) => key), callService } as any;
+      element.hass = { localize: vi.fn((key) => key) } as any;
+      connectToHassContexts(element, { callService });
       element.knx = { localize: vi.fn((key) => key) } as any;
       Reflect.set(element, "_projectData", {
         info: { name: "Test", last_modified: "", tool_version: "", xknxproject_version: "3.9.0" },

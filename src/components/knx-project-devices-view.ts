@@ -16,7 +16,10 @@ import "@ha/components/ha-expansion-panel";
 import "@ha/components/ha-icon-button";
 import "@ha/components/ha-svg-icon";
 import { relativeTime } from "@ha/common/datetime/relative_time";
-import type { HomeAssistant } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext, internationalizationContext } from "@ha/data/context";
+import type { FrontendLocaleData } from "@ha/data/translation";
+import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
 
 import "./data-table/knx-data-table-related-label";
 import "./knx-sticky-expansion-panel";
@@ -68,6 +71,17 @@ export class KNXProjectDevicesView extends LitElement {
   @property({ type: Object }) public hass!: HomeAssistant;
 
   @property({ attribute: false }) public knx!: KNX;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale,
+  })
+  private _locale!: FrontendLocaleData;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public data!: KNXProject;
 
@@ -534,7 +548,7 @@ export class KNXProjectDevicesView extends LitElement {
 
   private _readGroupAddress(ev: Event): void {
     const address = (ev.currentTarget as HTMLElement).dataset.address;
-    this.hass.callService("knx", "read", { address });
+    this._api.callService("knx", "read", { address });
   }
 
   private _renderLastValue(groupAddress: GroupAddress): TemplateResult | typeof nothing {
@@ -554,7 +568,7 @@ export class KNXProjectDevicesView extends LitElement {
             : html`<code>${payload}</code>`
         }
       </p>
-      <p class="secondary">${relativeTime(new Date(telegram.timestamp), this.hass.locale)}</p>
+      <p class="secondary">${relativeTime(new Date(telegram.timestamp), this._locale)}</p>
     </div>`;
   }
 

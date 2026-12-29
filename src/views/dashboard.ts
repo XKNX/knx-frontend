@@ -16,6 +16,7 @@ import type { HassEntityState } from "home-assistant-js-websocket";
 import memoize from "memoize-one";
 import { ConnectionSubscriptionController } from "@ha/data/connection-subscription-controller";
 
+import { consume } from "@ha/common/decorators/consume";
 import { consumeEntityState } from "@ha/common/decorators/consume-context-entry";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import "@ha/components/ha-card";
@@ -25,6 +26,7 @@ import "@ha/components/item/ha-list-item-button";
 import "@ha/components/list/ha-list-base";
 import "@ha/components/list/ha-list-nav";
 import "@ha/components/ha-svg-icon";
+import { configContext, uiContext } from "@ha/data/context";
 import { fetchIntegrationManifest } from "@ha/data/integration";
 import "@ha/layouts/hass-subpage";
 import { showConfigFlowDialog } from "@ha/dialogs/config-flow/show-dialog-config-flow";
@@ -77,6 +79,14 @@ export class KnxDashboard extends LitElement {
   @property({ type: Boolean }) public narrow = false;
 
   @state() private _configEntryState: ConfigEntry["state"] | "unknown" = "unknown";
+
+  @state()
+  @consume({ context: uiContext, subscribe: true, transform: ({ themes }) => themes?.darkMode })
+  private _darkMode?: boolean;
+
+  @state()
+  @consume({ context: configContext, subscribe: true, transform: ({ auth }) => auth.data.hassUrl })
+  private _hassUrl!: string;
 
   @state()
   @consumeEntityState({ entityIdPath: ["_interface", "connectionSensorId"] })
@@ -307,8 +317,8 @@ export class KnxDashboard extends LitElement {
                   crossorigin="anonymous"
                   referrerpolicy="no-referrer"
                   src=${brandsUrl(
-                    { domain: "knx", type: "icon", darkOptimized: this.hass.themes?.darkMode },
-                    this.hass.auth.data.hassUrl,
+                    { domain: "knx", type: "icon", darkOptimized: this._darkMode },
+                    this._hassUrl,
                   )}
                 />
               </div>

@@ -14,6 +14,9 @@ import type {
   RowClickedEvent,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
+import { consume } from "@ha/common/decorators/consume";
+import { internationalizationContext } from "@ha/data/context";
+import type { FrontendLocaleData } from "@ha/data/translation";
 import type { HomeAssistant, Route } from "@ha/types";
 import type { PageNavigation } from "@ha/layouts/hass-tabs-subpage";
 import { isMobileClient } from "@ha/util/is_mobile";
@@ -207,6 +210,22 @@ export class KNXGroupMonitor extends LitElement {
     subscribe: false,
   })
   private _storedColumns?: StoredColumns;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ language }) => language,
+  })
+  private _language!: string;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale,
+  })
+  private _locale!: FrontendLocaleData;
 
   @state() private _projectAlertDismissed = false;
 
@@ -624,8 +643,8 @@ export class KNXGroupMonitor extends LitElement {
         ? "group_monitor_cut_off_recent"
         : "group_monitor_cut_off_range";
     return this.knx.localize(key, {
-      loaded: formatNumber(cutOff.loaded, this.hass.locale),
-      total: formatNumber(cutOff.total, this.hass.locale),
+      loaded: formatNumber(cutOff.loaded, this._locale),
+      total: formatNumber(cutOff.total, this._locale),
     });
   }
 
@@ -1183,7 +1202,7 @@ export class KNXGroupMonitor extends LitElement {
         .narrow=${this.narrow!}
         .tabs=${[groupMonitorTab]}
         .route=${this.route!}
-        .columns=${this._columns(this.narrow, this.knx.projectInfo !== null, this.hass.language)}
+        .columns=${this._columns(this.narrow, this.knx.projectInfo !== null, this._language)}
         .noDataText=${this.knx.localize("component.knx.config_panel.group_monitor.waiting_message")}
         .data=${filteredTelegrams as any}
         .hasFab=${false}
@@ -1329,7 +1348,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${Object.values(distinctValues.source)}
-          .config=${this._sourceFilterConfig(this.hass.language) as any}
+          .config=${this._sourceFilterConfig(this._language) as any}
           .selectedOptions=${this.controller.filters.source}
           .expanded=${this.controller.expandedFilter === "source"}
           .narrow=${this.narrow}
@@ -1345,7 +1364,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${Object.values(distinctValues.destination)}
-          .config=${this._destinationFilterConfig(this.hass.language) as any}
+          .config=${this._destinationFilterConfig(this._language) as any}
           .selectedOptions=${this.controller.filters.destination}
           .expanded=${this.controller.expandedFilter === "destination"}
           .narrow=${this.narrow}
@@ -1360,7 +1379,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${Object.values(distinctValues.direction)}
-          .config=${this._directionFilterConfig(this.hass.language) as any}
+          .config=${this._directionFilterConfig(this._language) as any}
           .selectedOptions=${this.controller.filters.direction}
           .pinSelectedItems=${false}
           .expanded=${this.controller.expandedFilter === "direction"}
@@ -1376,7 +1395,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${Object.values(distinctValues.telegramtype)}
-          .config=${this._telegramTypeFilterConfig(this.hass.language) as any}
+          .config=${this._telegramTypeFilterConfig(this._language) as any}
           .selectedOptions=${this.controller.filters.telegramtype}
           .pinSelectedItems=${false}
           .expanded=${this.controller.expandedFilter === "telegramtype"}
@@ -1393,7 +1412,7 @@ export class KNXGroupMonitor extends LitElement {
           slot="filter-pane"
           .knx=${this.knx}
           .data=${this._getDptFilterData(distinctValues)}
-          .config=${this._dptFilterConfig(this.hass.language) as any}
+          .config=${this._dptFilterConfig(this._language) as any}
           .selectedOptions=${this.controller.filters.dpt}
           .expanded=${this.controller.expandedFilter === "dpt"}
           .narrow=${this.narrow}
@@ -1419,7 +1438,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Time-Range Filter (below context time span – it behaves differently from list filters) -->
         <knx-time-range-filter
           slot="filter-pane"
-          .hass=${this.hass}
           .knx=${this.knx}
           .startMs=${this.controller.timeRangeFilter?.startMs}
           .endMs=${this.controller.timeRangeFilter?.endMs}
