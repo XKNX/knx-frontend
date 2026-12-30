@@ -15,14 +15,16 @@ import type { BaseEntityData, ErrorDescription } from "../types/entity_data";
 
 export const renderConfigureEntityCard = (
   hass: HomeAssistant,
+  devices: HomeAssistant["devices"] | undefined,
   entityConfig: Partial<BaseEntityData>,
   updateConfig: (ev: CustomEvent) => void,
   errors?: ErrorDescription[],
   localizeFunction: (key: string) => string = (key: string) => key,
 ) => {
-  const device = entityConfig.device_info
-    ? deviceFromIdentifier(hass.devices, entityConfig.device_info)
-    : undefined;
+  const device =
+    devices && entityConfig.device_info
+      ? deviceFromIdentifier(devices, entityConfig.device_info)
+      : undefined;
   const deviceName = device ? (device.name_by_user ?? device.name) : "";
   // currently only baseError is possible, others shouldn't be possible due to selectors / optional
   const entityBaseError = getValidationError(errors);

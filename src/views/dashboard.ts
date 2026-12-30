@@ -26,7 +26,13 @@ import "@ha/components/item/ha-list-item-button";
 import "@ha/components/list/ha-list-base";
 import "@ha/components/list/ha-list-nav";
 import "@ha/components/ha-svg-icon";
-import { apiContext, configContext, uiContext } from "@ha/data/context";
+import {
+  apiContext,
+  configContext,
+  devicesContext,
+  entitiesContext,
+  uiContext,
+} from "@ha/data/context";
 import { fetchIntegrationManifest } from "@ha/data/integration";
 import "@ha/layouts/hass-subpage";
 import { showConfigFlowDialog } from "@ha/dialogs/config-flow/show-dialog-config-flow";
@@ -91,6 +97,15 @@ export class KnxDashboard extends LitElement {
   @consume({ context: configContext, subscribe: true, transform: ({ auth }) => auth.data.hassUrl })
   private _hassUrl!: string;
 
+  // The registries the interface device and its sensors are looked up in.
+  @state()
+  @consume({ context: devicesContext, subscribe: true })
+  private _devices?: HomeAssistant["devices"];
+
+  @state()
+  @consume({ context: entitiesContext, subscribe: true })
+  private _entities?: HomeAssistant["entities"];
+
   @state()
   @consume({ context: configContext, subscribe: true, transform: ({ config }) => config.version })
   private _haVersion!: string;
@@ -105,8 +120,8 @@ export class KnxDashboard extends LitElement {
 
   /** The interface device of the config entry and the entity IDs of its status sensors. */
   private _getInterface = memoize(
-    (_devices: HomeAssistant["devices"], entities: HomeAssistant["entities"], entryId: string) => {
-      const device = deviceFromIdentifier(this.hass.devices, `_${entryId}_interface`);
+    (devices: HomeAssistant["devices"], entities: HomeAssistant["entities"], entryId: string) => {
+      const device = deviceFromIdentifier(devices, `_${entryId}_interface`);
       const sensorId = (translationKey: string): string | undefined =>
         Object.values(entities).find(
           (entity) =>
@@ -124,12 +139,8 @@ export class KnxDashboard extends LitElement {
 
   private get _interface() {
     // read by the state decorators above as soon as the dashboard is connected
-    if (!this.hass || !this.knx) return undefined;
-    return this._getInterface(
-      this.hass.devices,
-      this.hass.entities,
-      this.knx.config_entry.entry_id,
-    );
+    if (!this._devices || !this._entities || !this.knx) return undefined;
+    return this._getInterface(this._devices, this._entities, this.knx.config_entry.entry_id);
   }
 
   constructor() {
