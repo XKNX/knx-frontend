@@ -35,7 +35,12 @@ import type {
   HaDataTable,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import { fullEntitiesContext, internationalizationContext, labelsContext } from "@ha/data/context";
+import {
+  apiContext,
+  fullEntitiesContext,
+  internationalizationContext,
+  labelsContext,
+} from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import type { LabelRegistryEntry } from "@ha/data/label/label_registry";
@@ -43,7 +48,7 @@ import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/sho
 import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-tabs-subpage-data-table";
 import type { HaTabsSubpageDataTable } from "@ha/layouts/hass-tabs-subpage-data-table";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { HomeAssistant, HomeAssistantApi, Route } from "@ha/types";
 import type { LocalizeFunc } from "@ha/common/translations/localize";
 import "../components/knx-row-overflow-menu";
 import { iconMenuColumnWidth } from "../components/knx-icon-overflow-menu";
@@ -112,6 +117,9 @@ interface LabelFilterItem {
 @customElement("knx-entities-view")
 export class KNXEntitiesView extends LitElement {
   @property({ type: Object }) public hass!: HomeAssistant;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
 
@@ -664,7 +672,7 @@ export class KNXEntitiesView extends LitElement {
       destructive: true,
     }).then((confirmed) => {
       if (confirmed) {
-        deleteEntity(this.hass, entry.entity_id)
+        deleteEntity(this._api, entry.entity_id)
           .then(() => {
             logger.debug("entity deleted", entry.entity_id);
             this._entitiesByGroupCtx?.reload();

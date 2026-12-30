@@ -33,11 +33,16 @@ import type {
   DataTableColumnContainer,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import { configContext, fullEntitiesContext, internationalizationContext } from "@ha/data/context";
+import {
+  apiContext,
+  configContext,
+  fullEntitiesContext,
+  internationalizationContext,
+} from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { HomeAssistant, HomeAssistantApi, Route } from "@ha/types";
 import type { LocalizeFunc } from "@ha/common/translations/localize";
 import "../components/knx-row-overflow-menu";
 import { iconMenuColumnWidth } from "../components/knx-icon-overflow-menu";
@@ -108,6 +113,9 @@ interface DomainFilterItem {
 @customElement("knx-expose-view")
 export class KNXExposeView extends LitElement {
   @property({ type: Object }) public hass!: HomeAssistant;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
 
@@ -539,7 +547,7 @@ export class KNXExposeView extends LitElement {
       destructive: true,
     }).then((confirmed) => {
       if (confirmed) {
-        deleteExpose(this.hass, entry.entity_id)
+        deleteExpose(this._api, entry.entity_id)
           .then(() => {
             logger.debug("expose deleted", entry.entity_id);
             this._exposeGroupsCtx?.reload();

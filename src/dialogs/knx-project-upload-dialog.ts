@@ -267,7 +267,7 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
     this._uploading = true;
     try {
       const projectFileId = await uploadFile(this._api.fetchWithAuth, this.hass.localize, file);
-      await processProjectFile(this.hass, projectFileId, password);
+      await processProjectFile(this._api, projectFileId, password);
     } catch (err: unknown) {
       this._uploading = false;
       showAlertDialog(this, {

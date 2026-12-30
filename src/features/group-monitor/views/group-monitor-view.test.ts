@@ -24,7 +24,6 @@ describe("KNXGroupMonitor", () => {
       projectInfo: null,
     } as any;
     element.hass = {
-      callWS: vi.fn(),
       connected: true,
       localize: vi.fn((key) => key),
     } as any;
@@ -68,9 +67,11 @@ describe("KNXGroupMonitor", () => {
   describe("cut-off notice", () => {
     const renderNotice = (narrow: boolean, scope: "recent" | "range") => {
       element.narrow = narrow;
-      connectToHassContexts(element, {
+      const contexts = {
+        callWS: vi.fn(),
         locale: { language: "en", number_format: "language" } as any,
-      });
+      };
+      connectToHassContexts(element, contexts);
       (element.knx as any).projectInfo = {};
       const controller = (element as any).controller;
       vi.spyOn(controller, "historyCutOff", "get").mockReturnValue({
@@ -81,11 +82,11 @@ describe("KNXGroupMonitor", () => {
       });
       const container = document.createElement("div");
       render((element as any).render(), container, { host: element });
-      return { controller, container };
+      return { controller, container, contexts };
     };
 
     it("offers to load older telegrams and to dismiss", () => {
-      const { controller, container } = renderNotice(false, "recent");
+      const { controller, container, contexts } = renderNotice(false, "recent");
       const load = vi.spyOn(controller, "loadOlderTelegrams").mockResolvedValue(undefined);
       const dismiss = vi.spyOn(controller, "dismissHistoryCutOff").mockReturnValue(undefined);
 
@@ -98,7 +99,9 @@ describe("KNXGroupMonitor", () => {
       });
 
       container.querySelector("ha-alert ha-button")!.dispatchEvent(new MouseEvent("click"));
-      expect(load).toHaveBeenCalledWith(element.hass, 10);
+      // the API consumed from the context - not `hass`
+      expect(load.mock.calls[0][0]).toBe(contexts);
+      expect(load).toHaveBeenCalledWith(contexts, 10);
       container.querySelector("ha-alert ha-icon-button")!.dispatchEvent(new MouseEvent("click"));
       expect(dismiss).toHaveBeenCalled();
     });
@@ -112,13 +115,31 @@ describe("KNXGroupMonitor", () => {
     });
   });
 
+  // The first load needs `callWS` and `connection`, which come from two contexts. This protects
+  // both being there in `firstUpdated` and reaching the controller, without reading `hass`.
+  it("sets up the controller with the API and the connection from the contexts", async () => {
+    const contexts = { callWS: vi.fn(), connection: {} as any };
+    connectToHassContexts(element, contexts);
+    const setup = vi.spyOn((element as any).controller, "setup").mockResolvedValue(undefined);
+
+    await element.firstUpdated();
+
+    expect(setup).toHaveBeenCalledExactlyOnceWith(contexts, contexts, 10);
+    expect(setup.mock.calls[0][0]).toBe(contexts);
+    expect(setup.mock.calls[0][1]).toBe(contexts);
+  });
+
   it("applies a selected time range with the configured retention", () => {
     const mockController = { applyTimeRangeFilter: vi.fn() };
     (element as any).controller = mockController;
 
+    const api = { callWS: vi.fn() };
+    connectToHassContexts(element, api);
+
     (element as any)._handleTimeRangeChanged({ detail: { startMs: 1000, endMs: 2000 } });
 
-    expect(mockController.applyTimeRangeFilter).toHaveBeenCalledWith(element.hass, 1000, 2000, 10);
+    expect(mockController.applyTimeRangeFilter).toHaveBeenCalledWith(api, 1000, 2000, 10);
+    expect(mockController.applyTimeRangeFilter.mock.calls[0][0]).toBe(api);
   });
 
   it("releases the time-range filter when cleared", () => {

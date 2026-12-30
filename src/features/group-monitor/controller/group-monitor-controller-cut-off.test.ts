@@ -115,7 +115,7 @@ describe("GroupMonitorController - cut-off history", () => {
 
   /** Runs the initial load and lets the count query, which is not awaited, settle. */
   const setup = async () => {
-    await controller.setup(hass);
+    await controller.setup(hass, hass);
     await vi.advanceTimersByTimeAsync(0);
   };
 

@@ -3,7 +3,7 @@ import deepClone from "deep-clone-simple";
 import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state, query } from "lit/decorators";
-import { ContextProvider, consume } from "@lit/context";
+import { ContextProvider } from "@lit/context";
 import { Task } from "@lit/task";
 
 import "@ha/layouts/hass-loading-screen";
@@ -23,7 +23,9 @@ import { throttle } from "@ha/common/util/throttle";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
-import type { HomeAssistant, Route } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistant, HomeAssistantApi, Route } from "@ha/types";
 
 import "../components/knx-configure-entity";
 import "../components/knx-form";
@@ -70,6 +72,9 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
 ) {
   @property({ type: Object }) public hass!: HomeAssistant;
 
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
+
   @property({ attribute: false }) public knx!: KNX;
 
   @property({ type: Object }) public route!: Route;
@@ -100,6 +105,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   private entityId?: string; // only used for "edit" intent
 
   @state()
+  @state()
   @consume({ context: knxProjectContext, subscribe: true })
   private _projectData: KNXProject | null = null;
 
@@ -118,7 +124,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     args: () => [this.entityId] as const,
     task: async ([entityId]) => {
       if (!entityId) return;
-      const { platform, data } = await getEntityConfig(this.hass, entityId);
+      const { platform, data } = await getEntityConfig(this._api, entityId);
       this.entityPlatform = platform;
       // `knx-configure-entity` edits the config in place, so dirty state tracking needs its
       // own copy to compare against. Cloning also moves the config into this realm - the
@@ -629,7 +635,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   private _entityValidate = throttle(() => {
     logger.debug("validate", this._config);
     if (this._config === undefined || this.entityPlatform === undefined) return;
-    validateEntity(this.hass, {
+    validateEntity(this._api, {
       platform: this.entityPlatform,
       data: this._newEntityData(),
     })
@@ -648,7 +654,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       logger.error("No config found.");
       return;
     }
-    createEntity(this.hass, {
+    createEntity(this._api, {
       platform: this.entityPlatform,
       data: this._newEntityData(),
     })
@@ -683,7 +689,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       logger.error("No config found.");
       return;
     }
-    updateEntity(this.hass, {
+    updateEntity(this._api, {
       platform: this.entityPlatform,
       entity_id: this.entityId,
       data: this._config,

@@ -10,7 +10,9 @@ import "@ha/components/ha-expansion-panel";
 import "@ha/components/ha-selector/ha-selector";
 
 import { fireEvent } from "@ha/common/dom/fire_event";
-import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistant, HomeAssistantApi, ValueChangedEvent } from "@ha/types";
 import type { ControlSelectOption } from "@ha/components/ha-control-select";
 import { resolveSelectorContext } from "@ha/data/selector";
 
@@ -49,6 +51,9 @@ const pathAdd = (basePath: string | typeof ROOT_PATH, path: string) => {
 export class KnxForm extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
 
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
+
   @property({ attribute: false }) public knx!: KNX;
 
   @property({ attribute: false }) public config!: Record<string, unknown>;
@@ -66,7 +71,7 @@ export class KnxForm extends LitElement {
     task: async ([hasAreaItem]): Promise<ProjectArea[]> => {
       if (!hasAreaItem) return [];
       try {
-        return await getSuggestedAreas(this.hass);
+        return await getSuggestedAreas(this._api);
       } catch (err) {
         logger.debug("no suggested areas", err);
         return [];

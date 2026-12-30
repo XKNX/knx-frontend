@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
 import type { HaSelect, HaSelectOption } from "@ha/components/ha-select";
 import type { HomeAssistant } from "@ha/types";
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import type { KnxStickyExpansionPanel } from "../components/knx-sticky-expansion-panel";
 import type { KNX } from "../types/knx";
 import type {
@@ -32,6 +33,10 @@ const suggestion = (
   } as unknown as EntitySuggestion["suggestions"],
   existing_entity_ids: [],
   metadata: {},
+});
+
+afterEach(() => {
+  document.body.replaceChildren();
 });
 
 /** Renders the suggestions of a result without the websocket request of the task. */
@@ -583,7 +588,7 @@ describe("KNXEntitiesSuggestions", () => {
         success: true,
         entity_id: msg.type === "knx/create_entity" ? "switch.x" : null,
       }));
-      view.hass = { ...view.hass, callWS } as unknown as HomeAssistant;
+      connectToHassContexts(view, { callWS } as unknown as HomeAssistant);
       adjust?.(view);
       await view["_createSelected"]();
       const sent = callWS.mock.calls.map(([msg]) => msg);
