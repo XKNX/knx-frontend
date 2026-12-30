@@ -14,7 +14,7 @@ describe("knx-time-server-dialog", () => {
   it("loads the config in its first update with the API from the context", async () => {
     const callWS = vi.fn().mockResolvedValue({});
     const host = document.createElement("div");
-    provideHassContexts(host, { callWS });
+    provideHassContexts(host, { callWS, localize: (key: string) => key });
     document.body.append(host);
 
     // without `params` nothing is rendered - like before the dialog manager shows it

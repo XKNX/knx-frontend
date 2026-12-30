@@ -278,7 +278,6 @@ export class KnxForm extends LitElement {
               this._projectAreasTask.value
                 ? html` <knx-area-picker
                     .hass=${this.hass}
-                    .knx=${this.knx}
                     .key=${selectorPath}
                     .projectAreas=${this._projectAreasTask.value}
                     .value=${getNestedValue(this.config!, selectorPath)}

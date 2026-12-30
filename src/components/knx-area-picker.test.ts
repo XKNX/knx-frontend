@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HomeAssistant } from "@ha/types";
 import { connectToHassContexts } from "../../test/helpers/hass-contexts";
-import type { KNX } from "../types/knx";
+import { mockLocalize } from "../../test/helpers/localize";
 import { KnxAreaPicker } from "./knx-area-picker";
 
 const AREAS = {
@@ -11,11 +11,8 @@ const AREAS = {
 /** A picker that gets the registries from contexts, like in the panel. */
 const connectedPicker = () => {
   const element = new KnxAreaPicker();
+  mockLocalize(element, (key, args) => (args?.floor ? `New · ${args.floor}` : key));
   const contexts = connectToHassContexts(element, { areas: AREAS, floors: {} });
-  element.knx = {
-    localize: (key: string, args?: { floor?: string }) =>
-      args?.floor ? `New · ${args.floor}` : key,
-  } as unknown as KNX;
   element.projectAreas = [
     { space_id: "room_bath", name: "Bath", floor: null, area_id: "bath" },
     { space_id: "room_kitchen", name: "Kitchen", floor: "Ground floor", area_id: null },

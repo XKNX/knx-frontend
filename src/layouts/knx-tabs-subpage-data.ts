@@ -9,6 +9,8 @@ import "@ha/layouts/hass-tabs-subpage";
 import type { PageNavigation } from "@ha/layouts/hass-tabs-subpage";
 import "./knx-tabs-subpage-data-filter-pane";
 import "./knx-tabs-subpage-data-toolbar";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 /**
  * HA tabs subpage with toolbar and filter pane for content other than a data table,
@@ -83,6 +85,10 @@ import "./knx-tabs-subpage-data-toolbar";
 export class KnxTabsSubpageData extends LitElement {
   /** Required HA state for navigation and labels; does not itself provide child contexts. */
   @property({ attribute: false }) public hass!: HomeAssistant;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
   /** Current HA route, forwarded to the subpage for active-tab selection. */
   @property({ attribute: false }) public route!: Route;
   /** HA navigation entries; a single visible entry supplies the fallback page title. */
@@ -178,7 +184,7 @@ export class KnxTabsSubpageData extends LitElement {
     return this.hasFilters && (!this.showFilters || compact)
       ? html`<ha-filter-pane-chip
           slot="leading"
-          .label=${this.filterLabel ?? this.hass.localize("ui.components.subpage-data-table.filters")}
+          .label=${this.filterLabel ?? this.localize("ui.components.subpage-data-table.filters")}
           .path=${mdiFilterVariant}
           .count=${this.filters}
           .active=${Boolean(this.filters)}

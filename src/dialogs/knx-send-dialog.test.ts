@@ -4,6 +4,7 @@ import { render } from "lit";
 import type { ShowToastParams } from "@ha/managers/notification-manager";
 
 import { connectToHassContexts } from "../../test/helpers/hass-contexts";
+import { mockLocalize } from "../../test/helpers/localize";
 import { createMockHass } from "../../test/helpers/mock-hass";
 import type { GASchema } from "../types/entity_data";
 import type { KNX } from "../types/knx";
@@ -38,8 +39,9 @@ const createDialog = () => {
     (...args: unknown[]) => Promise<{ context: { id: string }; response?: KnxReadResponse }>
   >(() => Promise.resolve({ context: { id: "" } }));
   (hass as any).callService = callService;
-  const knx = { localize } as unknown as KNX;
+  const knx = {} as unknown as KNX;
   const dialog = new KnxSendDialog();
+  mockLocalize(dialog, localize);
   dialog.params = { hass, knx };
   dialog.hass = hass;
   dialog.knx = knx;

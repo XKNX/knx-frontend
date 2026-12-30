@@ -38,6 +38,8 @@ import type { HassDialog } from "@ha/dialogs/make-dialog-manager";
 import { createDevice } from "../services/websocket.service";
 import { navigateToError } from "../utils/navigation";
 import { KNXLogger } from "../tools/knx-logger";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 // ============================================================================
 // Component Logging
@@ -78,6 +80,10 @@ export class DeviceCreateDialog
    * Required for API calls, localization, and component integration
    */
   @property({ attribute: false }) public hass!: HomeAssistant;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
@@ -235,10 +241,10 @@ export class DeviceCreateDialog
 
       <div slot="footer">
         <ha-button appearance="plain" @click=${this._cancel}>
-          ${this.hass.localize("ui.common.cancel")}
+          ${this.localize("ui.common.cancel")}
         </ha-button>
         <ha-button .disabled=${!this._deviceName} @click=${this._createDevice}>
-          ${this.hass.localize("ui.common.add")}
+          ${this.localize("ui.common.add")}
         </ha-button>
       </div>
     </ha-dialog>`;

@@ -23,9 +23,10 @@ import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { showAreaRegistryDetailDialog } from "@ha/panels/config/areas/show-dialog-area-registry-detail";
 import type { HomeAssistant, HomeAssistantApi, ValueChangedEvent } from "@ha/types";
 
-import type { KNX } from "../types/knx";
 import type { RegistryAreaOption } from "../types/entity_data";
 import type { ProjectArea } from "../types/websocket";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 // item ids of areas of the building structure - other items are Home Assistant area ids
 const SPACE_PREFIX = "knx_space:";
@@ -38,7 +39,9 @@ export class KnxAreaPicker extends LitElement {
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 
-  @property({ attribute: false }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   /** From `knx/get_suggested_areas` */
   @property({ attribute: false }) public projectAreas: ProjectArea[] = [];
@@ -88,8 +91,8 @@ export class KnxAreaPicker extends LitElement {
           primary: area.name,
           // not appended to the name - long names are cut off
           secondary: area.floor
-            ? this.knx.localize("suggestions_new_area_on_floor", { floor: area.floor })
-            : this.knx.localize("suggestions_new_area"),
+            ? this.localize("suggestions_new_area_on_floor", { floor: area.floor })
+            : this.localize("suggestions_new_area"),
           icon_path: mdiPlus,
         })),
     ],
@@ -102,10 +105,10 @@ export class KnxAreaPicker extends LitElement {
     {
       id: ADD_NEW_ID + (searchString ?? ""),
       primary: searchString
-        ? this.knx.localize("ui.components.area-picker.add_new_suggestion", {
+        ? this.localize("ui.components.area-picker.add_new_suggestion", {
             name: searchString,
           })
-        : this.knx.localize("ui.components.area-picker.add_new"),
+        : this.localize("ui.components.area-picker.add_new"),
       icon_path: mdiPlus,
     },
   ];
@@ -125,7 +128,7 @@ export class KnxAreaPicker extends LitElement {
                 ></ha-svg-icon>`
           }
           <span slot="headline"
-            >${item?.primary ?? this.knx.localize("ui.components.area-picker.unknown")}</span
+            >${item?.primary ?? this.localize("ui.components.area-picker.unknown")}</span
           >
           ${item?.secondary ? html`<span slot="supporting-text">${item.secondary}</span>` : nothing}
         `;
@@ -135,8 +138,8 @@ export class KnxAreaPicker extends LitElement {
   protected render(): TemplateResult {
     return html`
       <ha-generic-picker
-        .label=${this.knx.localize("ui.components.area-picker.area")}
-        .emptyLabel=${this.knx.localize("ui.components.area-picker.no_areas")}
+        .label=${this.localize("ui.components.area-picker.area")}
+        .emptyLabel=${this.localize("ui.components.area-picker.no_areas")}
         .notFoundLabel=${this._notFoundLabel}
         .disabled=${this.disabled}
         .helper=${this.helper}
@@ -176,7 +179,7 @@ export class KnxAreaPicker extends LitElement {
   `;
 
   private _notFoundLabel = (term: string) =>
-    this.knx.localize("ui.components.area-picker.no_match", { term });
+    this.localize("ui.components.area-picker.no_match", { term });
 
   private _valueChanged(ev: ValueChangedEvent<string | undefined>) {
     ev.stopPropagation();
@@ -209,7 +212,7 @@ export class KnxAreaPicker extends LitElement {
           }
         } catch (err: unknown) {
           showAlertDialog(this, {
-            title: this.knx.localize("ui.components.area-picker.failed_create_area"),
+            title: this.localize("ui.components.area-picker.failed_create_area"),
             text: (err as Error).message,
           });
         }

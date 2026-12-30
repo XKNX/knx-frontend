@@ -983,7 +983,6 @@ export class KNXEntitiesSuggestions extends LitElement {
       <knx-area-picker
         data-suggestion-id=${suggestion.id}
         .hass=${this.hass}
-        .knx=${this.knx}
         .projectAreas=${projectAreas}
         .value=${this._area(suggestion, rowState)}
         .disabled=${this._creating || done}
