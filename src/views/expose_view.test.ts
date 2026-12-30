@@ -6,7 +6,6 @@ import { fireEvent } from "@ha/common/dom/fire_event";
 
 import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
-import type { KNX } from "../types/knx";
 import { clearListSearches, setListSearch } from "../utils/list-search";
 
 import { KNXExposeView } from "./expose_view";
@@ -30,7 +29,6 @@ const openView = () => {
     devices: {},
   } as any;
   const contexts = connectToHassContexts(view, registries);
-  view.knx = {} as KNX;
   view.narrow = false;
   view.route = { prefix: "/knx/expose", path: "/view" };
   Reflect.set(view, "_exposeGroupsCtx", { groups: {} });

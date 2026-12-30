@@ -10,7 +10,6 @@ import "../components/knx-status-page";
 import { BASE_URL } from "../knx-router";
 import { consumeKnxLocalize } from "../localize/consume-knx-localize";
 import type { KnxLocalizeFunc } from "../localize/localize";
-import type { KNX } from "../types/knx";
 
 /**
  * Base of the panel's full-page status views (not found, error).
@@ -23,8 +22,6 @@ export abstract class KnxStatusView extends LitElement {
   @state()
   @consumeKnxLocalize()
   protected localize!: KnxLocalizeFunc;
-
-  @property({ attribute: false }) public knx!: KNX;
 
   @property({ type: Boolean }) public narrow = false;
 

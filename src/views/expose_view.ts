@@ -58,7 +58,6 @@ import { createUiExposeGroups } from "../data/exposes-by-group";
 import { exposeGroupsContext } from "../data/knx-expose-groups-context";
 import type { ExposeGroupsContextValue } from "../data/knx-expose-groups-context";
 import { deleteExpose } from "../services/websocket.service";
-import type { KNX } from "../types/knx";
 import type { KNXProject } from "../types/websocket";
 import type { Config as ListFilterConfig } from "../components/data-table/filter/knx-list-filter";
 import { getPlatformStyle } from "../utils/common";
@@ -116,8 +115,6 @@ interface DomainFilterItem {
 export class KNXExposeView extends LitElement {
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
-
-  @property({ attribute: false }) public knx!: KNX;
 
   /**
    * Also the key for memoized localized content: it is replaced when the language changes
