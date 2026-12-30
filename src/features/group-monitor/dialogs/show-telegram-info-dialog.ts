@@ -1,12 +1,11 @@
 import { fireEvent } from "@ha/common/dom/fire_event";
 import type { HomeAssistant } from "@ha/types";
 import type { TelegramInfoDialogParams } from "./telegram-info-dialog";
-import type { KNX } from "../../../types/knx";
 
 export const loadTelegramInfoDialog = () => import("./telegram-info-dialog");
 
 export const showTelegramInfoDialog = (
-  element: HTMLElement & { hass: HomeAssistant; knx: KNX },
+  element: HTMLElement & { hass: HomeAssistant },
   params: TelegramInfoDialogParams,
 ): void => {
   fireEvent(element, "show-dialog", {

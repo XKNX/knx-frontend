@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { render } from "lit";
+import { mockLocalize } from "../../../../test/helpers/localize";
 import { TelegramRow } from "../types/telegram-row";
 import { GroupMonitorTelegramInfoDialog } from "./telegram-info-dialog";
 
@@ -31,14 +32,13 @@ describe("GroupMonitorTelegramInfoDialog", () => {
     });
     (window.parent as { customPanel?: HTMLElement }).customPanel = customPanel;
     const dialog = new GroupMonitorTelegramInfoDialog();
-    dialog.hass = { localize: vi.fn((key) => key) } as any;
+    mockLocalize(dialog);
     let closed = false;
     dialog.addEventListener("dialog-closed", () => {
       closed = true;
     });
 
     await dialog.showDialog({
-      knx: { localize: vi.fn((key) => key) } as any,
       telegram,
       narrow: false,
       filteredTelegrams: [telegram],
@@ -76,7 +76,7 @@ describe("GroupMonitorTelegramInfoDialog", () => {
       unit: null,
     });
     const dialog = new GroupMonitorTelegramInfoDialog();
-    dialog.hass = { localize: vi.fn((key) => key) } as any;
+    mockLocalize(dialog);
     const entity = { entity_id: "light.ceiling", ui: true, disabled: false };
     (dialog as any)._entitiesByGroupCtx = { groups: { "1/2/3": [entity] } };
     // the backend maps expose entity ids to their group addresses
@@ -91,7 +91,6 @@ describe("GroupMonitorTelegramInfoDialog", () => {
     };
 
     await dialog.showDialog({
-      knx: { localize: vi.fn((key) => key) } as any,
       telegram,
       narrow: false,
       filteredTelegrams: [telegram],
