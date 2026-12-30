@@ -1,10 +1,9 @@
-import { expose } from "comlink";
 import { render } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getStorage } from "@ha/common/decorators/storage";
 import { fireEvent } from "@ha/common/dom/fire_event";
-import type { Api } from "@ha/components/data-table/sort-filter-worker";
+import { filterData } from "@ha/components/data-table/sort-filter";
 import "@ha/components/data-table/sort-filter-worker";
 
 import { connectToHassContexts } from "../../test/helpers/hass-contexts";
@@ -20,12 +19,17 @@ vi.mock("../utils/data-table-row", () => ({
   scrollDataTableRowIntoView: vi.fn().mockResolvedValue(true),
 }));
 
-// the search of the data table runs in a worker - it is called directly here
+// the search of the data table runs in a worker - here the data table's own call reaches the
+// functions of the worker directly
+const worker = vi.hoisted(() => ({ api: undefined as unknown }));
 vi.mock("comlink", async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  expose: vi.fn(),
+  expose: (api: unknown) => {
+    worker.api = api;
+  },
+  wrap: () => worker.api,
 }));
-const { filterData } = vi.mocked(expose).mock.calls[0][0] as Api;
+vi.stubGlobal("Worker", class extends EventTarget {});
 
 const entries = [
   { id: "registry-1", entity_id: "light.kitchen" },
@@ -187,9 +191,10 @@ describe("KNXEntitiesView filters and search", () => {
         return table.data.map((row) => row.entity_id);
       },
       // the rows left by the search of the data table
-      found: () => {
+      found: async () => {
         update();
-        return filterData(table.data, table.columns, table.filter).map((row) => row.entity_id);
+        const matches = await filterData(table.data, table.columns, table.filter);
+        return matches.map((row) => row.entity_id);
       },
       select: (filter: string, value: string[]) =>
         fireEvent(
@@ -320,38 +325,38 @@ describe("KNXEntitiesView filters and search", () => {
       setCreatedEntity("switch.outlet");
     });
 
-    it("shows it next to the matching ones", () => {
+    it("shows it next to the matching ones", async () => {
       const { found, table } = openView();
-      expect(found()).toEqual(["light.kitchen", "switch.outlet"]);
+      expect(await found()).toEqual(["light.kitchen", "switch.outlet"]);
       // filters and search are left as they are
       expect(table.filters).toBe(1);
       expect(table.filter).toBe("device 1 kitchen");
     });
 
-    it("shows only the one just created, until the list is left", () => {
+    it("shows only the one just created, until the list is left", async () => {
       openView();
       setCreatedEntity("light.office");
-      expect(openView().found()).toEqual(["light.kitchen", "light.office"]);
-      expect(openView().found()).toEqual(["light.kitchen"]);
+      expect(await openView().found()).toEqual(["light.kitchen", "light.office"]);
+      expect(await openView().found()).toEqual(["light.kitchen"]);
     });
 
-    it("hides it when a filter is changed", () => {
+    it("hides it when a filter is changed", async () => {
       const { found, select } = openView();
       select("area", ["kitchen"]);
-      expect(found()).toEqual(["light.kitchen"]);
-      expect(openView().found()).toEqual(["light.kitchen"]);
+      expect(await found()).toEqual(["light.kitchen"]);
+      expect(await openView().found()).toEqual(["light.kitchen"]);
     });
 
-    it("hides it when the search is changed", () => {
+    it("hides it when the search is changed", async () => {
       const { found, table } = openView();
       fireEvent(table, "search-changed", { value: "office" });
-      expect(found()).toEqual(["light.office"]);
-      expect(openView().found()).toEqual(["light.office"]);
+      expect(await found()).toEqual(["light.office"]);
+      expect(await openView().found()).toEqual(["light.office"]);
     });
 
-    it("shows it in the list of a device link", () => {
+    it("shows it in the list of a device link", async () => {
       window.history.replaceState(null, "", "/knx/entities/view?device_id=dev-1");
-      expect(openView().found()).toEqual(["light.kitchen", "switch.outlet"]);
+      expect(await openView().found()).toEqual(["light.kitchen", "switch.outlet"]);
     });
   });
 

@@ -3,6 +3,7 @@ const { createHash } = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const browserslist = require("browserslist");
+const lightningcss = require("lightningcss");
 const env = require("./env.cjs");
 const paths = require("./paths.cjs");
 const { dependencies } = require("../package.json");
@@ -102,7 +103,10 @@ module.exports.htmlMinifierOptions = {
   removeComments: true,
   removeRedundantAttributes: true,
   minifyCSS: {
-    compatibility: "*,-properties.zeroUnits",
+    targets: lightningcss.browserslistToTargets(
+      browserslist(undefined, { path: paths.root_dir, env: "legacy" }),
+    ),
+    include: lightningcss.Features.HexAlphaColors,
   },
 };
 
