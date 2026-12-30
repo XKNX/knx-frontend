@@ -19,7 +19,7 @@
 
 import type { TemplateResult } from "lit";
 import { css, html, LitElement, nothing } from "lit";
-import { customElement, property, query } from "lit/decorators";
+import { customElement, property, query, state } from "lit/decorators";
 import { classMap } from "lit/directives/class-map";
 import { guard } from "lit/directives/guard";
 import { ifDefined } from "lit/directives/if-defined";
@@ -46,7 +46,6 @@ import { haStyleScrollbar } from "@ha/resources/styles";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import type { HaInputSearch } from "@ha/components/input/ha-input-search";
 
-import type { KNX } from "types/knx";
 import type { Comparator, SortDirection } from "../../../types/sorting";
 import { SORT_ASC } from "../../../types/sorting";
 import { KnxCollator } from "../../../utils/sort";
@@ -57,6 +56,8 @@ import "../../knx-sort-menu";
 import "../../knx-sort-menu-item";
 import "../../knx-separator";
 import type { KnxSeparator } from "../../knx-separator";
+import { consumeKnxLocalize } from "../../../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../../../localize/localize";
 
 // ============================================================================
 // Sorting Types
@@ -182,11 +183,9 @@ export interface ExpandedChangedEvent {
 
 @customElement("knx-list-filter")
 export class KnxListFilter<T = any> extends LitElement {
-  /**
-   * KNX integration instance providing localization and utilities
-   * Required for generating localized text and accessing KNX-specific functionality
-   */
-  @property({ attribute: false }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   /**
    * Raw data array to be filtered and displayed
@@ -910,7 +909,6 @@ export class KnxListFilter<T = any> extends LitElement {
             ? html`
                 <div class="buttons">
                   <knx-sort-menu
-                    .knx=${this.knx}
                     .sortCriterion=${this.sortCriterion}
                     .sortDirection=${this.sortDirection}
                     .isMobileDevice=${this.isMobileDevice}
@@ -923,17 +921,17 @@ export class KnxListFilter<T = any> extends LitElement {
                       .path=${this._getSortIcon()}
                       title=${
                         this.sortDirection === SORT_ASC
-                          ? this.knx.localize(
+                          ? this.localize(
                               "component.knx.config_panel.common.sort.ascending_tooltip",
                             )
-                          : this.knx.localize(
+                          : this.localize(
                               "component.knx.config_panel.common.sort.descending_tooltip",
                             )
                       }
                     ></ha-icon-button>
 
                     <div slot="title">
-                      ${this.knx.localize("component.knx.config_panel.common.sort.sort_by")}
+                      ${this.localize("component.knx.config_panel.common.sort.sort_by")}
                     </div>
 
                     <!-- Toolbar with additional controls like pin button -->
@@ -943,7 +941,7 @@ export class KnxListFilter<T = any> extends LitElement {
                         .path=${mdiPin}
                         .selected=${this.pinSelectedItems}
                         @click=${this._handlePinButtonClick}
-                        title=${this.knx.localize("component.knx.config_panel.common.filter.pin_selected")}
+                        title=${this.localize("component.knx.config_panel.common.filter.pin_selected")}
                       >
                       </ha-icon-button-toggle>
                     </div>
@@ -969,11 +967,11 @@ export class KnxListFilter<T = any> extends LitElement {
                             default-direction=${config.sortDefaultDirection ?? "asc"}
                             ascending-text=${
                               config.sortAscendingText ??
-                              this.knx.localize("component.knx.config_panel.common.sort.ascending")
+                              this.localize("component.knx.config_panel.common.sort.ascending")
                             }
                             descending-text=${
                               config.sortDescendingText ??
-                              this.knx.localize("component.knx.config_panel.common.sort.descending")
+                              this.localize("component.knx.config_panel.common.sort.descending")
                             }
                             .disabled=${config.sortDisabled || false}
                           ></knx-sort-menu-item>
@@ -1023,7 +1021,7 @@ export class KnxListFilter<T = any> extends LitElement {
    * @returns Template result for pinned options layout
    */
   private _renderPinnedOptionsList(): TemplateResult {
-    const emptyMsg = this.knx.localize("component.knx.config_panel.common.filter.no_results");
+    const emptyMsg = this.localize("component.knx.config_panel.common.filter.no_results");
     const { selected, unselected } = this._computeFilterSortedOptionsWithSeparator();
 
     if (selected.length === 0 && unselected.length === 0) {
@@ -1060,7 +1058,7 @@ export class KnxListFilter<T = any> extends LitElement {
                     <div class="separator-content" @click=${this._handleSeparatorClick}>
                       <ha-svg-icon .path=${mdiChevronUp}></ha-svg-icon>
                       <span class="separator-text">
-                        ${this.knx.localize("component.knx.config_panel.common.filter.scroll_to_selection")}
+                        ${this.localize("component.knx.config_panel.common.filter.scroll_to_selection")}
                       </span>
                     </div>
                   </knx-separator>
@@ -1091,7 +1089,7 @@ export class KnxListFilter<T = any> extends LitElement {
    * @returns Template result for regular options layout
    */
   private _renderRegularOptionsList(): TemplateResult {
-    const emptyMsg = this.knx.localize("component.knx.config_panel.common.filter.no_results");
+    const emptyMsg = this.localize("component.knx.config_panel.common.filter.no_results");
     const options = this._computeFilterSortedOptions();
 
     if (options.length === 0) {
@@ -1180,8 +1178,8 @@ export class KnxListFilter<T = any> extends LitElement {
   protected render() {
     const selectedCount = this.selectedOptions?.length ?? 0;
     const headerText =
-      this.filterTitle || this.knx.localize("component.knx.config_panel.common.filter.title");
-    const clearText = this.knx.localize("ui.components.subpage-data-table.clear_filter");
+      this.filterTitle || this.localize("component.knx.config_panel.common.filter.title");
+    const clearText = this.localize("ui.components.subpage-data-table.clear_filter");
 
     return html`
       <flex-content-expansion-panel

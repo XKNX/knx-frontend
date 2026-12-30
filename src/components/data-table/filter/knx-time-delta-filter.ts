@@ -11,7 +11,7 @@
 
 import type { TemplateResult } from "lit";
 import { css, html, LitElement, nothing } from "lit";
-import { customElement, property } from "lit/decorators";
+import { customElement, property, state } from "lit/decorators";
 import { mdiFilterVariantRemove } from "@mdi/js";
 
 import "@ha/components/ha-icon-button";
@@ -19,7 +19,8 @@ import "@ha/components/ha-selector/ha-selector-number";
 import { fireEvent } from "@ha/common/dom/fire_event";
 
 import "../../flex-content-expansion-panel";
-import type { KNX } from "../../../types/knx";
+import { consumeKnxLocalize } from "../../../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../../../localize/localize";
 
 // ============================================================================
 // Event Interfaces
@@ -37,10 +38,9 @@ export interface TimeDeltaChangedEvent {
 
 @customElement("knx-time-delta-filter")
 export class KnxTimeDeltaFilter extends LitElement {
-  /**
-   * KNX integration instance providing localization
-   */
-  @property({ attribute: false }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   /**
    * Current expansion state of the filter panel
@@ -114,9 +114,7 @@ export class KnxTimeDeltaFilter extends LitElement {
   // ============================================================================
 
   protected render(): TemplateResult {
-    const headerText = this.knx.localize(
-      "component.knx.config_panel.group_monitor.time_delta.title",
-    );
+    const headerText = this.localize("component.knx.config_panel.group_monitor.time_delta.title");
     const hasValues = this.deltaBefore > 0 || this.deltaAfter > 0;
 
     return html`
@@ -137,7 +135,7 @@ export class KnxTimeDeltaFilter extends LitElement {
                     <ha-icon-button
                       .path=${mdiFilterVariantRemove}
                       @click=${this._handleClearFiltersButtonClick}
-                      .title=${this.knx.localize("ui.components.subpage-data-table.clear_filter")}
+                      .title=${this.localize("ui.components.subpage-data-table.clear_filter")}
                     ></ha-icon-button>
                   `
                 : nothing
@@ -150,28 +148,28 @@ export class KnxTimeDeltaFilter extends LitElement {
             ? html`
                 <div class="filter-content">
                   <p class="description">
-                    ${this.knx.localize("component.knx.config_panel.group_monitor.time_delta.description")}
+                    ${this.localize("component.knx.config_panel.group_monitor.time_delta.description")}
                   </p>
 
                   ${
                     this.disabled
                       ? html`
                           <p class="disabled-message">
-                            ${this.knx.localize("component.knx.config_panel.group_monitor.time_delta.disabled")}
+                            ${this.localize("component.knx.config_panel.group_monitor.time_delta.disabled")}
                           </p>
                         `
                       : html`
                           <div class="input-row">
                             <div
                               class="input-wrapper"
-                              title=${this.knx.localize("component.knx.config_panel.group_monitor.time_delta.before.label")}
+                              title=${this.localize("component.knx.config_panel.group_monitor.time_delta.before.label")}
                             >
                               <ha-selector-number
                                 id="delta-before"
                                 .value=${this.deltaBefore}
                                 .disabled=${this.disabled}
                                 .required=${false}
-                                .label=${this.knx.localize("component.knx.config_panel.group_monitor.time_delta.before.label")}
+                                .label=${this.localize("component.knx.config_panel.group_monitor.time_delta.before.label")}
                                 .selector=${{
                                   number: {
                                     min: 0,
@@ -188,14 +186,14 @@ export class KnxTimeDeltaFilter extends LitElement {
                           <div class="input-row">
                             <div
                               class="input-wrapper"
-                              title=${this.knx.localize("component.knx.config_panel.group_monitor.time_delta.after.label")}
+                              title=${this.localize("component.knx.config_panel.group_monitor.time_delta.after.label")}
                             >
                               <ha-selector-number
                                 id="delta-after"
                                 .value=${this.deltaAfter}
                                 .disabled=${this.disabled}
                                 .required=${false}
-                                .label=${this.knx.localize("component.knx.config_panel.group_monitor.time_delta.after.label")}
+                                .label=${this.localize("component.knx.config_panel.group_monitor.time_delta.after.label")}
                                 .selector=${{
                                   number: {
                                     min: 0,
@@ -217,7 +215,7 @@ export class KnxTimeDeltaFilter extends LitElement {
                             <div class="summary-text">
                               <div class="summary-primary">
                                 <span class="summary-label">
-                                  ${this.knx.localize(
+                                  ${this.localize(
                                     "component.knx.config_panel.group_monitor.time_delta.summary",
                                     {
                                       before: this.deltaBefore,

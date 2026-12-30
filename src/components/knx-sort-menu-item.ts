@@ -6,7 +6,7 @@
 
 import { css, html, LitElement, nothing } from "lit";
 import type { TemplateResult } from "lit";
-import { customElement, property } from "lit/decorators";
+import { customElement, property, state } from "lit/decorators";
 import { fireEvent } from "@ha/common/dom/fire_event";
 
 import { mdiArrowDown, mdiArrowUp } from "@mdi/js";
@@ -17,7 +17,8 @@ import "@ha/components/item/ha-list-item-button";
 
 import type { SortDirection } from "../types/sorting";
 import { SORT_ASC, SORT_DESC } from "../types/sorting";
-import type { KNX } from "../types/knx";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 /**
  * Individual sort menu item component that handles single sort criterion
@@ -35,11 +36,9 @@ export class KnxSortMenuItem extends LitElement {
   /** Default icon for descending sort direction */
   static readonly DEFAULT_DESC_ICON: string = mdiArrowDown;
 
-  /**
-   * KNX instance for accessing localization and utilities
-   * Required for generating localized button labels and tooltips
-   */
-  @property({ type: Object }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   /**
    * The sort criterion identifier for this menu item
@@ -126,7 +125,7 @@ export class KnxSortMenuItem extends LitElement {
   private get _ascendingText(): string {
     return (
       this.ascendingText ??
-      this.knx?.localize("component.knx.config_panel.common.sort.ascending") ??
+      this.localize?.("component.knx.config_panel.common.sort.ascending") ??
       ""
     );
   }
@@ -140,7 +139,7 @@ export class KnxSortMenuItem extends LitElement {
   private get _descendingText(): string {
     return (
       this.descendingText ??
-      this.knx?.localize("component.knx.config_panel.common.sort.descending") ??
+      this.localize?.("component.knx.config_panel.common.sort.descending") ??
       ""
     );
   }

@@ -33,7 +33,8 @@ import type { FrontendLocaleData } from "@ha/data/translation";
 import type { HomeAssistantConfig } from "@ha/types";
 
 import "../../flex-content-expansion-panel";
-import type { KNX } from "../../../types/knx";
+import { consumeKnxLocalize } from "../../../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../../../localize/localize";
 
 /** Localize key -> range length in seconds for the preset sidebar. */
 const PRESET_RANGES: { labelKey: LocalizeKeys; seconds: number }[] = [
@@ -63,7 +64,9 @@ export interface TimeRangeChangedEvent {
 
 @customElement("knx-time-range-filter")
 export class KnxTimeRangeFilter extends LitElement {
-  @property({ attribute: false }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @state()
   @consume({
@@ -134,19 +137,19 @@ export class KnxTimeRangeFilter extends LitElement {
     const now = new Date();
     const ranges: DateRangePickerRanges = {};
     for (const { labelKey, seconds } of PRESET_RANGES) {
-      ranges[this.knx.localize(labelKey)] = [new Date(now.getTime() - seconds * 1000), now];
+      ranges[this.localize(labelKey)] = [new Date(now.getTime() - seconds * 1000), now];
     }
     return ranges;
   }
 
   private get _summary(): string {
     if (this.startMs === undefined) {
-      return this.knx.localize("component.knx.config_panel.group_monitor.time_range.select");
+      return this.localize("component.knx.config_panel.group_monitor.time_range.select");
     }
     const start = formatShortDateTime(new Date(this.startMs), this._locale, this._hassConfig);
     const end =
       this.endMs === undefined
-        ? this.knx.localize("component.knx.config_panel.group_monitor.time_range.now")
+        ? this.localize("component.knx.config_panel.group_monitor.time_range.now")
         : formatShortDateTime(new Date(this.endMs), this._locale, this._hassConfig);
     return `${start} – ${end}`;
   }
@@ -167,7 +170,7 @@ export class KnxTimeRangeFilter extends LitElement {
       >
         <div slot="header" class="header">
           <span class="title">
-            ${this.knx.localize("component.knx.config_panel.group_monitor.time_range.title")}
+            ${this.localize("component.knx.config_panel.group_monitor.time_range.title")}
             ${hasValue ? html`<div class="badge">1</div>` : nothing}
           </span>
           <div class="controls">
@@ -177,7 +180,7 @@ export class KnxTimeRangeFilter extends LitElement {
                     <ha-icon-button
                       .path=${mdiFilterVariantRemove}
                       @click=${this._clear}
-                      .title=${this.knx.localize("ui.components.subpage-data-table.clear_filter")}
+                      .title=${this.localize("ui.components.subpage-data-table.clear_filter")}
                     ></ha-icon-button>
                   `
                 : nothing
@@ -190,7 +193,7 @@ export class KnxTimeRangeFilter extends LitElement {
             ? html`
                 <div class="filter-content">
                   <p class="description">
-                    ${this.knx.localize("component.knx.config_panel.group_monitor.time_range.description")}
+                    ${this.localize("component.knx.config_panel.group_monitor.time_range.description")}
                   </p>
                   ${
                     this.warning
@@ -216,7 +219,7 @@ export class KnxTimeRangeFilter extends LitElement {
                               ${
                                 hasValue
                                   ? this._summary
-                                  : this.knx.localize(
+                                  : this.localize(
                                       "component.knx.config_panel.group_monitor.time_range.select",
                                     )
                               }
