@@ -1,5 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { HomeAssistantApi, HomeAssistantConnection, Route } from "@ha/types";
 import { navigate } from "@ha/common/navigate";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { fireEvent } from "@ha/common/dom/fire_event";
@@ -120,8 +120,8 @@ export class GroupMonitorController implements ReactiveController {
   // Connection service for WebSocket telegram subscriptions
   private _connectionService = new ConnectionService();
 
-  // The hass of the last backend call, for loads the controller starts itself
-  private _hass: Pick<HomeAssistant, "callWS"> | null = null;
+  // The API of the last backend call, for loads the controller starts itself
+  private _api: Pick<HomeAssistantApi, "callWS"> | null = null;
 
   // Telegram buffer service
   private _telegramBuffer = new TelegramBufferService(2000);
@@ -225,7 +225,7 @@ export class GroupMonitorController implements ReactiveController {
     });
     this._connectionService.onReconnected(() => {
       // The recent load fills the outage from the backend and reopens the live interval.
-      if (this._hass !== null) this._loadRecentTelegrams(this._hass);
+      if (this._api !== null) this._loadRecentTelegrams(this._api);
     });
   }
 
@@ -251,24 +251,24 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Setup method to be called from the host's firstUpdated.
    *
-   * @param hass - API for backend queries (`apiContext`)
-   * @param connection - Connection the live telegrams are subscribed on (`connectionContext`)
+   * @param api - API for backend queries (`apiContext`)
+   * @param haConnection - Connection the live telegrams are subscribed on (`connectionContext`)
    * @param retentionDays - Backend telegram retention in days; used to trim the
    *   coverage cache to the available window before restoring persisted data.
    */
   public async setup(
-    hass: Pick<HomeAssistant, "callWS">,
-    connection: Pick<HomeAssistant, "connection">,
+    api: Pick<HomeAssistantApi, "callWS">,
+    haConnection: Pick<HomeAssistantConnection, "connection">,
     retentionDays: number | null = null,
   ): Promise<void> {
-    this._hass = hass;
+    this._api = api;
     if (this._connectionService.isConnected) return;
 
     await this._restoreFromCache(retentionDays);
 
     // Live telegrams never depend on the history store, so subscribe first.
     try {
-      await this._connectionService.subscribe(connection);
+      await this._connectionService.subscribe(haConnection);
     } catch (err) {
       logger.error("Failed to setup connection", err);
       this._connectionError = err instanceof Error ? err.message : String(err);
@@ -276,7 +276,7 @@ export class GroupMonitorController implements ReactiveController {
       return;
     }
 
-    await this._loadRecentTelegrams(hass);
+    await this._loadRecentTelegrams(api);
   }
 
   /**
@@ -674,13 +674,13 @@ export class GroupMonitorController implements ReactiveController {
    * `[start, end]` and switch to pause mode so newer telegrams don't appear on
    * top of the historical view.
    *
-   * @param hass - Home Assistant instance for backend queries
+   * @param api - API for backend queries
    * @param startMs - Range start in epoch milliseconds
    * @param endMs - Range end in epoch milliseconds, or undefined for "until now"
    * @param retentionDays - Backend telegram retention in days (null = unknown)
    */
   public async applyTimeRangeFilter(
-    hass: Pick<HomeAssistant, "callWS">,
+    api: Pick<HomeAssistantApi, "callWS">,
     startMs: number,
     endMs: number | undefined,
     retentionDays: number | null,
@@ -740,7 +740,7 @@ export class GroupMonitorController implements ReactiveController {
       for (const [gapStart, gapEnd] of this._coverage.gaps(startMs, queryEnd)) {
         // eslint-disable-next-line no-await-in-loop
         const { complete, lastTs, fetched, cached } = await this._loadGap(
-          hass,
+          api,
           gapStart,
           gapEnd,
           requestId,
@@ -764,7 +764,7 @@ export class GroupMonitorController implements ReactiveController {
           break;
         }
       }
-      rangeCutOff = rangeComplete ? null : await this._countRange(hass, startMs, queryEnd);
+      rangeCutOff = rangeComplete ? null : await this._countRange(api, startMs, queryEnd);
     } catch (err) {
       if (isStoreInitializingError(err)) {
         this._historyWarning = "store_initializing";
@@ -804,11 +804,11 @@ export class GroupMonitorController implements ReactiveController {
    * from the start of its window until now.
    */
   public async loadOlderTelegrams(
-    hass: Pick<HomeAssistant, "callWS">,
+    api: Pick<HomeAssistantApi, "callWS">,
     retentionDays: number | null,
   ): Promise<void> {
     if (!this._recentCutOff) return;
-    await this.applyTimeRangeFilter(hass, this._recentCutOff.startMs, undefined, retentionDays);
+    await this.applyTimeRangeFilter(api, this._recentCutOff.startMs, undefined, retentionDays);
   }
 
   /**
@@ -843,12 +843,12 @@ export class GroupMonitorController implements ReactiveController {
 
   /** Counts a partially loaded time range; undefined if the count is not available. */
   private async _countRange(
-    hass: Pick<HomeAssistant, "callWS">,
+    api: Pick<HomeAssistantApi, "callWS">,
     startMs: number,
     endMs: number,
   ): Promise<HistoryCutOff | undefined> {
     try {
-      const { total_count: total } = await queryTelegrams(hass, {
+      const { total_count: total } = await queryTelegrams(api, {
         start_time: new Date(startMs).toISOString(),
         end_time: new Date(endMs).toISOString(),
         limit: 1,
@@ -870,7 +870,7 @@ export class GroupMonitorController implements ReactiveController {
    * are not counted, and the oldest one in the window is returned as its start.
    */
   private async _checkRecentCutOff(
-    hass: Pick<HomeAssistant, "callWS">,
+    api: Pick<HomeAssistantApi, "callWS">,
     recent: TelegramDict[],
   ): Promise<void> {
     const countId = ++this._recentCountId;
@@ -878,7 +878,7 @@ export class GroupMonitorController implements ReactiveController {
     if (recent.length > 0) {
       try {
         const newest = recent[0].timestamp; // the backend sends the newest first
-        const { telegrams, total_count: total } = await queryTelegrams(hass, {
+        const { telegrams, total_count: total } = await queryTelegrams(api, {
           end_time: newest,
           order_descending: false,
           limit: 1,
@@ -927,7 +927,7 @@ export class GroupMonitorController implements ReactiveController {
    * `cached` is true once every fetched row is committed to the cache.
    */
   private async _loadGap(
-    hass: Pick<HomeAssistant, "callWS">,
+    api: Pick<HomeAssistantApi, "callWS">,
     gapStart: number,
     gapEnd: number,
     requestId: number,
@@ -943,7 +943,7 @@ export class GroupMonitorController implements ReactiveController {
     try {
       for (;;) {
         // eslint-disable-next-line no-await-in-loop
-        const result = await queryTelegrams(hass, {
+        const result = await queryTelegrams(api, {
           start_time: new Date(gapStart).toISOString(),
           end_time: new Date(gapEnd).toISOString(),
           order_descending: false,
@@ -1161,26 +1161,26 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Reloads recent telegrams from the server
    */
-  public async reload(hass: Pick<HomeAssistant, "callWS">): Promise<void> {
-    await this._loadRecentTelegrams(hass);
+  public async reload(api: Pick<HomeAssistantApi, "callWS">): Promise<void> {
+    await this._loadRecentTelegrams(api);
   }
 
   /**
    * Attempts to reconnect after a connection error and reloads the recent history
    */
   public async retryConnection(
-    hass: Pick<HomeAssistant, "callWS">,
-    connection: Pick<HomeAssistant, "connection">,
+    api: Pick<HomeAssistantApi, "callWS">,
+    haConnection: Pick<HomeAssistantConnection, "connection">,
   ): Promise<void> {
     if (!this._connectionService.isConnected) {
       try {
-        await this._connectionService.reconnect(connection);
+        await this._connectionService.reconnect(haConnection);
       } catch (err) {
         logger.error("Failed to reconnect", err);
         return;
       }
     }
-    await this._loadRecentTelegrams(hass);
+    await this._loadRecentTelegrams(api);
   }
 
   /**
@@ -1388,18 +1388,18 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Loads recent telegrams from the server
    */
-  private async _loadRecentTelegrams(hass: Pick<HomeAssistant, "callWS">): Promise<boolean> {
-    this._hass = hass;
+  private async _loadRecentTelegrams(api: Pick<HomeAssistantApi, "callWS">): Promise<boolean> {
+    this._api = api;
     try {
       const requestedAt = Date.now();
-      const info = await getGroupMonitorInfo(hass);
+      const info = await getGroupMonitorInfo(api);
 
       if (info.telegram_store_status === "initializing") {
         // The backend keeps the telegrams received meanwhile in its write
         // buffer, so the history is complete once the store is ready.
         this._storeInitializing = true;
         this._connectionError = null;
-        this._scheduleStoreInitializingRetry(hass);
+        this._scheduleStoreInitializingRetry(api);
         this.host.requestUpdate();
         return false;
       }
@@ -1436,7 +1436,7 @@ export class GroupMonitorController implements ReactiveController {
       this.host.requestUpdate();
 
       // Not awaited: the notice is optional and must not delay the load.
-      this._checkRecentCutOff(hass, info.recent_telegrams);
+      this._checkRecentCutOff(api, info.recent_telegrams);
 
       await this._cacheRestored;
       const cached = await this._cacheStore(
@@ -1474,14 +1474,14 @@ export class GroupMonitorController implements ReactiveController {
   }
 
   /** Polls the backend again with a growing delay while its store initializes. */
-  private _scheduleStoreInitializingRetry(hass: Pick<HomeAssistant, "callWS">): void {
+  private _scheduleStoreInitializingRetry(api: Pick<HomeAssistantApi, "callWS">): void {
     this._clearStoreInitializingRetry();
     const delays = STORE_INITIALIZING_RETRY_DELAYS_MS;
     const delay = delays[Math.min(this._storeInitializingRetryCount, delays.length - 1)];
     this._storeInitializingRetryCount++;
     this._storeInitializingTimer = setTimeout(() => {
       this._storeInitializingTimer = null;
-      this._loadRecentTelegrams(hass);
+      this._loadRecentTelegrams(api);
     }, delay);
   }
 

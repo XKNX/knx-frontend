@@ -1,4 +1,4 @@
-import type { HomeAssistant } from "@ha/types";
+import type { HomeAssistantConnection } from "@ha/types";
 import { subscribeKnxTelegrams } from "../../../services/websocket.service";
 import { KNXLogger } from "../../../tools/knx-logger";
 import type { TelegramDict } from "../../../types/websocket";
@@ -12,7 +12,7 @@ const logger = new KNXLogger("connection_service");
 export class ConnectionService {
   private _subscribed?: () => void;
 
-  private _connection: HomeAssistant["connection"] | null = null;
+  private _connection: HomeAssistantConnection["connection"] | null = null;
 
   private _connectionError: string | null = null;
 
@@ -81,20 +81,20 @@ export class ConnectionService {
   /**
    * Subscribes to KNX telegrams
    */
-  async subscribe(hass: Pick<HomeAssistant, "connection">): Promise<void> {
+  async subscribe(haConnection: Pick<HomeAssistantConnection, "connection">): Promise<void> {
     if (this._subscribed) {
       logger.warn("Already subscribed to telegrams");
       return;
     }
 
     try {
-      this._subscribed = await subscribeKnxTelegrams(hass, (telegram) => {
+      this._subscribed = await subscribeKnxTelegrams(haConnection, (telegram) => {
         if (this._onTelegram) {
           this._onTelegram(telegram);
         }
       });
 
-      this._watchConnection(hass.connection);
+      this._watchConnection(haConnection.connection);
       this._connectionError = null;
       this._notifyConnectionChange(true);
 
@@ -123,10 +123,10 @@ export class ConnectionService {
   /**
    * Attempts to reconnect after a connection error
    */
-  async reconnect(hass: Pick<HomeAssistant, "connection">): Promise<void> {
+  async reconnect(haConnection: Pick<HomeAssistantConnection, "connection">): Promise<void> {
     this._connectionError = null;
     this._notifyConnectionChange(false); // Clear error state
-    await this.subscribe(hass);
+    await this.subscribe(haConnection);
   }
 
   /**
@@ -148,8 +148,8 @@ export class ConnectionService {
     this._onReconnected = null;
   }
 
-  // The connection object may be missing in tests that pass a bare hass stub.
-  private _watchConnection(connection: HomeAssistant["connection"] | undefined): void {
+  // The connection object may be missing in tests that pass a bare stub.
+  private _watchConnection(connection: HomeAssistantConnection["connection"] | undefined): void {
     this._unwatchConnection();
     if (!connection?.addEventListener) return;
     connection.addEventListener("disconnected", this._handleDisconnected);

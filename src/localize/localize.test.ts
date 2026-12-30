@@ -4,9 +4,9 @@ import { createMockHass } from "../../test/helpers/mock-hass";
 import { KNXLogger } from "../tools/knx-logger";
 
 import type { KnxLocalizeKey } from "./localize";
-import { localize } from "./localize";
+import { getKnxLocalize } from "./localize";
 
-describe("localize", () => {
+describe("getKnxLocalize", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -14,7 +14,7 @@ describe("localize", () => {
   it("resolves local keys from the bundled translations", () => {
     const hass = createMockHass({ language: "de" });
 
-    expect(localize(hass, "status_try_again")).toBe("Erneut versuchen");
+    expect(getKnxLocalize(hass)("status_try_again")).toBe("Erneut versuchen");
     expect(hass.localize).not.toHaveBeenCalled();
   });
 
@@ -23,10 +23,10 @@ describe("localize", () => {
     "ui.common.name",
     "panel.notfound",
     "state.default.unknown",
-  ])("passes %s on to hass.localize", (key) => {
+  ])("passes %s on to Home Assistant's localize", (key) => {
     const hass = createMockHass({ translations: { [key]: "Translated {value}" } });
 
-    expect(localize(hass, key as KnxLocalizeKey, { value: "1" })).toBe("Translated 1");
+    expect(getKnxLocalize(hass)(key as KnxLocalizeKey, { value: "1" })).toBe("Translated 1");
     expect(hass.localize).toHaveBeenCalledWith(key, { value: "1" });
   });
 
@@ -37,7 +37,7 @@ describe("localize", () => {
       const hass = createMockHass();
 
       // Cast: missing keys are deliberately not valid keys.
-      expect(localize(hass, key as KnxLocalizeKey)).toBe(key);
+      expect(getKnxLocalize(hass)(key as KnxLocalizeKey)).toBe(key);
       expect(error).toHaveBeenCalledWith(expect.stringContaining(key));
     },
   );

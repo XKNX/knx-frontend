@@ -13,7 +13,6 @@ import { createMockHass } from "../../test/helpers/mock-hass";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { exposeGroupsContext } from "../data/knx-expose-groups-context";
 import en from "../localize/languages/en.json";
-import type { KNX } from "../types/knx";
 
 import type { EntityRow } from "./expose_view";
 import { KNXExposeView } from "./expose_view";
@@ -80,7 +79,6 @@ const openView = async ({ narrow = false, hass = createHass(), statesLoaded = tr
   const entityStates = provideEntityStates(host, statesLoaded ? states : undefined);
   const hassContexts = provideHassContexts(host, hass);
   const view = new KNXExposeView();
-  view.knx = {} as KNX;
   view.narrow = narrow;
   view.route = { prefix: "/knx/expose", path: "/view" };
   host.append(view);

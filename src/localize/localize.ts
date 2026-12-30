@@ -1,6 +1,6 @@
 import { IntlMessageFormat } from "intl-messageformat";
 import type { LocalizeFunc, LocalizeKeys } from "@ha/common/translations/localize";
-import type { HomeAssistant } from "@ha/types";
+import type { HomeAssistantInternationalization } from "@ha/types";
 import * as de from "./languages/de.json";
 import * as en from "./languages/en.json";
 
@@ -30,8 +30,9 @@ export type KnxLocalizeFunc = LocalizeFunc<KnxLocalizeKey> & {
   optional: LocalizeFunc;
 };
 
-/** What the panel's `localize` is built from - `hass` or HA's internationalization context. */
-type LocalizeSource = Pick<HomeAssistant, "localize"> & Partial<Pick<HomeAssistant, "language">>;
+/** What the panel's `localize` is built from - HA's internationalization context. */
+type LocalizeSource = Pick<HomeAssistantInternationalization, "localize"> &
+  Partial<Pick<HomeAssistantInternationalization, "language">>;
 
 const reportMissingKey = (key: string, language?: string): string => {
   logger.error(`Translation problem with '${key}'${language ? ` for '${language}'` : ""}`);
@@ -97,7 +98,7 @@ const knxLocalizeFuncs = new WeakMap<
 >();
 
 /**
- * The panel's `localize` for a `hass` object or HA's internationalization context.
+ * The panel's `localize` for HA's internationalization context.
  *
  * Returns the same function until Home Assistant's `localize` or the language changes,
  * so components that consume it rerender only then.
@@ -114,9 +115,3 @@ export const getKnxLocalize = ({
   knxLocalizeFuncs.set(haLocalize, { language, localize: knxLocalize });
   return knxLocalize;
 };
-
-export const localize = (
-  hass: LocalizeSource,
-  key: KnxLocalizeKey,
-  replace?: Record<string, any>,
-): string => getKnxLocalize(hass)(key, replace);
