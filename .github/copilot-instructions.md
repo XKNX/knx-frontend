@@ -130,9 +130,9 @@ Translations come from three sources: Core backend strings (`component.knx.confi
 
 At runtime these come from the installed Home Assistant, not from the `homeassistant-frontend` submodule we type-check against. Keys renamed or removed upstream must therefore be noticed at runtime:
 
-- **`this.knx.localize(key)` — default.** Keys with a Core or HA frontend prefix go straight to `hass.localize`, other keys are looked up locally. A missing key is logged (`Translation problem with '<key>'`) and rendered as the key. Keys are typed (`KnxLocalizeKey`): static `ui.*` keys and local keys are checked at compile time; `component.*` and wildcard prefixes like `ui.common.*` are not, so the runtime logging matters.
-- **`this.hass.localize(key)` — only when a miss is expected.** It returns `""` without logging. Use it only together with a fallback (`|| domain`, `|| page.name`, metadata names, optional form descriptions) and add a short comment saying why, e.g. `// hass.localize on purpose: falls back to the domain name.` Components without `knx` (generic `ui.*`-only components) may use it as well.
-- **`@consumeKnxLocalize()` — instead of HA's `@consumeLocalize()`.** For components that get `localize` from context instead of `knx`. The consumed `KnxLocalizeFunc` resolves the same keys as `knx.localize`, local ones included, and reports missing keys like it does. It changes only with the language or newly loaded translations, so a component that consumes it with `@state()` rerenders then - without taking `hass`. Use `this.localize.optional(key)` for lookups that are expected to miss (plain HA behaviour, `""` without logging). Do not override HA's context provider — HA components inside the panel rely on `""` for missing keys.
+- **`@consumeKnxLocalize()` — default, instead of HA's `@consumeLocalize()`.** Components take `localize` from context with it. The consumed `KnxLocalizeFunc` resolves Core, HA frontend and local keys. A missing key is logged (`Translation problem with '<key>'`) and rendered as the key. Keys are typed (`KnxLocalizeKey`): static `ui.*` keys and local keys are checked at compile time; `component.*` and wildcard prefixes like `ui.common.*` are not, so the runtime logging matters. The function changes only with the language or newly loaded translations, so a component that consumes it with `@state()` rerenders then - without taking `hass` - and it can be the key of memoized localized content. Do not override HA's context provider — HA components inside the panel rely on `""` for missing keys.
+- **`this.localize.optional(key)` — only when a miss is expected.** Plain HA behaviour: it returns `""` without logging. Use it only together with a fallback (`|| domain`, `|| page.name`, metadata names, optional form descriptions) and add a short comment saying why, e.g. `// optional on purpose: falls back to the domain name.` It is also what HA helpers that take a `LocalizeFunc` get.
+- **`this.knx.localize(key)` and `this.hass.localize(key)` — not in new code.** They do the same as `localize` and `localize.optional`, but only follow a language change when `hass` is passed down. Move a component to the consumed `localize` when you touch it.
 
 ```typescript
 @state()
@@ -147,7 +147,9 @@ this.localize("status_try_again");
 this.localize.optional(`component.knx.config_panel.dpt.options.${dpt}`) || metadataName;
 ```
 
-Form fields and sections (`knx-form`, `knx-selector-row`, …) always request `<key>.description`, but some fields have none on purpose. The localize functions passed to forms therefore look up `.description` keys with `hass.localize` and everything else with `knx.localize`.
+Form fields and sections (`knx-form`, `knx-selector-row`, …) always request `<key>.description`, but some fields have none on purpose. The localize functions passed to forms therefore look up `.description` keys with `localize.optional` and everything else with `localize`.
+
+In tests, `mockLocalize(element)` (`test/helpers/localize.ts`) replaces the consumed field with a mock that renders every key as itself, and `provideLocalize(host)` provides the context: local keys then render in English.
 
 ## Project Structure
 

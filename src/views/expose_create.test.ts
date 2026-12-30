@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { nextRender } from "@ha/common/util/render-status";
-import type { KNX } from "../types/knx";
 
 import { KNXCreateExpose } from "./expose_create";
+import { mockLocalize } from "../../test/helpers/localize";
 
 vi.mock("@ha/dialogs/generic/show-dialog-box", () => ({ showConfirmationDialog: vi.fn() }));
 
@@ -14,7 +14,7 @@ vi.mock("@ha/dialogs/generic/show-dialog-box", () => ({ showConfirmationDialog: 
 // pending and the editor focus after a switch is left to the real page.
 const createEditor = () => {
   const editor = new KNXCreateExpose();
-  editor.knx = { localize: (key: string) => key } as unknown as KNX;
+  mockLocalize(editor);
   return editor;
 };
 
