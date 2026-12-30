@@ -10,16 +10,12 @@ import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
  * - With a registry entry, but without a state: disabled, or its integration is not loaded.
  *
  * Nothing is reported missing until this can be told for sure: `entityState` is null and
- * `registry` is undefined while they are loading, and entities may get their state only once
- * Home Assistant has started.
+ * `registryEntry` is undefined while they are loading, and entities may get their state only
+ * once Home Assistant has started.
+ * @param registryEntry null for an entity without a registry entry
  */
 export const isMissingEntity = (
-  entityId: string,
   entityState: HassEntityState | null | undefined,
-  registry: EntityRegistryEntry[] | undefined,
+  registryEntry: EntityRegistryEntry | null | undefined,
   coreState: HassConfig["state"],
-): boolean =>
-  entityState === undefined &&
-  coreState === STATE_RUNNING &&
-  !!registry &&
-  !registry.some((entry) => entry.entity_id === entityId);
+): boolean => entityState === undefined && registryEntry === null && coreState === STATE_RUNNING;

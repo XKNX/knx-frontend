@@ -2,8 +2,8 @@ import { createContext, ContextProvider } from "@lit/context";
 import type { ReactiveElement } from "lit";
 import type { UnsubscribeFunc } from "home-assistant-js-websocket";
 
-import { computeDomain } from "@ha/common/entity/compute_domain";
-import { subscribeEntityRegistry, type EntityRegistryEntry } from "@ha/data/entity/entity_registry";
+import { subscribeEntityRegistryEntries } from "@ha/data/entity/entity_registry";
+import type { ExtEntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import type { HomeAssistant } from "@ha/types";
 
 import { getEntitiesByGroup } from "../services/websocket.service";
@@ -29,48 +29,30 @@ const compareRelatedEntities = (a: RelatedEntity, b: RelatedEntity): number =>
   Number(b.ui) - Number(a.ui) || a.entity_id.localeCompare(b.entity_id);
 
 /**
- * Resolve the backend identifiers of each group address to entity ids.
+ * The entities of each group address, as the backend reports them.
  *
- * The backend only knows platform and unique_id; the entity registry maps these to
- * entity ids and accounts for renames. Identifiers without a registry entry are dropped.
+ * An entity without an entity registry entry has no entity id and is dropped.
  */
-export const mapEntitiesByGroup = (
-  entitiesByGroup: EntitiesByGroupIdentifiers,
-  entityRegistry: EntityRegistryEntry[],
-): EntitiesByGroup => {
-  const entityIdsByIdentifier = new Map<string, string[]>();
-  entityRegistry.forEach((entry) => {
-    if (entry.platform !== "knx") {
-      return;
-    }
-    const identifier = `${computeDomain(entry.entity_id)}:${entry.unique_id}`;
-    entityIdsByIdentifier.set(identifier, [
-      ...(entityIdsByIdentifier.get(identifier) ?? []),
-      entry.entity_id,
-    ]);
-  });
-
-  return Object.fromEntries(
-    Object.entries(entitiesByGroup).map(([groupAddress, identifiers]) => {
-      const byEntityId = new Map<string, RelatedEntity>();
-      identifiers.forEach((identifier) => {
-        entityIdsByIdentifier
-          .get(`${identifier.platform}:${identifier.unique_id}`)
-          ?.forEach((entityId) => {
-            byEntityId.set(entityId, {
-              entity_id: entityId,
-              ui: identifier.ui,
-              disabled: !!identifier.disabled,
-            });
-          });
-      });
-      return [groupAddress, [...byEntityId.values()].sort(compareRelatedEntities)];
-    }),
+export const mapEntitiesByGroup = (entitiesByGroup: EntitiesByGroupIdentifiers): EntitiesByGroup =>
+  Object.fromEntries(
+    Object.entries(entitiesByGroup).map(([groupAddress, identifiers]) => [
+      groupAddress,
+      identifiers
+        .flatMap(({ entity_id, ui, disabled }) =>
+          entity_id ? [{ entity_id, ui, disabled: !!disabled }] : [],
+        )
+        .sort(compareRelatedEntities),
+    ]),
   );
-};
+
+const getEntityIds = (groups: EntitiesByGroup): string[] =>
+  Object.values(groups).flatMap((entities) => entities.map((entity) => entity.entity_id));
 
 export interface EntitiesByGroupContextValue {
   groups: EntitiesByGroup;
+  /** Registry entries of the KNX entities, disabled ones included. */
+  entities: ExtEntityRegistryEntry[];
+  /** true until the group addresses and the registry entries are loaded */
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -82,6 +64,8 @@ export const entitiesByGroupContext = createContext<EntitiesByGroupContextValue 
 /**
  * Lazy context provider for KNX entities-by-group data.
  * Automatically triggers loading when a consumer requests the context.
+ *
+ * Only the registry entries of the KNX entities are followed, not the whole entity registry.
  */
 export class KnxEntitiesByGroupContextProvider {
   private _provider: ContextProvider<typeof entitiesByGroupContext>;
@@ -93,22 +77,45 @@ export class KnxEntitiesByGroupContextProvider {
 
   private _hass?: Pick<HomeAssistant, "callWS" | "connection">;
 
-  private _entitiesByGroupIdentifiers: EntitiesByGroupIdentifiers = {};
+  private _entities: ExtEntityRegistryEntry[] = [];
 
-  private _entityRegistry: EntityRegistryEntry[] = [];
+  private _groups: EntitiesByGroup = {};
 
-  private _entityRegistryUnsubscribe?: UnsubscribeFunc;
+  private _error: string | null = null;
 
-  private _entityRegistryConnection?: HomeAssistant["connection"];
+  /** Sorted ids of the entities whose registry entries are followed. */
+  private _watchedEntityIds: string[] = [];
+
+  private _registryUnsubscribe?: Promise<UnsubscribeFunc>;
+
+  private _registryConnection?: HomeAssistant["connection"];
+
+  /** Counts the registry subscriptions, to ignore answers of a replaced one. */
+  private _registrySubscription = 0;
+
+  /** A load waits for the registry entries of the entities it found. */
+  private _registryPending = false;
 
   private _reload = () => this._load();
 
+  private _host: ReactiveElement;
+
   constructor(host: ReactiveElement) {
+    this._host = host;
     // Listen for context-request BEFORE the ContextProvider to trigger lazy loading.
     host.addEventListener("context-request", this._onContextRequest as EventListener);
     this._provider = new ContextProvider(host, {
       context: entitiesByGroupContext,
       initialValue: null,
+    });
+    host.addController({
+      // back in the document: the entries may have changed meanwhile
+      hostConnected: () => {
+        if (this._provider.value && !this._registryUnsubscribe && !this._loading) {
+          this._load();
+        }
+      },
+      hostDisconnected: () => this._stopWatchingRegistryEntries(),
     });
   }
 
@@ -119,7 +126,6 @@ export class KnxEntitiesByGroupContextProvider {
    */
   public update(hass: Pick<HomeAssistant, "callWS" | "connection">): void {
     this._hass = hass;
-    this._ensureEntityRegistrySubscription();
     // Load if a consumer already requested and we haven't loaded yet
     if (this._requested && !this._provider.value && !this._loading) {
       this._load();
@@ -130,69 +136,111 @@ export class KnxEntitiesByGroupContextProvider {
     const contextEvent = ev as Event & { context: unknown };
     if (contextEvent.context !== entitiesByGroupContext) return;
     this._requested = true;
-    this._ensureEntityRegistrySubscription();
     // Trigger lazy loading if not yet loaded
     if (!this._provider.value && !this._loading && this._hass) {
       this._load();
     }
   };
 
-  private _ensureEntityRegistrySubscription(): void {
-    if (!this._hass?.connection) {
-      return;
-    }
-
-    if (
-      this._entityRegistryUnsubscribe &&
-      this._entityRegistryConnection === this._hass.connection
-    ) {
-      return;
-    }
-
-    this._entityRegistryUnsubscribe?.();
-    this._entityRegistryConnection = this._hass.connection;
-    this._entityRegistryUnsubscribe = subscribeEntityRegistry(this._hass.connection, (entities) => {
-      this._entityRegistry = entities;
-      if (!this._provider.value) {
-        return;
-      }
-      this._provider.setValue({
-        ...this._provider.value,
-        groups: mapEntitiesByGroup(this._entitiesByGroupIdentifiers, this._entityRegistry),
-      });
+  private _publish(): void {
+    this._provider.setValue({
+      groups: this._groups,
+      entities: this._entities,
+      loading: this._loading || this._registryPending,
+      error: this._error,
+      reload: this._reload,
     });
   }
 
-  private async _load(): Promise<void> {
-    if (!this._hass) return;
-    this._loading = true;
-    this._provider.setValue({
-      groups: this._provider.value?.groups ?? {},
-      loading: true,
-      error: null,
-      reload: this._reload,
-    });
+  /**
+   * Follow the registry entries of the given entities.
+   *
+   * A subscription for the same entities is kept. Another one keeps the entries known so far
+   * until its own arrive.
+   * @param pending Whether the context is loading until the entries arrived.
+   */
+  private _watchRegistryEntries(
+    connection: HomeAssistant["connection"],
+    entityIds: string[],
+    pending: boolean,
+  ): void {
+    const watchedEntityIds = [...new Set(entityIds)].sort();
+    if (
+      this._registryUnsubscribe &&
+      this._registryConnection === connection &&
+      watchedEntityIds.join() === this._watchedEntityIds.join()
+    ) {
+      return;
+    }
+    this._stopWatchingRegistryEntries();
+    this._registryConnection = connection;
+    this._watchedEntityIds = watchedEntityIds;
+    const subscription = this._registrySubscription;
+
+    // nothing to follow, or the panel was removed while the entities were looked up
+    if (!watchedEntityIds.length || !this._host.isConnected) {
+      this._registryPending = false;
+      this._entities = [];
+      return;
+    }
+
+    this._registryPending = pending;
+    let withEntry: string[] = [];
+    this._registryUnsubscribe = subscribeEntityRegistryEntries(
+      connection,
+      { entity_ids: watchedEntityIds },
+      (entries) => {
+        if (subscription !== this._registrySubscription) {
+          return;
+        }
+        // An entity that lost its entry was removed, or renamed: the backend knows its new id
+        const lostEntry = withEntry.some((entityId) => entries[entityId] === null);
+        withEntry = Object.keys(entries).filter((entityId) => entries[entityId] !== null);
+        this._registryPending = false;
+        this._entities = Object.values(entries).filter((entry) => entry !== null);
+        this._publish();
+        if (lostEntry) {
+          this._load(true);
+        }
+      },
+    );
+  }
+
+  private _stopWatchingRegistryEntries(): void {
+    this._registryUnsubscribe?.then((unsubscribe) => unsubscribe());
+    this._registryUnsubscribe = undefined;
+    this._registrySubscription += 1;
+    this._registryPending = false;
+  }
+
+  /**
+   * @param silent Whether to load without the context showing as loading: the entities
+   *   known so far stay until the new ones arrived.
+   */
+  private async _load(silent = false): Promise<void> {
+    const hass = this._hass;
+    if (!hass || (silent && this._loading)) return;
+    if (!silent) {
+      this._loading = true;
+      this._error = null;
+      this._publish();
+    }
     logger.debug("Loading KNX entities by group from backend...");
     try {
-      const entitiesByGroup = await getEntitiesByGroup(this._hass);
+      const entitiesByGroup = await getEntitiesByGroup(hass);
       logger.debug(`Fetched entities for ${Object.keys(entitiesByGroup).length} group addresses.`);
-      this._entitiesByGroupIdentifiers = entitiesByGroup;
-      this._provider.setValue({
-        groups: mapEntitiesByGroup(this._entitiesByGroupIdentifiers, this._entityRegistry),
-        loading: false,
-        error: null,
-        reload: this._reload,
-      });
+      this._groups = mapEntitiesByGroup(entitiesByGroup);
+      this._watchRegistryEntries(hass.connection, getEntityIds(this._groups), !silent);
     } catch (err) {
       logger.error("getEntitiesByGroup", err);
-      this._provider.setValue({
-        groups: this._provider.value?.groups ?? {},
-        loading: false,
-        error: err instanceof Error ? err.message : String(err),
-        reload: this._reload,
-      });
+      if (!silent) {
+        this._error = err instanceof Error ? err.message : String(err);
+      }
     } finally {
-      this._loading = false;
+      if (!silent) {
+        this._loading = false;
+      }
+      this._publish();
     }
   }
 }

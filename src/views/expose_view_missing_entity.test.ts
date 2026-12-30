@@ -1,11 +1,8 @@
 import { ContextProvider } from "@lit/context";
-import type { Connection } from "home-assistant-js-websocket";
 import { LitElement, render } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fullEntitiesContext } from "@ha/data/context";
-import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
-import { LazyContextProvider } from "@ha/state/lazy-context-provider";
+import type { ExtEntityRegistryEntry } from "@ha/data/entity/entity_registry";
 
 import { provideEntityStates } from "../../test/helpers/entity-states";
 import { provideHassContexts } from "../../test/helpers/hass-contexts";
@@ -23,18 +20,35 @@ vi.mock("@ha/components/ha-button", async () => ({ HaButton: (await import("lit"
 vi.mock("@ha/layouts/hass-tabs-subpage-data-table", () => ({}));
 vi.mock("../components/data-table/filter/knx-list-filter", () => ({}));
 
+type RegistryEntries = Record<string, ExtEntityRegistryEntry | null>;
+
+// the subscriptions to registry entries, with the entities each one follows
+const registrySubscriptions = vi.hoisted(
+  () => [] as { entityIds: string[]; onChange: (entries: RegistryEntries) => void }[],
+);
+vi.mock("@ha/data/entity/entity_registry", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  subscribeEntityRegistryEntries: async (
+    _connection: unknown,
+    request: { entity_ids: string[] },
+    onChange: (entries: RegistryEntries) => void,
+  ) => {
+    registrySubscriptions.push({ entityIds: request.entity_ids, onChange });
+    return () => undefined;
+  },
+}));
+
+/** Answers like Home Assistant: an entry or null for each entity followed. */
+const setRegistry = (registry: ExtEntityRegistryEntry[]) => {
+  const { entityIds, onChange } = registrySubscriptions[registrySubscriptions.length - 1];
+  onChange(
+    Object.fromEntries(
+      entityIds.map((id) => [id, registry.find((entry) => entry.entity_id === id) ?? null]),
+    ),
+  );
+};
+
 class ContextHost extends LitElement {
-  setRegistry!: (entries: EntityRegistryEntry[]) => void;
-
-  // like in Home Assistant: consumers get no value until the registry is loaded
-  registry = new LazyContextProvider(this, {
-    context: fullEntitiesContext,
-    subscribeFn: (_connection, setValue) => {
-      this.setRegistry = setValue;
-      return () => undefined;
-    },
-  });
-
   groups = new ContextProvider(this, { context: exposeGroupsContext, initialValue: null });
 
   protected createRenderRoot() {
@@ -58,7 +72,9 @@ const states = {
 };
 
 const exposeGroups = (...entityIds: string[]) => ({
-  groups: Object.fromEntries(entityIds.map((id) => [id, [{ ga: "1/2/3", ui: true }]])),
+  groups: Object.fromEntries(
+    entityIds.map((id) => [id, [{ ga: "1/2/3", ui: !id.endsWith("_yaml_expose") }]]),
+  ),
   loading: false,
   error: null,
   reload: vi.fn(),
@@ -67,6 +83,7 @@ const exposeGroups = (...entityIds: string[]) => ({
 const createHass = (overrides: Record<string, unknown> = {}) =>
   ({
     ...createMockHass(),
+    connection: {},
     config: { state: "RUNNING" },
     devices: {},
     areas: {},
@@ -75,7 +92,6 @@ const createHass = (overrides: Record<string, unknown> = {}) =>
 
 const openView = async ({ narrow = false, hass = createHass(), statesLoaded = true } = {}) => {
   const host = new ContextHost();
-  host.registry.setConnection({} as Connection);
   const entityStates = provideEntityStates(host, statesLoaded ? states : undefined);
   const hassContexts = provideHassContexts(host, hass);
   const view = new KNXExposeView();
@@ -98,8 +114,9 @@ const openView = async ({ narrow = false, hass = createHass(), statesLoaded = tr
 
 const openLoadedView = async (options?: Parameters<typeof openView>[0]) => {
   const result = await openView(options);
-  result.host.setRegistry(registry);
   result.host.groups.setValue(exposeGroups("light.gone", "light.yaml", "light.disabled"));
+  await result.view.updateComplete;
+  setRegistry(registry);
   await result.view.updateComplete;
   return result;
 };
@@ -107,6 +124,29 @@ const openLoadedView = async (options?: Parameters<typeof openView>[0]) => {
 describe("KNXExposeView missing entity", () => {
   afterEach(() => {
     document.body.replaceChildren();
+    registrySubscriptions.length = 0;
+  });
+
+  it("follows the registry entries of the exposes listed only", async () => {
+    const { host, view } = await openView();
+    expect(registrySubscriptions).toHaveLength(0);
+
+    host.groups.setValue(exposeGroups("light.one", "light.two", "light.other_yaml_expose"));
+    await view.updateComplete;
+    expect(registrySubscriptions.map(({ entityIds }) => entityIds)).toEqual([
+      ["light.one", "light.two"],
+    ]);
+
+    // loaded again without a change
+    host.groups.setValue(exposeGroups("light.one", "light.two", "light.other_yaml_expose"));
+    await view.updateComplete;
+    expect(registrySubscriptions).toHaveLength(1);
+
+    host.groups.setValue(exposeGroups("light.one"));
+    await view.updateComplete;
+    expect(registrySubscriptions[registrySubscriptions.length - 1].entityIds).toEqual([
+      "light.one",
+    ]);
   });
 
   it("flags only the entity with neither state nor registry entry", async () => {
@@ -152,7 +192,7 @@ describe("KNXExposeView missing entity", () => {
   });
 
   it("clears the warning when the entity gets a state or a registry entry", async () => {
-    const { host, view, entityStates, row } = await openLoadedView();
+    const { view, entityStates, row } = await openLoadedView();
     entityStates.set({ ...states, "light.gone": { state: "on" } });
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(false);
@@ -161,15 +201,16 @@ describe("KNXExposeView missing entity", () => {
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(true);
 
-    host.setRegistry([...registry, { id: "2", entity_id: "light.gone" }]);
+    setRegistry([...registry, { id: "2", entity_id: "light.gone" }]);
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(false);
   });
 
   it("waits for the entity states", async () => {
     const { host, view, entityStates, row } = await openView({ statesLoaded: false });
-    host.setRegistry(registry);
     host.groups.setValue(exposeGroups("light.gone"));
+    await view.updateComplete;
+    setRegistry(registry);
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(false);
 
@@ -178,7 +219,7 @@ describe("KNXExposeView missing entity", () => {
     expect(row("light.gone").missing).toBe(true);
   });
 
-  it("waits for the entity registry and the start of Home Assistant", async () => {
+  it("waits for the registry entries and the start of Home Assistant", async () => {
     const { host, view, hassContexts, row } = await openView({
       hass: createHass({ config: { state: "STARTING" } }),
     });
@@ -188,9 +229,9 @@ describe("KNXExposeView missing entity", () => {
 
     hassContexts.set(createHass());
     await view.updateComplete;
-    expect(row("light.gone").missing).toBe(false); // registry not loaded
+    expect(row("light.gone").missing).toBe(false); // registry entries not loaded
 
-    host.setRegistry(registry);
+    setRegistry(registry);
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(true);
   });

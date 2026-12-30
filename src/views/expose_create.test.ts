@@ -93,31 +93,34 @@ describe("KNXCreateExpose YAML mode shortcut", () => {
 });
 
 describe("KNXCreateExpose missing entity", () => {
-  // `stateObj` like the editor gets it: undefined without a state, null while states load
-  const renderAlert = (stateObj: unknown, registry: unknown[]) => {
+  // `stateObj` like the editor gets it: undefined without a state, null while states load.
+  // `registryEntry`: null without an entry, undefined while it loads
+  const renderAlert = (stateObj: unknown, registryEntry: unknown) => {
     const editor = createEditor();
     // assigned like the context delivers it: the field keeps the state of its config
     (editor as any)._configState = { config: { state: "RUNNING" } };
     (editor as any)._entityId = "light.gone";
     (editor as any)._stateObj = stateObj;
-    (editor as any)._entityRegistry = registry;
+    (editor as any)._registryEntries.entries =
+      registryEntry === undefined ? {} : { "light.gone": registryEntry };
     const container = document.createElement("div");
     render((editor as any)._renderMissingEntityAlert(), container);
     return container.querySelector("ha-alert");
   };
 
   it("warns if the entity does not exist", () => {
-    const alert = renderAlert(undefined, [])!;
+    const alert = renderAlert(undefined, null)!;
     expect(alert.getAttribute("alert-type")).toBe("warning");
     expect(alert.textContent).toContain("expose_entity_missing_description");
   });
 
   it("shows no warning for an entity with a state or a registry entry", () => {
-    expect(renderAlert({ state: "on" }, [])).toBeNull();
-    expect(renderAlert(undefined, [{ entity_id: "light.gone", disabled_by: "user" }])).toBeNull();
+    expect(renderAlert({ state: "on" }, null)).toBeNull();
+    expect(renderAlert(undefined, { entity_id: "light.gone", disabled_by: "user" })).toBeNull();
   });
 
-  it("shows no warning while the states are loading", () => {
-    expect(renderAlert(null, [])).toBeNull();
+  it("shows no warning while the states or the registry entry are loading", () => {
+    expect(renderAlert(null, null)).toBeNull();
+    expect(renderAlert(undefined, undefined)).toBeNull();
   });
 });

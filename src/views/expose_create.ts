@@ -35,13 +35,7 @@ import "@ha/components/entity/ha-entity-attribute-picker";
 import { consumeEntityState } from "@ha/common/decorators/consume-context-entry";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { throttle } from "@ha/common/util/throttle";
-import {
-  apiContext,
-  configContext,
-  formattersContext,
-  fullEntitiesContext,
-} from "@ha/data/context";
-import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
+import { apiContext, configContext, formattersContext } from "@ha/data/context";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
@@ -66,6 +60,7 @@ import { KnxGroupAddressUsageProvider } from "../data/knx-group-address-usage-co
 import type { KnxHaSelector, GASelectorOptions } from "../types/schema";
 import { yamlModeShortcutHint } from "../utils/common";
 import { setNestedValue } from "../utils/config-helper";
+import { EntityRegistryEntriesController } from "../data/entity-registry-entries-controller";
 import { isMissingEntity } from "../utils/missing-entity";
 import { exitFlow, navigateInFlow, navigateToError } from "../utils/navigation";
 import { PreventUnsavedMixin } from "../mixins/prevent-unsaved-mixin";
@@ -202,10 +197,10 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   @consumeEntityState({ entityIdPath: ["_copyFromEntityId"] })
   private _copyFromStateObj?: HassEntityState | null;
 
-  /** undefined until loaded */
-  @state()
-  @consume({ context: fullEntitiesContext, subscribe: true })
-  private _entityRegistry?: EntityRegistryEntry[];
+  /** Registry entry of the exposed entity; not included until loaded. */
+  private _registryEntries = new EntityRegistryEntriesController(this, () =>
+    this._entityId ? [this._entityId] : [],
+  );
 
   @state()
   @consume({ context: configContext, subscribe: true, transform: ({ config }) => config.state })
@@ -456,7 +451,8 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
   private _renderMissingEntityAlert(): TemplateResult | typeof nothing {
     const entityId = this._entityId!;
-    if (!isMissingEntity(entityId, this._stateObj, this._entityRegistry, this._configState)) {
+    const registryEntry = this._registryEntries.entries[entityId];
+    if (!isMissingEntity(this._stateObj, registryEntry, this._configState)) {
       return nothing;
     }
     return html`
