@@ -46,6 +46,8 @@ export interface DPTMetadata {
 export interface KNXEntityIdentifier {
   platform: string;
   unique_id: string;
+  /** null for an entity without an entity registry entry */
+  entity_id: string | null;
   ui: boolean;
   disabled: boolean;
 }

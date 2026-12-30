@@ -2,8 +2,7 @@ import { ContextEvent } from "@lit/context";
 import { LitElement } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { EntityRegistryEntry, ExtEntityRegistryEntry } from "@ha/data/entity/entity_registry";
-import { findRelated } from "@ha/data/search";
+import type { ExtEntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import type { HomeAssistant } from "@ha/types";
 
 import { getEntitiesByGroup } from "../services/websocket.service";
@@ -41,16 +40,15 @@ vi.mock("@ha/data/entity/entity_registry", async (importOriginal) => ({
     };
   },
 }));
-vi.mock("@ha/data/search", () => ({ findRelated: vi.fn() }));
 vi.mock("../services/websocket.service", () => ({ getEntitiesByGroup: vi.fn() }));
 
 const identifier = (
-  platform: string,
-  uniqueId: string,
+  entityId: string | null,
   options: Partial<Pick<KNXEntityIdentifier, "ui" | "disabled">> = {},
 ): KNXEntityIdentifier => ({
-  platform,
-  unique_id: uniqueId,
+  entity_id: entityId,
+  platform: entityId?.split(".")[0] ?? "switch",
+  unique_id: `unique_id_of_${entityId}`,
   ui: true,
   disabled: false,
   ...options,
@@ -58,69 +56,40 @@ const identifier = (
 
 const registryEntry = (
   entityId: string,
-  uniqueId: string,
-  options: Partial<Pick<EntityRegistryEntry, "platform" | "disabled_by">> = {},
-): EntityRegistryEntry =>
+  options: Partial<Pick<ExtEntityRegistryEntry, "disabled_by">> = {},
+): ExtEntityRegistryEntry =>
   ({
     entity_id: entityId,
-    unique_id: uniqueId,
     platform: "knx",
     disabled_by: null,
     ...options,
-  }) as EntityRegistryEntry;
+  }) as ExtEntityRegistryEntry;
 
 describe("mapEntitiesByGroup", () => {
-  it("resolves identifiers to entity ids through the registry", () => {
-    const result = mapEntitiesByGroup({ "1/2/3": [identifier("switch", "knx_es_1")] }, [
-      registryEntry("switch.renamed", "knx_es_1"),
-    ]);
+  it("passes the entity id and the ui and disabled flags through", () => {
+    const result = mapEntitiesByGroup({
+      "1/2/3": [
+        identifier("switch.yaml", { ui: false }),
+        identifier("light.disabled", { disabled: true }),
+      ],
+    });
 
     expect(result).toEqual({
-      "1/2/3": [{ entity_id: "switch.renamed", ui: true, disabled: false }],
+      "1/2/3": [
+        { entity_id: "light.disabled", ui: true, disabled: true },
+        { entity_id: "switch.yaml", ui: false, disabled: false },
+      ],
     });
   });
 
-  it("passes the ui and disabled flags through", () => {
-    const result = mapEntitiesByGroup(
-      {
-        "1/2/3": [
-          identifier("switch", "1/2/3", { ui: false }),
-          identifier("light", "knx_es_1", { disabled: true }),
-        ],
-      },
-      [registryEntry("switch.yaml", "1/2/3"), registryEntry("light.disabled", "knx_es_1")],
-    );
-
-    expect(result["1/2/3"]).toEqual([
-      { entity_id: "light.disabled", ui: true, disabled: true },
-      { entity_id: "switch.yaml", ui: false, disabled: false },
-    ]);
-  });
-
-  it("treats a missing disabled flag of older backends as enabled", () => {
-    const legacyIdentifier = { platform: "switch", unique_id: "knx_es_1", ui: true };
-    const result = mapEntitiesByGroup({ "1/2/3": [legacyIdentifier as KNXEntityIdentifier] }, [
-      registryEntry("switch.test", "knx_es_1"),
-    ]);
-
-    expect(result["1/2/3"]).toEqual([{ entity_id: "switch.test", ui: true, disabled: false }]);
-  });
-
   it("lists UI entities before YAML entities, each sorted by entity id", () => {
-    const result = mapEntitiesByGroup(
-      {
-        "1/2/3": [
-          identifier("switch", "1/2/3", { ui: false }),
-          identifier("light", "knx_es_b"),
-          identifier("light", "knx_es_a"),
-        ],
-      },
-      [
-        registryEntry("switch.yaml", "1/2/3"),
-        registryEntry("light.b", "knx_es_b"),
-        registryEntry("light.a", "knx_es_a"),
+    const result = mapEntitiesByGroup({
+      "1/2/3": [
+        identifier("switch.yaml", { ui: false }),
+        identifier("light.b"),
+        identifier("light.a"),
       ],
-    );
+    });
 
     expect(result["1/2/3"].map((entity) => entity.entity_id)).toEqual([
       "light.a",
@@ -129,20 +98,10 @@ describe("mapEntitiesByGroup", () => {
     ]);
   });
 
-  it("matches on the entity domain and ignores other integrations", () => {
-    const result = mapEntitiesByGroup({ "1/2/3": [identifier("switch", "shared_id")] }, [
-      registryEntry("light.knx", "shared_id"),
-      registryEntry("switch.other", "shared_id", { platform: "mqtt" }),
-      registryEntry("switch.knx", "shared_id"),
-    ]);
+  it("drops an entity without an entity id", () => {
+    const result = mapEntitiesByGroup({ "1/2/3": [identifier(null), identifier("light.a")] });
 
-    expect(result["1/2/3"]).toEqual([{ entity_id: "switch.knx", ui: true, disabled: false }]);
-  });
-
-  it("drops identifiers without a registry entry", () => {
-    const result = mapEntitiesByGroup({ "1/2/3": [identifier("switch", "unknown")] }, []);
-
-    expect(result).toEqual({ "1/2/3": [] });
+    expect(result["1/2/3"].map((entity) => entity.entity_id)).toEqual(["light.a"]);
   });
 });
 
@@ -161,13 +120,9 @@ describe("KnxEntitiesByGroupContextProvider", () => {
       setTimeout(resolve, 0);
     });
 
-  /** A panel whose backend knows the given entities, with a consumer of the context. */
-  const openPanel = async (knxEntityIds: string[]) => {
-    vi.mocked(findRelated).mockResolvedValue({ entity: knxEntityIds });
-    vi.mocked(getEntitiesByGroup).mockResolvedValue({
-      "1/2/3": [identifier("switch", "knx_es_1")],
-      "1/2/4": [identifier("light", "knx_es_2", { ui: false })],
-    });
+  /** A panel whose backend reports the given entities, with a consumer of the context. */
+  const openPanel = async (entitiesByGroup = backendAnswer) => {
+    vi.mocked(getEntitiesByGroup).mockResolvedValue(entitiesByGroup);
     const host = new ProviderHost();
     const provider = new KnxEntitiesByGroupContextProvider(host);
     const consumer = document.createElement("div");
@@ -188,31 +143,30 @@ describe("KnxEntitiesByGroupContextProvider", () => {
     subscription = registrySubscriptions[registrySubscriptions.length - 1],
   ) => subscription.onChange(entries);
 
+  const backendAnswer = {
+    "1/2/3": [identifier("switch.outlet")],
+    "1/2/4": [identifier("light.kitchen", { ui: false }), identifier("switch.outlet")],
+  };
+
   const entries: RegistryEntries = {
-    "switch.outlet": registryEntry("switch.outlet", "knx_es_1") as ExtEntityRegistryEntry,
-    "light.kitchen": registryEntry("light.kitchen", "knx_es_2") as ExtEntityRegistryEntry,
-    // the entity of another integration on a KNX device
-    "sensor.helper": registryEntry("sensor.helper", "knx_es_1", {
-      platform: "template",
-    }) as ExtEntityRegistryEntry,
+    "switch.outlet": registryEntry("switch.outlet"),
+    "light.kitchen": registryEntry("light.kitchen"),
   };
 
   afterEach(() => {
     document.body.replaceChildren();
     registrySubscriptions.length = 0;
-    vi.mocked(findRelated).mockReset();
     vi.mocked(getEntitiesByGroup).mockReset();
   });
 
-  it("follows the registry entries of the KNX entities only", async () => {
-    const { value } = await openPanel(["switch.outlet", "sensor.helper", "light.kitchen"]);
+  it("follows the registry entries of the entities the backend reports", async () => {
+    const { value } = await openPanel();
 
-    expect(vi.mocked(findRelated).mock.calls[0].slice(1)).toEqual(["integration", "knx"]);
     expect(registrySubscriptions.map(({ entityIds }) => entityIds)).toEqual([
-      ["light.kitchen", "sensor.helper", "switch.outlet"],
+      ["light.kitchen", "switch.outlet"],
     ]);
     // loading until the registry entries arrived
-    expect(value()).toMatchObject({ loading: true, groups: {}, entities: [] });
+    expect(value()).toMatchObject({ loading: true, entities: [] });
 
     answer(entries);
     expect(value()).toMatchObject({ loading: false, error: null });
@@ -222,79 +176,123 @@ describe("KnxEntitiesByGroupContextProvider", () => {
     ]);
     expect(value().groups).toEqual({
       "1/2/3": [{ entity_id: "switch.outlet", ui: true, disabled: false }],
-      "1/2/4": [{ entity_id: "light.kitchen", ui: false, disabled: false }],
+      "1/2/4": [
+        { entity_id: "switch.outlet", ui: true, disabled: false },
+        { entity_id: "light.kitchen", ui: false, disabled: false },
+      ],
     });
   });
 
   it("applies changed registry entries", async () => {
-    const { value } = await openPanel(["switch.outlet", "light.kitchen"]);
+    const { value } = await openPanel();
     answer(entries);
 
     const disabled = { ...entries["switch.outlet"]!, disabled_by: "user" as const };
     answer({ ...entries, "switch.outlet": disabled });
     expect(value().entities).toContain(disabled);
-    expect(vi.mocked(findRelated)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(getEntitiesByGroup)).toHaveBeenCalledTimes(1);
     expect(registrySubscriptions).toHaveLength(1);
   });
 
   it("follows a renamed entity under its new id", async () => {
-    const { value, values } = await openPanel(["switch.outlet", "light.kitchen"]);
+    const { value, values } = await openPanel();
     answer(entries);
     const loadingStates = values.filter((item) => item?.loading).length;
 
-    // Home Assistant reports the old id only
-    vi.mocked(findRelated).mockResolvedValue({ entity: ["switch.socket", "light.kitchen"] });
+    // Home Assistant reports the old id only, the backend knows the new one
+    vi.mocked(getEntitiesByGroup).mockResolvedValue({
+      "1/2/3": [identifier("switch.socket")],
+      "1/2/4": [identifier("light.kitchen", { ui: false }), identifier("switch.socket")],
+    });
     answer({ ...entries, "switch.outlet": null });
     await settled();
 
     const [first, second] = registrySubscriptions;
     expect(first.ended).toBe(true);
     expect(second.entityIds).toEqual(["light.kitchen", "switch.socket"]);
+    expect(value().groups["1/2/3"]).toEqual([
+      { entity_id: "switch.socket", ui: true, disabled: false },
+    ]);
 
     // an answer of the subscription that was replaced
     answer(entries, first);
-    expect(value().groups["1/2/3"]).toEqual([]);
+    expect(value().entities.map((entry) => entry.entity_id)).toEqual(["light.kitchen"]);
 
     answer({
       "light.kitchen": entries["light.kitchen"],
-      "switch.socket": registryEntry("switch.socket", "knx_es_1") as ExtEntityRegistryEntry,
+      "switch.socket": registryEntry("switch.socket"),
     });
-    expect(value().groups["1/2/3"]).toEqual([
-      { entity_id: "switch.socket", ui: true, disabled: false },
+    expect(value().entities.map((entry) => entry.entity_id)).toEqual([
+      "light.kitchen",
+      "switch.socket",
     ]);
     // the list is not replaced by a loading screen meanwhile
     expect(values.filter((item) => item?.loading)).toHaveLength(loadingStates);
   });
 
-  it("does not look up the entities again for one that never had an entry", async () => {
-    await openPanel(["switch.outlet", "light.kitchen", "switch.unregistered"]);
-    answer({ ...entries, "switch.unregistered": null });
-    answer({ ...entries, "switch.unregistered": null });
-    await settled();
-    expect(vi.mocked(findRelated)).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the subscription when a reload finds the same entities", async () => {
-    const { value } = await openPanel(["switch.outlet", "light.kitchen"]);
+  it("drops a removed entity", async () => {
+    const { value } = await openPanel();
     answer(entries);
 
     vi.mocked(getEntitiesByGroup).mockResolvedValue({
-      "5/5/5": [identifier("switch", "knx_es_1")],
+      "1/2/3": [],
+      "1/2/4": [identifier("light.kitchen", { ui: false })],
+    });
+    answer({ ...entries, "switch.outlet": null });
+    await settled();
+
+    expect(value().groups).toEqual({
+      "1/2/3": [],
+      "1/2/4": [{ entity_id: "light.kitchen", ui: false, disabled: false }],
+    });
+    expect(registrySubscriptions[1].entityIds).toEqual(["light.kitchen"]);
+  });
+
+  it("asks the backend once for an entity that lost its entry", async () => {
+    await openPanel();
+    answer(entries);
+    // the backend still reports the entity
+    answer({ ...entries, "switch.outlet": null });
+    await settled();
+    answer({ ...entries, "switch.outlet": null });
+    await settled();
+
+    expect(vi.mocked(getEntitiesByGroup)).toHaveBeenCalledTimes(2);
+    expect(registrySubscriptions).toHaveLength(1);
+  });
+
+  it("keeps the entities when asking the backend again fails", async () => {
+    const { value } = await openPanel();
+    answer(entries);
+
+    vi.mocked(getEntitiesByGroup).mockRejectedValue(new Error("timeout"));
+    answer({ ...entries, "switch.outlet": null });
+    await settled();
+
+    expect(value()).toMatchObject({ loading: false, error: null });
+    expect(value().groups["1/2/3"]).toHaveLength(1);
+  });
+
+  it("keeps the subscription when a reload finds the same entities", async () => {
+    const { value } = await openPanel();
+    answer(entries);
+
+    vi.mocked(getEntitiesByGroup).mockResolvedValue({
+      "5/5/5": [identifier("switch.outlet"), identifier("light.kitchen")],
     });
     await value().reload();
     expect(registrySubscriptions).toHaveLength(1);
-    expect(value()).toMatchObject({
-      loading: false,
-      groups: { "5/5/5": [{ entity_id: "switch.outlet", ui: true, disabled: false }] },
-    });
+    expect(value()).toMatchObject({ loading: false });
+    expect(Object.keys(value().groups)).toEqual(["5/5/5"]);
   });
 
   it("loads the registry entries of a created entity on reload", async () => {
-    const { value } = await openPanel(["switch.outlet", "light.kitchen"]);
+    const { value } = await openPanel();
     answer(entries);
 
-    vi.mocked(findRelated).mockResolvedValue({
-      entity: ["switch.outlet", "light.kitchen", "cover.blind"],
+    vi.mocked(getEntitiesByGroup).mockResolvedValue({
+      ...backendAnswer,
+      "1/2/5": [identifier("cover.blind")],
     });
     await value().reload();
     expect(registrySubscriptions[0].ended).toBe(true);
@@ -303,13 +301,13 @@ describe("KnxEntitiesByGroupContextProvider", () => {
     expect(value()).toMatchObject({ loading: true });
     expect(value().entities).toHaveLength(2);
 
-    answer({ ...entries, "cover.blind": registryEntry("cover.blind", "knx_es_3") as never });
+    answer({ ...entries, "cover.blind": registryEntry("cover.blind") });
     expect(value().loading).toBe(false);
     expect(value().entities).toHaveLength(3);
   });
 
   it("ends the subscription when the panel is removed", async () => {
-    const { host } = await openPanel(["switch.outlet"]);
+    const { host } = await openPanel();
     answer(entries);
     host.remove();
     await settled();
@@ -317,7 +315,7 @@ describe("KnxEntitiesByGroupContextProvider", () => {
   });
 
   it("reports an error of the backend", async () => {
-    vi.mocked(findRelated).mockRejectedValue(new Error("unknown command"));
+    vi.mocked(getEntitiesByGroup).mockRejectedValue(new Error("unknown command"));
     const host = new ProviderHost();
     const provider = new KnxEntitiesByGroupContextProvider(host);
     document.body.append(host);
@@ -325,7 +323,6 @@ describe("KnxEntitiesByGroupContextProvider", () => {
     const values: (EntitiesByGroupContextValue | null)[] = [];
     const consumer = document.createElement("div");
     host.append(consumer);
-    vi.mocked(getEntitiesByGroup).mockResolvedValue({});
     consumer.dispatchEvent(
       new ContextEvent(entitiesByGroupContext, consumer, (value) => values.push(value), true),
     );
