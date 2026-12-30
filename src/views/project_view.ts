@@ -942,7 +942,6 @@ export class KNXProjectView extends LitElement {
       <div slot="filter-pane">${this._renderDevicesFilters(projectData, filters)}</div>
       <knx-project-devices-view
         .hass=${this.hass}
-        .knx=${this.knx}
         .data=${projectData}
         .lastTelegrams=${this._lastTelegrams}
         .narrow=${this.narrow}

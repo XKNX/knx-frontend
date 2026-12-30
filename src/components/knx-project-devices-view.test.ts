@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
 
-import type { HomeAssistant } from "@ha/types";
 import { connectToHassContexts } from "../../test/helpers/hass-contexts";
-import type { KNX } from "../types/knx";
+import { mockLocalize } from "../../test/helpers/localize";
 import type { CommunicationObject, GroupAddress, KNXProject } from "../types/websocket";
 import { KNXProjectDevicesView } from "./knx-project-devices-view";
 
@@ -51,9 +50,8 @@ const groupAddress: GroupAddress = {
 const drawGroupAddress = (communicationObjects: Record<string, CommunicationObject>) => {
   const view = new KNXProjectDevicesView();
   const callService = vi.fn();
-  view.hass = { localize: (key: string) => key } as unknown as HomeAssistant;
+  mockLocalize(view);
   connectToHassContexts(view, { callService });
-  view.knx = { localize: (key: string) => key } as unknown as KNX;
   view.data = {
     info: { name: "Test", last_modified: "", tool_version: "", xknxproject_version: "3.9.0" },
     group_addresses: { "ga-1": groupAddress },

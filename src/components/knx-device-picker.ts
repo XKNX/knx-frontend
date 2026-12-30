@@ -23,6 +23,8 @@ import type { DeviceRegistryEntry } from "@ha/data/device/device_registry";
 import type { PickerComboBoxItem } from "@ha/components/ha-picker-combo-box";
 import { showKnxDeviceCreateDialog } from "../dialogs/show-knx-device-create-dialog";
 import { knxDevices, getKnxDeviceIdentifier } from "../utils/device";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const SEARCH_KEYS = [
   { name: "primary", weight: 2 },
@@ -38,6 +40,10 @@ type ScorableDevice = ScorableTextItem & Device;
 @customElement("knx-device-picker")
 class KnxDevicePicker extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property() public label?: string;
 
@@ -80,11 +86,11 @@ class KnxDevicePicker extends LitElement {
         const name =
           device.name_by_user ??
           device.name ??
-          this.hass.localize("ui.components.device-picker.unnamed_device");
+          this.localize("ui.components.device-picker.unnamed_device");
         const areaName =
           device.area_id && areas[device.area_id]
             ? areas[device.area_id].name
-            : this.hass.localize("ui.components.device-picker.no_area");
+            : this.localize("ui.components.device-picker.no_area");
         return {
           id: device.id,
           identifier: getKnxDeviceIdentifier(device),
@@ -146,10 +152,10 @@ class KnxDevicePicker extends LitElement {
       <ha-generic-picker
         .label=${
           this.label === undefined && this.hass
-            ? this.hass.localize("ui.components.device-picker.device")
+            ? this.localize("ui.components.device-picker.device")
             : this.label
         }
-        .emptyLabel=${this.hass.localize("ui.components.device-picker.no_devices")}
+        .emptyLabel=${this.localize("ui.components.device-picker.no_devices")}
         .notFoundLabel=${this._notFoundLabel}
         .helper=${this.helper}
         .value=${this._deviceId}
@@ -163,13 +169,13 @@ class KnxDevicePicker extends LitElement {
   }
 
   private _notFoundLabel = (term: string) =>
-    this.hass.localize("ui.components.device-picker.no_match", { term });
+    this.localize("ui.components.device-picker.no_match", { term });
 
   private _getPickerItems = () => this._allDevices;
 
   private _valueRenderer = (deviceId: string) => {
     const device = this._allDevices.find((d) => d.id === deviceId);
-    return html`${device?.primary || this.hass.localize("ui.components.device-picker.unknown")}`;
+    return html`${device?.primary || this.localize("ui.components.device-picker.unknown")}`;
   };
 
   private _openedChanged(ev: ValueChangedEvent<boolean>) {

@@ -30,6 +30,8 @@ import type { KNX } from "../types/knx";
 import { getPlatformStyle } from "../utils/common";
 import type { PlatformStyle } from "../utils/common";
 import type { SelectorSchema } from "../types/schema";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("knx-configure-entity");
 
@@ -38,6 +40,10 @@ export class KNXConfigureEntity extends LitElement {
   @property({ attribute: false }) public hass!: HomeAssistant;
 
   @property({ attribute: false }) public knx!: KNX;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ attribute: false }) public platform!: SupportedPlatform;
 
@@ -54,21 +60,21 @@ export class KNXConfigureEntity extends LitElement {
 
   platformStyle!: PlatformStyle;
 
-  // Platform-specific strings are optional overrides of the generic `_` ones, hence hass.localize.
+  // Platform-specific strings are optional overrides of the generic `_` ones, hence localize.optional.
   private _backendLocalize = (path: string) =>
-    this.hass.localize(`component.knx.config_panel.entities.create.${this.platform}.${path}`) ||
-    this.knx.localize(`component.knx.config_panel.entities.create._.${path}`);
+    this.localize.optional(`component.knx.config_panel.entities.create.${this.platform}.${path}`) ||
+    this.localize(`component.knx.config_panel.entities.create._.${path}`);
 
   private _backendLocalizeKnx = (path: string) => {
     const key = `component.knx.config_panel.entities.create._.knx.${path}` as const;
     // Platform-specific strings are optional overrides of the generic `_` ones, and descriptions
     // of form fields and select options are optional (some have none on purpose) - so both use
-    // hass.localize: a missing one renders empty instead of being reported.
+    // localize.optional: a missing one renders empty instead of being reported.
     const optional = path.endsWith(".description") || path.includes(".options_description.");
     return (
-      this.hass.localize(
+      this.localize.optional(
         `component.knx.config_panel.entities.create.${this.platform}.knx.${path}`,
-      ) || (optional ? this.hass.localize(key) : this.knx.localize(key))
+      ) || (optional ? this.localize.optional(key) : this.localize(key))
     );
   };
 
@@ -98,8 +104,9 @@ export class KNXConfigureEntity extends LitElement {
   protected render(): TemplateResult {
     const errors = extractValidationErrors(this.validationErrors, "data"); // "data" is root key in our python schema
     const knxErrors = extractValidationErrors(errors, "knx");
-    // hass.localize on purpose: falls back to the platform name.
-    const platformTitle = this.hass.localize(`component.${this.platform}.title`) || this.platform;
+    // optional on purpose: falls back to the platform name.
+    const platformTitle =
+      this.localize.optional(`component.${this.platform}.title`) || this.platform;
 
     return html`
       <div class="header">

@@ -24,7 +24,6 @@ import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
 import "./data-table/knx-data-table-related-label";
 import "./knx-sticky-expansion-panel";
 
-import type { KNX } from "../types/knx";
 import type { RelatedExpose } from "../data/exposes-by-group";
 import type { EntitiesByGroup, RelatedEntity } from "../data/knx-entities-by-group-context";
 import type { KNXProject, COFlags, GroupAddress, TelegramDict } from "../types/websocket";
@@ -37,6 +36,8 @@ import type {
 import { buildDeviceTree, filterDeviceTree, hasReadFlag } from "../utils/project-structure";
 import { dptToString } from "../utils/dpt";
 import { TelegramDictFormatter } from "../utils/format";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 interface RelatedRefs {
   entities: RelatedEntity[];
@@ -70,7 +71,9 @@ const isChannelKey = (key: string) => key.includes("_ch_");
 export class KNXProjectDevicesView extends LitElement {
   @property({ type: Object }) public hass!: HomeAssistant;
 
-  @property({ attribute: false }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @state()
   @consume({
@@ -233,11 +236,11 @@ export class KNXProjectDevicesView extends LitElement {
         ${
           !deviceItems.length
             ? html`<ha-alert alert-type="info">
-                ${this.knx.localize("component.knx.config_panel.project.devices.not_found")}
+                ${this.localize("component.knx.config_panel.project.devices.not_found")}
               </ha-alert>`
             : !filtered.length
               ? html`<ha-alert alert-type="info">
-                  ${this.knx.localize("ui.components.data-table.no_match_filter")}
+                  ${this.localize("ui.components.data-table.no_match_filter")}
                 </ha-alert>`
               : html`<div class="devices">
                   ${repeat(
@@ -364,13 +367,13 @@ export class KNXProjectDevicesView extends LitElement {
     const parts: string[] = [];
     if (device.channels.length) {
       parts.push(
-        `${device.channels.length} ${this.knx.localize(
+        `${device.channels.length} ${this.localize(
           "component.knx.config_panel.project.devices.channels",
         )}`,
       );
     }
     parts.push(
-      `${device.comObjectCount} ${this.knx.localize(
+      `${device.comObjectCount} ${this.localize(
         "component.knx.config_panel.project.devices.group_objects",
       )}`,
     );
@@ -456,7 +459,7 @@ export class KNXProjectDevicesView extends LitElement {
 
   private _renderAggregatedRelated(refs: RelatedRefs): TemplateResult {
     return html`<div class="scope-related">
-      <span class="caption">${this.knx.localize("ui.dialogs.entity_registry.related")}</span>
+      <span class="caption">${this.localize("ui.dialogs.entity_registry.related")}</span>
       <knx-data-table-related-label
         .entities=${refs.entities}
         .exposes=${refs.exposes}
@@ -540,7 +543,7 @@ export class KNXProjectDevicesView extends LitElement {
     return html`<ha-icon-button
       class="read-button"
       .path=${mdiDownloadNetworkOutline}
-      .label=${this.knx.localize("component.knx.config_panel.common.read_value")}
+      .label=${this.localize("component.knx.config_panel.common.read_value")}
       data-address=${groupAddress.address}
       @click=${this._readGroupAddress}
     ></ha-icon-button>`;

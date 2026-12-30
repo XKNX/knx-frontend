@@ -25,6 +25,8 @@ import {
   getValidationError,
   localizeValidationErrors,
 } from "../utils/validation";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("time-server-dialog");
 
@@ -36,6 +38,10 @@ export interface KnxTimeServerDialogParams {
 @customElement("knx-time-server-dialog")
 export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(LitElement) {
   @property({ attribute: false }) public knx!: KNX;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @state() private _data?: TimeServerData;
 
@@ -49,8 +55,8 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
   private _backendLocalize = (key: string) => {
     const fullKey = `component.knx.config_panel.dialogs.time_server.${key}` as const;
     // Form descriptions are optional (some fields have none on purpose), so look them up
-    // via hass.localize: a missing one renders empty instead of being reported.
-    return key.endsWith(".description") ? this.hass.localize(fullKey) : this.knx.localize(fullKey);
+    // via localize.optional: a missing one renders empty instead of being reported.
+    return key.endsWith(".description") ? this.localize.optional(fullKey) : this.localize(fullKey);
   };
 
   private _loadConfigTask = new Task(this, {
@@ -80,7 +86,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
         logger.debug("updateTimeServerConfig response", res);
         if (!res.success) {
           // backend validation errors
-          this._errors = localizeValidationErrors(this.hass.localize, res.errors ?? []);
+          this._errors = localizeValidationErrors(this.localize.optional, res.errors ?? []);
           return;
         }
         // success
@@ -194,10 +200,10 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
 
       <ha-dialog-footer slot="footer">
         <ha-button slot="secondaryAction" appearance="plain" @click=${this.closeDialog}>
-          ${this.knx.localize("ui.common.cancel")}
+          ${this.localize("ui.common.cancel")}
         </ha-button>
         <ha-button slot="primaryAction" @click=${this._save}>
-          ${this.knx.localize("ui.common.save")}
+          ${this.localize("ui.common.save")}
         </ha-button>
       </ha-dialog-footer>
     `;

@@ -6,8 +6,6 @@ import { uploadFile } from "@ha/data/file_upload";
 import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
-import type { KnxLocalizeKey } from "../localize/localize";
-import { localize } from "../localize/localize";
 import { processProjectFile } from "../services/websocket.service";
 import type { KNX } from "../types/knx";
 import type { KNXProjectInfo } from "../types/websocket";
@@ -51,22 +49,18 @@ const createDialog = (
 ) => {
   const hass = createHass({ ...CURRENT_PROJECT_TRANSLATIONS, ...backendTranslations });
   const dialog = new KnxProjectUploadDialog();
-  // Like the panel's `knx.localize`, resolve against the current hass.
-  const knx = {
-    localize: (key: KnxLocalizeKey, replace?: Record<string, any>) =>
-      localize(dialog.hass, key, replace),
-    projectInfo,
-  } as unknown as KNX;
+  const knx = { projectInfo } as unknown as KNX;
   dialog.params = { hass, knx };
   dialog.hass = hass;
-  connectToHassContexts(dialog, hass);
+  // also the panel's `localize`, built from the one of `hass`
+  const contexts = connectToHassContexts(dialog, hass);
   const container = document.createElement("div");
   const rerender = () => {
     render((dialog as any).render(), container, { host: dialog });
     return container;
   };
   rerender();
-  return { dialog, hass, container, rerender };
+  return { dialog, hass, contexts, container, rerender };
 };
 
 type Rendered = ReturnType<typeof createDialog>;
@@ -228,7 +222,7 @@ describe("KnxProjectUploadDialog", () => {
 
     it("updates the summary when translations change", () => {
       const rendered = createDialog();
-      rendered.dialog.hass = createHass({ [`${CORE_PREFIX}.title`]: "Aktuell geladen" });
+      rendered.contexts.set(createHass({ [`${CORE_PREFIX}.title`]: "Aktuell geladen" }));
 
       rendered.rerender();
 
