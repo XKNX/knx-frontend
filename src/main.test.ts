@@ -194,6 +194,16 @@ describe("KNX translations", () => {
     expect(loadFragmentTranslation).toHaveBeenCalledTimes(2);
   });
 
+  // Exposes are named by the title of their domain, which can be any integration - eg.
+  // `input_boolean`. With titles of the KNX platforms only, the list shows raw domain names.
+  it("requests the titles of all loaded integrations", async () => {
+    const { view, hassFor, update, loadBackendTranslation } = createView();
+    update(hassFor("en"));
+    await view["_loadTranslations"]();
+
+    expect(loadBackendTranslation).toHaveBeenCalledWith("title");
+  });
+
   it("does not request translations for a language change before the first load", () => {
     const { hassFor, update, loadFragmentTranslation } = createView();
     update(hassFor("en"));
