@@ -111,9 +111,6 @@ export class GroupMonitorController implements ReactiveController {
   /** Safety cap on telegrams fetched for a single time-range request. */
   private static readonly MAX_HISTORY_ROWS = 100000;
 
-  /** Shortest time between two updates for live telegrams, in milliseconds. */
-  private static readonly LIVE_UPDATE_INTERVAL = 250;
-
   /** localStorage key for persisted coverage intervals. */
   private static readonly COVERAGE_KEY = "knx-group-monitor-coverage";
 
@@ -203,12 +200,6 @@ export class GroupMonitorController implements ReactiveController {
   /** Bitset-backed filter index kept in sync with the telegram buffer. */
   private _facetIndex = new FacetIndex();
 
-  /** Runs for `LIVE_UPDATE_INTERVAL` after an update for a live telegram. */
-  private _liveUpdateTimer: ReturnType<typeof setTimeout> | null = null;
-
-  /** Whether telegrams arrived while the timer runs. */
-  private _liveUpdatePending = false;
-
   // Buffer version counter for memoization cache invalidation
   private _bufferVersion = 0;
 
@@ -248,7 +239,6 @@ export class GroupMonitorController implements ReactiveController {
 
   hostDisconnected(): void {
     this._clearStoreInitializingRetry();
-    this._clearLiveUpdateTimer();
     this._flushPendingCacheWrites();
     this._connectionService.disconnect();
   }
@@ -1519,35 +1509,11 @@ export class GroupMonitorController implements ReactiveController {
         dict: telegram,
       });
 
-      this._requestLiveUpdate();
+      this.host.requestUpdate();
     } else if (!this._isReloadEnabled) {
       this._isReloadEnabled = true;
       this.host.requestUpdate();
     }
-  }
-
-  /**
-   * Requests an update for a live telegram: at once after a quiet period, otherwise together
-   * with the other telegrams of the current interval. Every update handles the whole list.
-   */
-  private _requestLiveUpdate(): void {
-    if (this._liveUpdateTimer !== null) {
-      this._liveUpdatePending = true;
-      return;
-    }
-    this.host.requestUpdate();
-    this._liveUpdateTimer = setTimeout(() => {
-      this._liveUpdateTimer = null;
-      if (!this._liveUpdatePending) return;
-      this._liveUpdatePending = false;
-      this._requestLiveUpdate();
-    }, GroupMonitorController.LIVE_UPDATE_INTERVAL);
-  }
-
-  private _clearLiveUpdateTimer(): void {
-    if (this._liveUpdateTimer !== null) clearTimeout(this._liveUpdateTimer);
-    this._liveUpdateTimer = null;
-    this._liveUpdatePending = false;
   }
 
   /**

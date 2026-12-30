@@ -20,44 +20,21 @@ const telegram = (second: number, source = "1.1.1"): TelegramDict =>
 
 describe("GroupMonitorController live telegrams", () => {
   let controller: GroupMonitorController;
-  let requestUpdate: ReturnType<typeof vi.fn>;
   const receive = (dict: TelegramDict) => (controller as any)._handleIncomingTelegram(dict);
   const rows = () => controller.getFilteredTelegramsAndDistinctValues().filteredTelegrams;
   const seconds = () => rows().map((row) => row.timestamp.getUTCSeconds());
 
   beforeEach(() => {
     vi.useFakeTimers();
-    requestUpdate = vi.fn();
-    controller = new GroupMonitorController({ addController: vi.fn(), requestUpdate } as any);
+    controller = new GroupMonitorController({
+      addController: vi.fn(),
+      requestUpdate: vi.fn(),
+    } as any);
     vi.spyOn((controller as any)._cache, "store").mockResolvedValue(undefined);
   });
 
   afterEach(() => {
     vi.useRealTimers();
-  });
-
-  it("shows a single telegram at once and a burst in one more update", () => {
-    receive(telegram(1));
-    expect(requestUpdate).toHaveBeenCalledTimes(1);
-    receive(telegram(2));
-    receive(telegram(3));
-    expect(requestUpdate).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(250);
-    expect(requestUpdate).toHaveBeenCalledTimes(2);
-    expect(seconds()).toEqual([3, 2, 1]);
-    vi.advanceTimersByTime(1000);
-    expect(requestUpdate).toHaveBeenCalledTimes(2);
-    receive(telegram(4));
-    expect(requestUpdate).toHaveBeenCalledTimes(3);
-  });
-
-  it("requests no update after disconnecting", () => {
-    (controller as any)._flushPendingCacheWrites = vi.fn();
-    receive(telegram(1));
-    receive(telegram(2));
-    controller.hostDisconnected();
-    vi.advanceTimersByTime(1000);
-    expect(requestUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("sorts by time in both directions, also telegrams arriving late", () => {
