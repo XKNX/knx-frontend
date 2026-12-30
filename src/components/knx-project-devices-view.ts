@@ -19,7 +19,7 @@ import { relativeTime } from "@ha/common/datetime/relative_time";
 import { consume } from "@ha/common/decorators/consume";
 import { apiContext, internationalizationContext } from "@ha/data/context";
 import type { FrontendLocaleData } from "@ha/data/translation";
-import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
+import type { HomeAssistantApi } from "@ha/types";
 
 import "./data-table/knx-data-table-related-label";
 import "./knx-sticky-expansion-panel";
@@ -69,8 +69,6 @@ const isChannelKey = (key: string) => key.includes("_ch_");
 
 @customElement("knx-project-devices-view")
 export class KNXProjectDevicesView extends LitElement {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @state()
   @consumeKnxLocalize()
   private localize!: KnxLocalizeFunc;

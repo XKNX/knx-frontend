@@ -118,8 +118,6 @@ interface LabelFilterItem {
 
 @customElement("knx-entities-view")
 export class KNXEntitiesView extends LitElement {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 

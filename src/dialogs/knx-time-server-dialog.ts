@@ -13,7 +13,7 @@ import "@ha/layouts/hass-loading-screen";
 import { DialogMixin } from "@ha/dialogs/dialog-mixin";
 import { consume } from "@ha/common/decorators/consume";
 import { apiContext } from "@ha/data/context";
-import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
+import type { HomeAssistantApi } from "@ha/types";
 
 import { getTimeServerConfig, updateTimeServerConfig } from "../services/websocket.service";
 import "../components/knx-group-address-selector";
@@ -31,7 +31,6 @@ import type { KnxLocalizeFunc } from "../localize/localize";
 const logger = new KNXLogger("time-server-dialog");
 
 export interface KnxTimeServerDialogParams {
-  hass: HomeAssistant;
   knx: KNX;
 }
 
@@ -46,8 +45,6 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
   @state() private _data?: TimeServerData;
 
   @state() private _errors?: ErrorDescription[];
-
-  public hass!: HomeAssistant; // no need for @property here - save rendering cycles
 
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
@@ -72,7 +69,6 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
     super.connectedCallback();
 
     if (this.params) {
-      this.hass = this.params.hass;
       this.knx = this.params.knx;
     }
   }

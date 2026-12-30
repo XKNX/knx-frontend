@@ -25,7 +25,7 @@ import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
 import { consume } from "@ha/common/decorators/consume";
 import { apiContext } from "@ha/data/context";
-import type { HomeAssistant, HomeAssistantApi, Route } from "@ha/types";
+import type { HomeAssistantApi, Route } from "@ha/types";
 
 import "../components/knx-configure-entity";
 import "../components/knx-form";
@@ -72,8 +72,6 @@ const ENTITIES_VIEW_PATH = "/knx/entities/view";
 export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   PreventUnsavedMixin(KeyboardShortcutMixin(LitElement)),
 ) {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 
@@ -424,7 +422,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
             this._mode === "gui"
               ? html`
                   <knx-configure-entity
-                    .hass=${this.hass}
                     .knx=${this.knx}
                     .platform=${platform}
                     .config=${this._config}
@@ -492,7 +489,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       </p>
       <knx-form
         .key=${"registry"}
-        .hass=${this.hass}
         .knx=${this.knx}
         .config=${this._config?.registry ?? {}}
         .schema=${deviceArea ? schema.filter((item) => item.type !== "knx_area") : schema}

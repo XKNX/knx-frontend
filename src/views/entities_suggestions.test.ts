@@ -44,7 +44,6 @@ afterEach(() => {
 const draw = (result: EntitySuggestionsResult) => {
   const view = new KNXEntitiesSuggestions();
   mockLocalize(view);
-  view.hass = {} as unknown as HomeAssistant;
   view.knx = {} as unknown as KNX;
   Reflect.set(view, "_suggestionsTask", { value: result });
   const host = view.attachShadow({ mode: "open" });
@@ -574,7 +573,6 @@ describe("KNXEntitiesSuggestions", () => {
       // area pickers of the rows stay unconnected like the view.
       const provider = document.createElement("div");
       const contexts = provideHassContexts(provider, {
-        ...drawn.view.hass,
         areas: { bath: {} },
       } as unknown as HomeAssistant);
       provider.append(drawn.view);
@@ -598,7 +596,7 @@ describe("KNXEntitiesSuggestions", () => {
         entity_id: msg.type === "knx/create_entity" ? "switch.x" : null,
       }));
       // the API comes from the same provider as the area registry
-      contexts.set({ ...view.hass, areas: { bath: {} }, callWS } as unknown as HomeAssistant);
+      contexts.set({ areas: { bath: {} }, callWS } as unknown as HomeAssistant);
       adjust?.(view);
       await view["_createSelected"]();
       const sent = callWS.mock.calls.map(([msg]) => msg);
@@ -635,7 +633,7 @@ describe("KNXEntitiesSuggestions", () => {
       const { view, contexts } = drawAreas(created);
       // not listed by Home Assistant yet - still the room
       expect(registry(view, "new")).toEqual({ area_from_space: "room_kitchen" });
-      contexts.set({ ...view.hass, areas: { kitchen: {} } } as unknown as HomeAssistant);
+      contexts.set({ areas: { kitchen: {} } } as unknown as HomeAssistant);
       expect(registry(view, "new")).toEqual({ area_id: "kitchen" });
       // the stale area id of the suggestion doesn't count
       expect(registry(view, "existing")).toEqual({ area_from_space: "room_bath" });

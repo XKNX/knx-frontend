@@ -42,8 +42,7 @@ const createDialog = () => {
   const knx = {} as unknown as KNX;
   const dialog = new KnxSendDialog();
   mockLocalize(dialog, localize);
-  dialog.params = { hass, knx };
-  dialog.hass = hass;
+  dialog.params = { knx };
   dialog.knx = knx;
   connectToHassContexts(dialog, hass);
   const toasts: ShowToastParams[] = [];

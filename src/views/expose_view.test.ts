@@ -22,10 +22,10 @@ const exposes = [
 /** Opens the list like a new visit, rendered without connecting it to a backend. */
 const openView = () => {
   const view = new KNXExposeView();
-  view.hass = { ...createMockHass(), states: {} } as any;
   // the registries come from contexts
   const registries = {
-    ...view.hass,
+    ...createMockHass(),
+    states: {},
     areas: { kitchen: { name: "Kitchen" }, office: { name: "Office" } },
     devices: {},
   } as any;

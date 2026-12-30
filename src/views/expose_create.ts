@@ -45,7 +45,7 @@ import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
-import type { HomeAssistant, HomeAssistantApi, HomeAssistantFormatters, Route } from "@ha/types";
+import type { HomeAssistantApi, HomeAssistantFormatters, Route } from "@ha/types";
 
 import "../components/knx-expose-template-preview";
 import "../components/knx-group-address-selector";
@@ -154,8 +154,6 @@ const HIDDEN_ATTRIBUTES = new Set([
 export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()(
   PreventUnsavedMixin(KeyboardShortcutMixin(LitElement)),
 ) {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 

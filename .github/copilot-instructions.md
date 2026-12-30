@@ -23,7 +23,7 @@ Always follow the general Home Assistant frontend guidance in [homeassistant-fro
    - **Registration**: Panel loads as iframe with admin-only access, served from `/knx_static/entrypoint.{hash}.js`
    - **Initialization**: Main component `knx-frontend` initializes KNX object with config entry and WebSocket services
    - **Router**: `knx-router` handles navigation between views (info, group monitor, project, entities)
-   - **WebSocket Communication**: All backend communication via `hass.callWS()` with KNX-specific message types (`knx/info`, `knx/group_monitor_info`, `knx/create_entity`, etc.)
+   - **WebSocket Communication**: All backend communication via the helpers in `src/services/websocket.service.ts`, which call `callWS()` with KNX-specific message types (`knx/info`, `knx/group_monitor_info`, `knx/create_entity`, etc.)
    - **Theming**: Inherits HA themes, applies KNX-specific CSS custom properties (`--knx-green`, `--knx-blue` for fills, `--knx-green-text`, `--knx-blue-text` for text)
    - **Components**: Built with Lit 3.x web components, uses HA design system (`<ha-*>` components)
    - **Real-time Updates**: Telegram subscription via WebSocket for live KNX bus monitoring
@@ -96,7 +96,10 @@ Always follow the general Home Assistant frontend guidance in [homeassistant-fro
 ```typescript
 @customElement("knx-group-monitor")
 class KnxGroupMonitor extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
+
   @state() private _telegrams: Telegram[] = [];
 
   render() {
@@ -104,6 +107,20 @@ class KnxGroupMonitor extends LitElement {
   }
 }
 ```
+
+### Home Assistant State
+
+Only the root `knx-frontend` holds `hass`. It provides Home Assistant's contexts inside the panel iframe (`contextMixin`). Components, views and dialogs below it take no `hass` property and no `hass` dialog parameter; they consume what they read, with `consume` from `@ha/common/decorators/consume` (not `@lit/context`):
+
+- **Texts**: `@consumeKnxLocalize()`, see [Localization](#localization).
+- **Backend calls**: `@consume({ context: apiContext, subscribe: true }) private _api!: HomeAssistantApi;`, passed to the helpers in `src/services/websocket.service.ts`. Without `@state()`: it is only read in handlers and loads. A subscription takes `connectionContext`.
+- **Entity states**: `@consumeEntityState()` / `@consumeEntityStates()`, never all states.
+- **Registries**: `areasContext`, `devicesContext`, `entitiesContext`, `floorsContext`.
+- **Locale, config, themes, formatters**: `internationalizationContext`, `configContext`, `uiContext`, `formattersContext`, with a `transform` that picks the part that is read.
+
+A consumed value that is read in `render` is `@state()`, so the component rerenders when it changes and at no other time. Nothing rerenders on every Home Assistant state change any more: what a component shows must be reactive state, a property or a consumed value. Memoized functions take consumed values as arguments instead of reading them inside.
+
+In tests, `provideHassContexts(host, hass)` and `connectToHassContexts(element, hass)` (`test/helpers/hass-contexts.ts`) provide the contexts from a partial `hass`, and `provideEntityStates` (`test/helpers/entity-states.ts`) the entity states.
 
 ### Import Structure
 
@@ -132,7 +149,6 @@ At runtime these come from the installed Home Assistant, not from the `homeassis
 
 - **`@consumeKnxLocalize()` — default, instead of HA's `@consumeLocalize()`.** Components take `localize` from context with it. The consumed `KnxLocalizeFunc` resolves Core, HA frontend and local keys. A missing key is logged (`Translation problem with '<key>'`) and rendered as the key. Keys are typed (`KnxLocalizeKey`): static `ui.*` keys and local keys are checked at compile time; `component.*` and wildcard prefixes like `ui.common.*` are not, so the runtime logging matters. The function changes only with the language or newly loaded translations, so a component that consumes it with `@state()` rerenders then - without taking `hass` - and it can be the key of memoized localized content. Do not override HA's context provider — HA components inside the panel rely on `""` for missing keys.
 - **`this.localize.optional(key)` — only when a miss is expected.** Plain HA behaviour: it returns `""` without logging. Use it only together with a fallback (`|| domain`, `|| page.name`, metadata names, optional form descriptions) and add a short comment saying why, e.g. `// optional on purpose: falls back to the domain name.` It is also what HA helpers that take a `LocalizeFunc` get.
-- **`this.knx.localize(key)` and `this.hass.localize(key)` — not in new code.** They do the same as `localize` and `localize.optional`, but only follow a language change when `hass` is passed down. Move a component to the consumed `localize` when you touch it.
 
 ```typescript
 @state()
@@ -249,4 +265,4 @@ In tests, `mockLocalize(element)` (`test/helpers/localize.ts`) replaces the cons
 - **Mobile Responsive**: Ensure components work on small screens
 - **Error States**: Handle loading, error, and unavailable states properly
 - **Redundant Frontend Translations**: Adding keys to `src/localize/` when equivalent strings already exist in Home Assistant backend or frontend translations
-- **Silent Missing Translations**: Using `this.hass.localize()` where `this.knx` is available, without a fallback and a comment explaining why a miss is expected
+- **Silent Missing Translations**: Using `this.localize.optional()` without a fallback and a comment explaining why a miss is expected

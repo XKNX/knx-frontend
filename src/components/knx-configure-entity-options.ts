@@ -12,9 +12,10 @@ import "./knx-device-picker";
 import { deviceFromIdentifier } from "../utils/device";
 import { getValidationError } from "../utils/validation";
 import type { BaseEntityData, ErrorDescription } from "../types/entity_data";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 export const renderConfigureEntityCard = (
-  hass: HomeAssistant,
+  localize: KnxLocalizeFunc,
   devices: HomeAssistant["devices"] | undefined,
   entityConfig: Partial<BaseEntityData>,
   updateConfig: (ev: CustomEvent) => void,
@@ -47,7 +48,6 @@ export const renderConfigureEntityCard = (
         .noCollapse=${true}
       >
         <knx-device-picker
-          .hass=${hass}
           .key=${"entity.device_info"}
           .helper=${localizeFunction("entity.device_description")}
           .value=${entityConfig.device_info ?? undefined}
@@ -78,11 +78,11 @@ export const renderConfigureEntityCard = (
               options: [
                 {
                   value: "config",
-                  label: hass.localize("ui.panel.config.devices.entities.config"),
+                  label: localize("ui.panel.config.devices.entities.config"),
                 },
                 {
                   value: "diagnostic",
-                  label: hass.localize("ui.panel.config.devices.entities.diagnostic"),
+                  label: localize("ui.panel.config.devices.entities.diagnostic"),
                 },
               ],
             },

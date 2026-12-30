@@ -17,7 +17,7 @@ import type {
 import { consume } from "@ha/common/decorators/consume";
 import { apiContext, connectionContext, internationalizationContext } from "@ha/data/context";
 import type { FrontendLocaleData } from "@ha/data/translation";
-import type { HomeAssistant, HomeAssistantApi, HomeAssistantConnection, Route } from "@ha/types";
+import type { HomeAssistantApi, HomeAssistantConnection, Route } from "@ha/types";
 import type { PageNavigation } from "@ha/layouts/hass-tabs-subpage";
 import { isMobileClient } from "@ha/util/is_mobile";
 import { isTouch } from "@ha/util/is_touch";
@@ -190,9 +190,6 @@ export class KNXGroupMonitor extends LitElement {
       `,
     ];
   }
-
-  /** Home Assistant instance for API communication */
-  @property({ type: Object }) public hass!: HomeAssistant;
 
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
@@ -585,7 +582,7 @@ export class KNXGroupMonitor extends LitElement {
   }
 
   private _openProjectUploadDialog(): void {
-    showKnxProjectUploadDialog(this, { hass: this.hass, knx: this.knx });
+    showKnxProjectUploadDialog(this, { knx: this.knx });
   }
 
   private _dismissProjectAlert(): void {

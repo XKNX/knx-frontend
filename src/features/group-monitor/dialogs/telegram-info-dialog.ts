@@ -11,7 +11,6 @@ import "@ha/components/ha-svg-icon";
 
 import { fireEvent } from "@ha/common/dom/fire_event";
 import type { HassDialog } from "@ha/dialogs/make-dialog-manager";
-import type { HomeAssistant } from "@ha/types";
 
 import "../../../components/data-table/knx-data-table-related-label";
 import type { EntitiesByGroupContextValue } from "../../../data/knx-entities-by-group-context";
@@ -60,8 +59,6 @@ export class GroupMonitorTelegramInfoDialog
   extends LitElement
   implements HassDialog<TelegramInfoDialogParams>
 {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @state()
   @consumeKnxLocalize()
   private localize!: KnxLocalizeFunc;

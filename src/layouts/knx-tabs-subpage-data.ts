@@ -3,7 +3,7 @@ import { mdiFilterVariant } from "@mdi/js";
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, queryAssignedElements, state } from "lit/decorators";
 import { fireEvent } from "@ha/common/dom/fire_event";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { Route } from "@ha/types";
 import "@ha/components/ha-filter-pane-chip";
 import "@ha/layouts/hass-tabs-subpage";
 import type { PageNavigation } from "@ha/layouts/hass-tabs-subpage";
@@ -23,7 +23,7 @@ import type { KnxLocalizeFunc } from "../localize/localize";
  * Optional slots need no visibility switches because an empty slot takes no space.
  *
  * Mount below `knx-frontend`, which supplies HA contexts within the iframe, and pass
- * its `hass`, `route` and `narrow` values. A standalone host must provide equivalent
+ * its `route` and `narrow` values. A standalone host must provide equivalent
  * contexts, including internationalization and `narrowViewportContext`: setting this
  * element's `narrow` property alone does not configure HA's tab layout.
  * Give the host a bounded height; the page content must provide its own scrolling.
@@ -70,7 +70,7 @@ import type { KnxLocalizeFunc } from "../localize/localize";
  * import "../layouts/knx-tabs-subpage-data";
  * import "@ha/components/input/ha-input-search";
  * html`<knx-tabs-subpage-data
- *   .hass=${this.hass} .route=${this.route} .tabs=${this.tabs} .narrow=${this.narrow}
+ *   .route=${this.route} .tabs=${this.tabs} .narrow=${this.narrow}
  *   .hasFilters=${true} .filters=${this._activeFilterCount} .showFilters=${this._showFilters}
  *   @show-filters-changed=${this._showFiltersChanged}
  *   @clear-filter=${this._clearFilters}
@@ -83,12 +83,10 @@ import type { KnxLocalizeFunc } from "../localize/localize";
  */
 @customElement("knx-tabs-subpage-data")
 export class KnxTabsSubpageData extends LitElement {
-  /** Required HA state for navigation and labels; does not itself provide child contexts. */
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @state()
   @consumeKnxLocalize()
   private localize!: KnxLocalizeFunc;
+
   /** Current HA route, forwarded to the subpage for active-tab selection. */
   @property({ attribute: false }) public route!: Route;
   /** HA navigation entries; a single visible entry supplies the fallback page title. */

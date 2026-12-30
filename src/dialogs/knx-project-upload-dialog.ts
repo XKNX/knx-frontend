@@ -27,7 +27,7 @@ import type { StringSelector } from "@ha/data/selector";
 import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
 import type { FrontendLocaleData } from "@ha/data/translation";
 import type { HassConfig } from "home-assistant-js-websocket";
-import type { HomeAssistant, HomeAssistantApi, ValueChangedEvent } from "@ha/types";
+import type { HomeAssistantApi, ValueChangedEvent } from "@ha/types";
 
 import { processProjectFile } from "../services/websocket.service";
 import type { KNX } from "../types/knx";
@@ -38,7 +38,6 @@ import { consumeKnxLocalize } from "../localize/consume-knx-localize";
 import type { KnxLocalizeFunc } from "../localize/localize";
 
 export interface KnxProjectUploadDialogParams {
-  hass: HomeAssistant;
   knx: KNX;
 }
 
@@ -56,8 +55,6 @@ interface CurrentProjectView {
 
 @customElement("knx-project-upload-dialog")
 export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogParams>(LitElement) {
-  @state() public hass!: HomeAssistant;
-
   @state()
   @consumeKnxLocalize()
   private localize!: KnxLocalizeFunc;
@@ -82,14 +79,6 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
   @state() private _uploading = false;
 
   @state() private _projectFile?: File;
-
-  public connectedCallback() {
-    super.connectedCallback();
-
-    if (this.params) {
-      this.hass = this.params.hass;
-    }
-  }
 
   // Keep the dialog open while uploading, also when closed programmatically
   // (e.g. on browser back navigation); the dialog manager keeps it on its stack.

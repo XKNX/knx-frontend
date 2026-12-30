@@ -80,8 +80,6 @@ interface DashboardButton {
 
 @customElement("knx-dashboard")
 export class KnxDashboard extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 
@@ -227,7 +225,7 @@ export class KnxDashboard extends LitElement {
   ];
 
   private _openSendDialog() {
-    showKnxSendDialog(this, { hass: this.hass, knx: this.knx });
+    showKnxSendDialog(this, { knx: this.knx });
   }
 
   private _openOptionFlow() {
@@ -235,11 +233,11 @@ export class KnxDashboard extends LitElement {
   }
 
   private _openProjectUploadDialog() {
-    showKnxProjectUploadDialog(this, { hass: this.hass, knx: this.knx });
+    showKnxProjectUploadDialog(this, { knx: this.knx });
   }
 
   private _openTimeServerDialog() {
-    showKnxTimeServerDialog(this, { hass: this.hass, knx: this.knx });
+    showKnxTimeServerDialog(this, { knx: this.knx });
   }
 
   private async _openReconfigureFlow() {

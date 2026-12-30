@@ -144,10 +144,9 @@ describe("KNXEntitiesView filters and search", () => {
   /** Opens the list like a new visit, rendered without connecting it to a backend. */
   const openView = (rows = listed) => {
     const view = new KNXEntitiesView();
-    view.hass = createMockHass();
     // the registries come from contexts - connecting also takes over the created entity
     const registries = {
-      ...view.hass,
+      ...createMockHass(),
       areas: { kitchen: { name: "Kitchen" }, office: { name: "Office" } },
       devices: { "dev-1": { name: "Device 1" }, "dev-2": { name: "Device 2" } },
     } as any;

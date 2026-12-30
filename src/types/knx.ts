@@ -1,13 +1,10 @@
 import type { ConfigEntry } from "@ha/data/config_entries";
-import type { KnxLocalizeKey } from "../localize/localize";
 import type { SupportedPlatform } from "./entity_data";
 import type { PlatformSchema } from "./schema";
 import type { DPTMetadata, KNXInfoData, KNXProjectInfo } from "./websocket";
 
 export interface KNX {
-  language: string;
   config_entry: ConfigEntry;
-  localize(key: KnxLocalizeKey, replace?: Record<string, any>): string;
   log: any;
   connectionInfo: KNXInfoData;
   dptMetadata: Record<string, DPTMetadata>;

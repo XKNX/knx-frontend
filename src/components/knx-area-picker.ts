@@ -34,8 +34,6 @@ const ADD_NEW_ID = "___ADD_NEW___";
 
 @customElement("knx-area-picker")
 export class KnxAreaPicker extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 

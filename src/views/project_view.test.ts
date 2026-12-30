@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
-import type { HomeAssistant } from "@ha/types";
 import { getStorage } from "@ha/common/decorators/storage";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { connectToHassContexts } from "../../test/helpers/hass-contexts";
@@ -66,7 +65,6 @@ const drawDevices = () => {
   };
   const view = new KNXProjectView();
   mockLocalize(view);
-  view.hass = { language: "en" } as HomeAssistant;
   view.knx = { projectInfo: project.info, dptMetadata: {} } as KNX;
   view.route = { prefix: "/knx", path: "/project" };
   view.narrow = false;
@@ -458,7 +456,6 @@ describe("KNXProjectView stored search and filters", () => {
   const openView = (projectData = project, narrow = false) => {
     const view = new KNXProjectView();
     mockLocalize(view);
-    view.hass = { language: "en" } as HomeAssistant;
     view.knx = { projectInfo: info, dptMetadata: {} } as KNX;
     view.route = { prefix: "/knx", path: "/project" };
     view.narrow = narrow;

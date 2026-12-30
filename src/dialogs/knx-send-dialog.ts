@@ -11,7 +11,7 @@ import "@ha/layouts/hass-loading-screen";
 import { consume } from "@ha/common/decorators/consume";
 import { apiContext } from "@ha/data/context";
 import { DialogMixin } from "@ha/dialogs/dialog-mixin";
-import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
+import type { HomeAssistantApi } from "@ha/types";
 
 import "../components/knx-group-address-selector";
 import "../components/knx-payload-selector";
@@ -31,7 +31,6 @@ import type { KnxLocalizeFunc } from "../localize/localize";
 const logger = new KNXLogger("knx-send-dialog");
 
 export interface KnxSendDialogParams {
-  hass: HomeAssistant;
   knx: KNX;
 }
 export interface KnxSendData {
@@ -58,8 +57,6 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
   // A copy, so edits in this dialog do not change what the next one starts with.
   @state() private _data: KnxSendData = structuredClone(lastUsedData) ?? {};
 
-  public hass!: HomeAssistant; // no need for @property here - save rendering cycles
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 
@@ -82,7 +79,6 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
     super.connectedCallback();
 
     if (this.params) {
-      this.hass = this.params.hass;
       this.knx = this.params.knx;
     }
   }

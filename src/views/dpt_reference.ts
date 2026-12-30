@@ -7,7 +7,7 @@ import "@ha/components/ha-alert";
 import "@ha/components/input/ha-input-search";
 import "@ha/layouts/hass-tabs-subpage";
 import type { HaInputSearch } from "@ha/components/input/ha-input-search";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { Route } from "@ha/types";
 
 import "../components/knx-sticky-expansion-panel";
 import { dptReferenceTab } from "../knx-router";
@@ -27,8 +27,6 @@ import type { KnxLocalizeFunc } from "../localize/localize";
 
 @customElement("knx-dpt-reference")
 export class KnxDptReference extends LitElement {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
 
   @state()

@@ -20,16 +20,14 @@ vi.mock("@ha/layouts/hass-subpage", () => ({}));
 // knx-status-page takes `localize` from context
 provideLocalize(document.body, (key) => (key === "panel.notfound" ? "Page not found" : key));
 
-/** The consumed field builds the panel's `localize` from the context value - here from `hass`. */
-const consumeLocalizeOf = (router: KnxRouter) => Reflect.set(router, "localize", router.hass);
+/** The consumed field builds the panel's `localize` from the context value. */
+const consumeLocalize = (router: KnxRouter, localize: (key: string) => string) =>
+  Reflect.set(router, "localize", { localize });
 
 const routerAt = (tag: string, prefix: string, path: string) => {
   const router = document.createElement(tag) as KnxRouter;
   router.route = { prefix, path };
-  router.hass = {
-    localize: (key: string) => (key === "panel.notfound" ? "Page not found" : ""),
-  } as any;
-  consumeLocalizeOf(router);
+  consumeLocalize(router, (key) => (key === "panel.notfound" ? "Page not found" : ""));
   return router;
 };
 
@@ -88,9 +86,9 @@ describe("KnxRouter", () => {
 
   it("uses the translated tab title for a known page", () => {
     const router = routerAt("knx-router", "/knx", "/info");
-    router.hass.localize = (key: string) =>
-      key === "component.knx.config_panel.info.title" ? "Information" : key;
-    consumeLocalizeOf(router);
+    consumeLocalize(router, (key) =>
+      key === "component.knx.config_panel.info.title" ? "Information" : key,
+    );
     (router as any).updatePageEl(document.createElement("knx-info"), undefined);
     expect(document.title).toBe("Information - KNX - Home Assistant");
   });
