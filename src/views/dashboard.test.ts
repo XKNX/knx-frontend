@@ -211,7 +211,8 @@ it("clears the searches of the lists when shown", () => {
   setListSearch("project-devices", "office");
   const dashboard = createDashboard();
   expect(getListSearch("entities")).toBe("kitchen");
-  document.body.append(dashboard);
+  // connected below the contexts and not updated: a render needs the Home Assistant version
+  connect(dashboard);
   expect(getListSearch("entities")).toBe("");
   expect(getListSearch("project-devices")).toBe("");
   dashboard.remove();
