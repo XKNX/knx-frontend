@@ -1,5 +1,6 @@
 import { mdiInformationOutline } from "@mdi/js";
 import memoize from "memoize-one";
+import type { PropertyValues } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { consume } from "@lit/context";
 import { customElement, query, state } from "lit/decorators";
@@ -25,12 +26,46 @@ import { knxProjectContext } from "../data/knx-project-context";
 import { consumeKnxLocalize } from "../localize/consume-knx-localize";
 import type { KnxLocalizeFunc } from "../localize/localize";
 
-interface GroupNode {
+export interface GroupNode {
   title: string;
   items: GroupAddress[];
   depth: number;
   childGroups: GroupNode[];
 }
+
+/**
+ * Rows rendered when the dialog opens, and added each time the end of the list comes near.
+ * Rendering a row for every group address of a large project blocks the dialog while it opens
+ * and on every change of the search.
+ */
+export const ROWS_PER_PAGE = 100;
+
+/**
+ * The first `limit` group addresses of the groups, in the order they are rendered.
+ * Groups left without an address are dropped.
+ */
+export const limitGroupItems = (
+  groups: GroupNode[],
+  limit: number,
+): { groups: GroupNode[]; truncated: boolean } => {
+  let remaining = limit;
+  let truncated = false;
+  const take = (nodes: GroupNode[]): GroupNode[] => {
+    const taken: GroupNode[] = [];
+    for (const node of nodes) {
+      if (remaining <= 0) {
+        truncated = true;
+        break;
+      }
+      const items = node.items.slice(0, remaining);
+      if (items.length < node.items.length) truncated = true;
+      remaining -= items.length;
+      taken.push({ ...node, items, childGroups: take(node.childGroups) });
+    }
+    return taken;
+  };
+  return { groups: take(groups), truncated };
+};
 
 export interface KnxGaSelectDialogParams {
   groupAddresses: GroupAddress[];
@@ -61,7 +96,15 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
   /** Height of the list container when the dialog opened - keeps the dialog from shrinking while filtering */
   @state() private _listMinHeight?: number;
 
+  /** Number of rows rendered - grows as the list is scrolled, starts over with a new filter. */
+  @state() private _rowLimit = ROWS_PER_PAGE;
+
   @query(".ga-list-container") private _listContainer?: HTMLElement;
+
+  /** Follows the list: only rendered while rows are left out. */
+  @query(".more-rows") private _moreRows?: HTMLElement;
+
+  private _moreRowsObserver?: IntersectionObserver;
 
   @state()
   @consumeKnxLocalize()
@@ -74,6 +117,37 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
       this._groupAddresses = this.params.groupAddresses ?? [];
       this._selected = this.params.initialSelection ?? this._selected;
     }
+  }
+
+  public disconnectedCallback() {
+    super.disconnectedCallback();
+    this._moreRowsObserver?.disconnect();
+    this._moreRowsObserver = undefined;
+  }
+
+  protected updated(changedProps: PropertyValues) {
+    super.updated(changedProps);
+    this._observeMoreRows();
+  }
+
+  /**
+   * Renders the next rows before the end of the rendered ones is scrolled into view.
+   *
+   * Observing anew reports the current position, so rows are added until they fill the list.
+   */
+  private _observeMoreRows(): void {
+    this._moreRowsObserver?.disconnect();
+    if (!this._moreRows || !this._listContainer) return;
+    this._moreRowsObserver ??= new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          this._rowLimit += ROWS_PER_PAGE;
+        }
+      },
+      // ahead of the visible part: the rows are there before scrolling reaches them
+      { root: this._listContainer, rootMargin: "0px 0px 1200px 0px" },
+    );
+    this._moreRowsObserver.observe(this._moreRows);
   }
 
   private _cancel(): void {
@@ -127,6 +201,7 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
 
   private _onFilterChanged(ev: InputEvent): void {
     this._filter = (ev.target as HaInputSearch).value ?? "";
+    this._rowLimit = ROWS_PER_PAGE;
   }
 
   private _groupItems = memoize(
@@ -138,20 +213,24 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
         return [];
       }
 
-      // Filter addresses by search term first
-      const filtered = addrs.filter((ga) => {
-        if (!f) return true;
+      // Filter addresses by search term first - by address, to look up those of a range
+      const filtered = new Map<string, GroupAddress>();
+      for (const ga of addrs) {
         const address = ga.address ?? "";
         const name = ga.name ?? "";
-        return address.toLowerCase().includes(f) || name.toLowerCase().includes(f);
-      });
+        if (!f || address.toLowerCase().includes(f) || name.toLowerCase().includes(f)) {
+          filtered.set(ga.address, ga);
+        }
+      }
 
       const buildHierarchy = (ranges: Record<string, GroupRange>, depth = 0): GroupNode[] => {
         const nodes: GroupNode[] = [];
 
         Object.entries(ranges).forEach(([key, range]) => {
           const groupAddresses = (range.group_addresses ?? []) as string[];
-          const gaFilteredInRange = filtered.filter((ga) => groupAddresses.includes(ga.address));
+          const gaFilteredInRange = [...new Set(groupAddresses)].flatMap(
+            (address) => filtered.get(address) ?? [],
+          );
           const childGroups = range.group_ranges
             ? buildHierarchy(range.group_ranges, depth + 1)
             : [];
@@ -222,6 +301,8 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
     </div>`;
   }
 
+  private _limitGroupItems = memoize(limitGroupItems);
+
   private _renderGroup(group: GroupNode) {
     return html`
       <div class="group-section">
@@ -268,6 +349,11 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
       ? this._groupItems(this._filter, this._groupAddresses, this._projectData)
       : [];
     const hasFilteredItems = groupItems.length > 0;
+    // without an observer nothing would add the rows left out
+    const { groups: renderedGroups, truncated } =
+      typeof IntersectionObserver === "undefined"
+        ? { groups: groupItems, truncated: false }
+        : this._limitGroupItems(groupItems, this._rowLimit);
 
     return html`<ha-dialog
       open
@@ -301,7 +387,8 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
                       "component.knx.config_panel.entities.create._.knx.knx_group_address.group_address_none_for_filter",
                     )}
                   </div>`
-                : groupItems.map((group) => this._renderGroup(group))
+                : html`${renderedGroups.map((group) => this._renderGroup(group))}
+                  ${truncated ? html`<div class="more-rows"></div>` : nothing}`
           }
         </div>
       </div>
@@ -363,6 +450,11 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
           color: var(--primary-text-color);
           background: var(--primary-background-color);
           border-bottom: 1px solid var(--divider-color);
+        }
+
+        /* observed to render the next rows - see _observeMoreRows */
+        .more-rows {
+          height: 1px;
         }
 
         .empty-state {
