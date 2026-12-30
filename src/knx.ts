@@ -24,8 +24,11 @@ export class KnxElement extends HassBaseEl {
 
   protected async _initKnx() {
     try {
-      const knxConfigEntries = await getConfigEntries(this.hass, { domain: "knx" });
-      const knxBase = await getKnxBaseData(this.hass);
+      // independent of each other: one round trip to the backend, not two
+      const [knxConfigEntries, knxBase] = await Promise.all([
+        getConfigEntries(this.hass, { domain: "knx" }),
+        getKnxBaseData(this.hass),
+      ]);
       this.knx = {
         config_entry: knxConfigEntries[0], // single instance allowed for knx config
         log: new KNXLogger(),
