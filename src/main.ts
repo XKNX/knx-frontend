@@ -180,7 +180,9 @@ class KnxFrontend extends contextMixin(KnxElement) {
       // BE translations
       this.hass.loadBackendTranslation("config_panel", "knx", false),
       this.hass.loadBackendTranslation("selector", "knx", false),
-      this.hass.loadBackendTranslation("title", this.knx.supportedPlatforms, false),
+      // titles of all loaded integrations: an expose can be of any domain, not only of the
+      // platforms KNX entities are created for
+      this.hass.loadBackendTranslation("title"),
       this.hass.loadBackendTranslation("selector", this.knx.supportedPlatforms, false),
     ]);
     results.forEach((result, index) => {
