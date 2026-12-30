@@ -335,6 +335,7 @@ export class KNXEntitiesView extends LitElement {
       entityStates: Record<string, HassEntityState> | null | undefined,
       devices: HomeAssistant["devices"] | undefined,
       areas: HomeAssistant["areas"] | undefined,
+      haLocalize: LocalizeFunc,
     ): EntityRow[] =>
       entries.map((entry) => {
         const entityState: HassEntityState | undefined = entityStates?.[entry.entity_id]; // undefined for disabled entities
@@ -346,8 +347,8 @@ export class KNXEntitiesView extends LitElement {
           .filter((label): label is LabelRegistryEntry => Boolean(label));
         const groupAddresses = Array.from(groupAddressesByEntity[entry.entity_id]?.groups ?? []);
         const domain = computeDomain(entry.entity_id);
-        // hass.localize on purpose: domains without a loaded title fall back to the domain name.
-        const domainName = this.hass.localize(`component.${domain}.title`) || domain;
+        // HA's localize on purpose: domains without a loaded title fall back to the domain name.
+        const domainName = haLocalize(`component.${domain}.title`) || domain;
         return {
           ...entry,
           entityState,
@@ -450,18 +451,20 @@ export class KNXEntitiesView extends LitElement {
     },
   );
 
-  private _getDomainFilterData = memoize((entities: EntityRegistryEntry[]): DomainFilterItem[] => {
-    const domains = new Map<string, string>();
-    entities.forEach((entity) => {
-      const domain = computeDomain(entity.entity_id);
-      if (!domains.has(domain)) {
-        // hass.localize on purpose: domains without a loaded title fall back to the domain name.
-        const domainName = this.hass.localize(`component.${domain}.title`) || domain;
-        domains.set(domain, domainName);
-      }
-    });
-    return Array.from(domains, ([id, name]) => ({ id, name }));
-  });
+  private _getDomainFilterData = memoize(
+    (entities: EntityRegistryEntry[], haLocalize: LocalizeFunc): DomainFilterItem[] => {
+      const domains = new Map<string, string>();
+      entities.forEach((entity) => {
+        const domain = computeDomain(entity.entity_id);
+        if (!domains.has(domain)) {
+          // HA's localize on purpose: domains without a loaded title fall back to the domain name.
+          const domainName = haLocalize(`component.${domain}.title`) || domain;
+          domains.set(domain, domainName);
+        }
+      });
+      return Array.from(domains, ([id, name]) => ({ id, name }));
+    },
+  );
 
   private _getLabelFilterData = memoize(
     (entities: EntityRegistryEntry[], labels: LabelRegistryEntry[]): LabelFilterItem[] => {
@@ -737,7 +740,7 @@ export class KNXEntitiesView extends LitElement {
       areas: HomeAssistant["areas"] | undefined,
     ): DataTableFiltersValues =>
       dropUnavailableSelections(filters, {
-        domain: this._getDomainFilterData(entities),
+        domain: this._getDomainFilterData(entities, this._haLocalize),
         area: this._getAreaFilterData(entities, devices, areas),
         device: this._getDeviceFilterData(entities, devices),
         label: this._getLabelFilterData(entities, labels),
@@ -765,6 +768,7 @@ export class KNXEntitiesView extends LitElement {
       this._entityStates,
       this._devices,
       this._areas,
+      this._haLocalize,
     );
     return this._filterEntities(
       computedRows,
@@ -821,7 +825,7 @@ export class KNXEntitiesView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="domain"
-          .data=${this._getDomainFilterData(this._knx_entities)}
+          .data=${this._getDomainFilterData(this._knx_entities, this._haLocalize)}
           .config=${this._getDomainFilterConfig<DomainFilterItem>()}
           .selectedOptions=${filters.domain as string[] | undefined}
           .expanded=${this._expandedFilter === "domain"}

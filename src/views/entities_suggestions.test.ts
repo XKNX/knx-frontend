@@ -44,6 +44,8 @@ const draw = (result: EntitySuggestionsResult) => {
   const view = new KNXEntitiesSuggestions();
   view.hass = { localize: (key: string) => key } as unknown as HomeAssistant;
   view.knx = { localize: (key: string) => key } as unknown as KNX;
+  // names the platforms; consumed from the internationalization context in a connected view
+  Reflect.set(view, "_haLocalize", { localize: view.hass.localize });
   Reflect.set(view, "_suggestionsTask", { value: result });
   const host = view.attachShadow({ mode: "open" });
   const update = () =>

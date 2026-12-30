@@ -176,6 +176,10 @@ describe("KNXEntitiesView filters and search", () => {
         update();
         return host.querySelector<HTMLElement & { data: unknown }>('[data-filter="area"]')!.data;
       },
+      domainFilter: () => {
+        update();
+        return host.querySelector<HTMLElement & { data: unknown }>('[data-filter="domain"]')!.data;
+      },
       /** Replaces registries like Home Assistant does on a registry update. */
       setRegistries: (changed: Record<string, unknown>) =>
         contexts.set({ ...registries, ...changed }),
@@ -226,6 +230,21 @@ describe("KNXEntitiesView filters and search", () => {
 
     setRegistries({ devices: { "dev-1": { name: "Actuator" } } });
     expect(rows().map((row) => row.device_name)).toEqual(["Actuator", "", ""]);
+  });
+
+  // Protects the domain names: the builders take Home Assistant's localize as an argument, so
+  // the rows and the domain filter are rebuilt when the language is changed.
+  it("names the domains again when localize is replaced", () => {
+    const { rows, domainFilter, setRegistries } = openView();
+    // no title loaded - the domain itself
+    expect(rows().map((row) => row.domain)).toEqual(["light", "switch", "light"]);
+
+    setRegistries({ localize: (key: string) => (key === "component.light.title" ? "Licht" : "") });
+    expect(rows().map((row) => row.domain)).toEqual(["Licht", "switch", "Licht"]);
+    expect(domainFilter()).toEqual([
+      { id: "light", name: "Licht" },
+      { id: "switch", name: "switch" },
+    ]);
   });
 
   it("restores filters and search when the list is opened again", () => {

@@ -88,6 +88,18 @@ describe("KNXExposeView filters and search", () => {
     expect(rows().map((row) => row.area_name)).toEqual(["Cuisine", "Office"]);
   });
 
+  // Protects the domain names: the row builder takes Home Assistant's localize as an argument,
+  // so the rows are rebuilt when the language is changed.
+  it("names the domains again when localize is replaced", () => {
+    const { rows, setRegistries } = openView();
+    const domains = rows().map((row) => row.domain);
+
+    setRegistries({ localize: (key: string) => `${key} (de)` });
+    expect(rows().map((row) => row.domain)).toEqual(
+      domains.map((domain) => `component.${domain}.title (de)`),
+    );
+  });
+
   it("restores filters and search when the list is opened again", () => {
     const first = openView();
     expect(first.shown()).toHaveLength(2);
