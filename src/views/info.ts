@@ -22,6 +22,8 @@ import { errorMessage } from "../utils/error";
 import { parseProjectLastModified } from "../utils/project-info";
 import { VERSION } from "../version";
 import { infoTab } from "../knx-router";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("info");
 
@@ -33,6 +35,10 @@ export class KNXInfo extends LitElement {
   private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ type: Boolean, reflect: true }) public narrow!: boolean;
 
@@ -52,7 +58,7 @@ export class KNXInfo extends LitElement {
 
   protected render(): TemplateResult {
     return html`
-      <hass-subpage .narrow=${this.narrow!} .header=${this.knx.localize(infoTab.translationKey)}>
+      <hass-subpage .narrow=${this.narrow!} .header=${this.localize(infoTab.translationKey)}>
         <div class="columns">
           ${this._renderInfoCard()}
           ${this.knx.projectInfo ? this._renderProjectDataCard(this.knx.projectInfo) : nothing}
@@ -65,7 +71,7 @@ export class KNXInfo extends LitElement {
     return html` <ha-card class="knx-info">
       <div class="card-content knx-info-section">
         <div class="knx-content-row header">
-          ${this.knx.localize("component.knx.config_panel.info.title")}
+          ${this.localize("component.knx.config_panel.info.title")}
         </div>
 
         <div class="knx-content-row">
@@ -79,25 +85,21 @@ export class KNXInfo extends LitElement {
         </div>
 
         <div class="knx-content-row">
-          <div>${this.knx.localize("component.knx.config_panel.info.connected_to_bus.label")}</div>
+          <div>${this.localize("component.knx.config_panel.info.connected_to_bus.label")}</div>
           <div>
-            ${this.knx.localize(
-              this.knx.connectionInfo.connected ? "ui.common.yes" : "ui.common.no",
-            )}
+            ${this.localize(this.knx.connectionInfo.connected ? "ui.common.yes" : "ui.common.no")}
           </div>
         </div>
 
         <div class="knx-content-row">
-          <div>
-            ${this.knx.localize("component.knx.config_panel.info.individual_address.label")}
-          </div>
+          <div>${this.localize("component.knx.config_panel.info.individual_address.label")}</div>
           <div>${this.knx.connectionInfo.current_address}</div>
         </div>
 
         <div class="knx-content-row">
-          <div>${this.knx.localize("component.knx.config_panel.info.telegram_storage.label")}</div>
+          <div>${this.localize("component.knx.config_panel.info.telegram_storage.label")}</div>
           <div>
-            ${this.knx.localize(
+            ${this.localize(
               `component.knx.config_panel.info.telegram_storage.backend.options.${this.knx.connectionInfo.telegram_backend.toLowerCase()}`,
             )}
           </div>
@@ -108,15 +110,15 @@ export class KNXInfo extends LitElement {
             ? html`
                 <div class="knx-content-row">
                   <div>
-                    ${this.knx.localize("component.knx.config_panel.info.telegram_storage.retention.label")}
+                    ${this.localize("component.knx.config_panel.info.telegram_storage.retention.label")}
                   </div>
                   <div>
                     ${
                       this.knx.connectionInfo.telegram_retention === 1
-                        ? this.knx.localize(
+                        ? this.localize(
                             "component.knx.config_panel.info.telegram_storage.retention.day",
                           )
-                        : this.knx.localize(
+                        : this.localize(
                             "component.knx.config_panel.info.telegram_storage.retention.days",
                             {
                               retention: String(this.knx.connectionInfo.telegram_retention),
@@ -133,7 +135,7 @@ export class KNXInfo extends LitElement {
             ? html`
                 <div class="knx-content-row">
                   <div>
-                    ${this.knx.localize("component.knx.config_panel.info.telegram_storage.limit.label")}
+                    ${this.localize("component.knx.config_panel.info.telegram_storage.limit.label")}
                   </div>
                   <div>${this.knx.connectionInfo.telegram_max_count}</div>
                 </div>
@@ -142,12 +144,12 @@ export class KNXInfo extends LitElement {
         }
 
         <div class="knx-bug-report">
-          ${this.knx.localize("component.knx.config_panel.info.issue_tracker.description")}
+          ${this.localize("component.knx.config_panel.info.issue_tracker.description")}
           <a href="https://github.com/XKNX/knx-integration" target="_blank">xknx/knx-integration</a>
         </div>
 
         <div class="knx-bug-report">
-          ${this.knx.localize("component.knx.config_panel.info.my_knx.description")}
+          ${this.localize("component.knx.config_panel.info.my_knx.description")}
           <a href="https://my.knx.org" target="_blank">my.knx.org</a>
         </div>
       </div>
@@ -160,28 +162,28 @@ export class KNXInfo extends LitElement {
       <ha-card class="knx-info">
           <div class="card-content knx-content">
             <div class="header knx-content-row">
-              ${this.knx.localize("component.knx.config_panel.info.project_data.title")}
+              ${this.localize("component.knx.config_panel.info.project_data.title")}
             </div>
             <div class="knx-content-row">
-              <div>${this.knx.localize("component.knx.config_panel.info.project_data.name.label")}</div>
+              <div>${this.localize("component.knx.config_panel.info.project_data.name.label")}</div>
               <div>${projectInfo.name}</div>
             </div>
             ${
               lastModified
                 ? html`<div class="knx-content-row">
                     <div>
-                      ${this.knx.localize("component.knx.config_panel.info.project_data.last_modified.label")}
+                      ${this.localize("component.knx.config_panel.info.project_data.last_modified.label")}
                     </div>
                     <div>${formatDateTime(lastModified, this._locale, this._hassConfig)}</div>
                   </div>`
                 : nothing
             }
             <div class="knx-content-row">
-              <div>${this.knx.localize("component.knx.config_panel.info.project_data.tool_version.label")}</div>
+              <div>${this.localize("component.knx.config_panel.info.project_data.tool_version.label")}</div>
               <div>${projectInfo.tool_version}</div>
             </div>
             <div class="knx-content-row">
-              <div>${this.knx.localize("component.knx.config_panel.info.project_data.xknxproject_version.label")}</div>
+              <div>${this.localize("component.knx.config_panel.info.project_data.xknxproject_version.label")}</div>
               <div>${projectInfo.xknxproject_version}</div>
             </div>
             <div class="knx-button-row">
@@ -191,7 +193,7 @@ export class KNXInfo extends LitElement {
                 appearance="plain"
                 @click=${this._removeProject}
                 >
-                ${this.knx.localize("component.knx.config_panel.info.project_data.delete")}
+                ${this.localize("component.knx.config_panel.info.project_data.delete")}
               </ha-button>
             </div>
           </div>
@@ -202,8 +204,8 @@ export class KNXInfo extends LitElement {
 
   private async _removeProject(_ev) {
     const confirmed = await showConfirmationDialog(this, {
-      text: this.knx.localize("component.knx.config_panel.info.project_data.delete"),
-      confirmText: this.knx.localize("ui.common.delete"),
+      text: this.localize("component.knx.config_panel.info.project_data.delete"),
+      confirmText: this.localize("ui.common.delete"),
       destructive: true,
     });
     if (!confirmed) {
@@ -215,8 +217,8 @@ export class KNXInfo extends LitElement {
       await removeProjectFile(this._api);
     } catch (err: unknown) {
       showAlertDialog(this, {
-        title: this.knx.localize("ui.common.deleting_failed"),
-        text: errorMessage(err) ?? this.knx.localize("ui.common.unknown_error"),
+        title: this.localize("ui.common.deleting_failed"),
+        text: errorMessage(err) ?? this.localize("ui.common.unknown_error"),
       });
     } finally {
       fireEvent(this, "knx-reload");

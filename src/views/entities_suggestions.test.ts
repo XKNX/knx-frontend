@@ -14,6 +14,7 @@ import type {
 import { getPlatformStyle } from "../utils/common";
 import { EMPTY_SUGGESTION_FILTER } from "../utils/entity-suggestions";
 import { KNXEntitiesSuggestions } from "./entities_suggestions";
+import { mockLocalize } from "../../test/helpers/localize";
 
 const suggestion = (
   id: string,
@@ -42,10 +43,9 @@ afterEach(() => {
 /** Renders the suggestions of a result without the websocket request of the task. */
 const draw = (result: EntitySuggestionsResult) => {
   const view = new KNXEntitiesSuggestions();
-  view.hass = { localize: (key: string) => key } as unknown as HomeAssistant;
-  view.knx = { localize: (key: string) => key } as unknown as KNX;
-  // names the platforms; consumed from the internationalization context in a connected view
-  Reflect.set(view, "_haLocalize", { localize: view.hass.localize });
+  mockLocalize(view);
+  view.hass = {} as unknown as HomeAssistant;
+  view.knx = {} as unknown as KNX;
   Reflect.set(view, "_suggestionsTask", { value: result });
   const host = view.attachShadow({ mode: "open" });
   const update = () =>
@@ -251,12 +251,10 @@ describe("KNXEntitiesSuggestions", () => {
     // the view localizes to the key - the row has the line or it doesn't
     expect(templateInfos()).toEqual(["suggestions_template_entity", null, null]);
     const localized: (string | undefined)[] = [];
-    view.knx = {
-      localize: (key: string, values?: Record<string, string>) => {
-        if (key === "suggestions_template_entity") localized.push(values?.entity);
-        return key;
-      },
-    } as unknown as KNX;
+    mockLocalize(view, (key, values) => {
+      if (key === "suggestions_template_entity") localized.push(values?.entity);
+      return key;
+    });
     update();
     expect(localized).toEqual(["switch.socket"]);
 

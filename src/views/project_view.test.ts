@@ -16,6 +16,7 @@ import type {
 } from "../types/websocket";
 import { clearListSearches, setListSearch } from "../utils/list-search";
 import { KNXProjectView } from "./project_view";
+import { mockLocalize } from "../../test/helpers/localize";
 
 const groupAddressFixture = (address: string, dpt: GroupAddress["dpt"] = null): GroupAddress => ({
   name: `GA ${address}`,
@@ -64,8 +65,9 @@ const drawDevices = () => {
     ...deviceFixture("1.1.1", groupAddressFixture("1/2/3", { main: 1, sub: 1 })),
   };
   const view = new KNXProjectView();
-  view.hass = { localize: (key: string) => key, language: "en" } as HomeAssistant;
-  view.knx = { projectInfo: project.info, localize: (key: string) => key, dptMetadata: {} } as KNX;
+  mockLocalize(view);
+  view.hass = { language: "en" } as HomeAssistant;
+  view.knx = { projectInfo: project.info, dptMetadata: {} } as KNX;
   view.route = { prefix: "/knx", path: "/project" };
   view.narrow = false;
   Reflect.set(view, "_projectData", project);
@@ -175,8 +177,8 @@ describe("KNXProjectView", () => {
 
   it("opens the automation editor from a group-address action", () => {
     const element = new KNXProjectView();
-    element.hass = { localize: vi.fn((key) => key) } as any;
-    element.knx = { localize: vi.fn((key) => key) } as any;
+    mockLocalize(element);
+    element.knx = {} as any;
     const groupAddress: GroupAddress = {
       name: "Ceiling Light",
       identifier: "ga-1",
@@ -212,9 +214,9 @@ describe("KNXProjectView", () => {
   describe("narrow layout", () => {
     const columnsFor = (narrow: boolean) => {
       const element = new KNXProjectView();
-      element.hass = { localize: (key: string) => key } as HomeAssistant;
-      element.knx = { localize: (key: string) => key } as KNX;
-      return { element, columns: element["_columns"](narrow, element.hass.localize) };
+      const localize = mockLocalize(element);
+      element.knx = {} as KNX;
+      return { element, columns: element["_columns"](narrow, localize) };
     };
     const defaultColumns = (narrow: boolean) =>
       Object.entries(columnsFor(narrow).columns)
@@ -333,9 +335,9 @@ describe("KNXProjectView", () => {
     const menuItems = (communicationObjects: Record<string, CommunicationObject>) => {
       const element = new KNXProjectView();
       const callService = vi.fn();
-      element.hass = { localize: vi.fn((key) => key) } as any;
+      mockLocalize(element);
       connectToHassContexts(element, { callService });
-      element.knx = { localize: vi.fn((key) => key) } as any;
+      element.knx = {} as any;
       Reflect.set(element, "_projectData", {
         info: { name: "Test", last_modified: "", tool_version: "", xknxproject_version: "3.9.0" },
         group_addresses: { "ga-1": groupAddress },
@@ -455,8 +457,9 @@ describe("KNXProjectView stored search and filters", () => {
   /** Opens the page like a new visit, rendered without connecting it to a backend. */
   const openView = (projectData = project, narrow = false) => {
     const view = new KNXProjectView();
-    view.hass = { localize: (key: string) => key, language: "en" } as HomeAssistant;
-    view.knx = { projectInfo: info, localize: (key: string) => key, dptMetadata: {} } as KNX;
+    mockLocalize(view);
+    view.hass = { language: "en" } as HomeAssistant;
+    view.knx = { projectInfo: info, dptMetadata: {} } as KNX;
     view.route = { prefix: "/knx", path: "/project" };
     view.narrow = narrow;
     // the first update enables HA's storage setter

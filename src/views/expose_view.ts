@@ -39,13 +39,11 @@ import {
   configContext,
   devicesContext,
   fullEntitiesContext,
-  internationalizationContext,
 } from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import type { HomeAssistant, HomeAssistantApi, Route } from "@ha/types";
-import type { LocalizeFunc } from "@ha/common/translations/localize";
 import "../components/knx-row-overflow-menu";
 import { iconMenuColumnWidth } from "../components/knx-icon-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
@@ -69,6 +67,8 @@ import { getListSearch, setListSearch } from "../utils/list-search";
 import type { SupportedPlatform } from "../types/entity_data";
 import { exposeTab } from "../knx-router";
 import { KNXLogger } from "../tools/knx-logger";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("knx-expose-view");
 
@@ -121,21 +121,17 @@ export class KNXExposeView extends LitElement {
 
   @property({ attribute: false }) public knx!: KNX;
 
+  /**
+   * Also the key for memoized localized content: it is replaced when the language changes
+   * and when the translations of a new language have been loaded.
+   */
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
+
   @property({ type: Boolean, reflect: true }) public narrow!: boolean;
 
   @property({ type: Object }) public route?: Route;
-
-  /**
-   * Key for memoized localized content. Unlike the language, it also changes when the
-   * translations of a new language have been loaded.
-   */
-  @state()
-  @consume({
-    context: internationalizationContext,
-    subscribe: true,
-    transform: ({ localize }) => localize,
-  })
-  private _haLocalize!: LocalizeFunc;
 
   @state()
   @consume({ context: configContext, subscribe: true, transform: ({ config }) => config.state })
@@ -235,7 +231,7 @@ export class KNXExposeView extends LitElement {
       coreState: HassConfig["state"],
       devices: HomeAssistant["devices"] | undefined,
       areas: HomeAssistant["areas"] | undefined,
-      haLocalize: LocalizeFunc,
+      localize: KnxLocalizeFunc,
     ): EntityRow[] =>
       entries.map((entry) => {
         const groupAddresses = uiExposeGroups[entry.entity_id] ?? [];
@@ -244,8 +240,8 @@ export class KNXExposeView extends LitElement {
         const areaId = entry.area_id ?? device?.area_id;
         const area = areaId ? areas?.[areaId] : undefined;
         const domain = computeDomain(entry.entity_id);
-        // HA's localize on purpose: domains without a loaded title fall back to the domain name.
-        const domainName = haLocalize(`component.${domain}.title`) || domain;
+        // optional on purpose: domains without a loaded title fall back to the domain name.
+        const domainName = localize.optional(`component.${domain}.title`) || domain;
         return {
           ...entry,
           entityState,
@@ -344,13 +340,13 @@ export class KNXExposeView extends LitElement {
   );
 
   private _getDomainFilterData = memoize(
-    (entities: ExposedEntity[], haLocalize: LocalizeFunc): DomainFilterItem[] => {
+    (entities: ExposedEntity[], localize: KnxLocalizeFunc): DomainFilterItem[] => {
       const domains = new Map<string, string>();
       entities.forEach((entity) => {
         const domain = computeDomain(entity.entity_id);
         if (!domains.has(domain)) {
-          // HA's localize on purpose: domains without a loaded title fall back to the domain name.
-          const domainName = haLocalize(`component.${domain}.title`) || domain;
+          // optional on purpose: domains without a loaded title fall back to the domain name.
+          const domainName = localize.optional(`component.${domain}.title`) || domain;
           domains.set(domain, domainName);
         }
       });
@@ -369,7 +365,7 @@ export class KNXExposeView extends LitElement {
     primaryField: {
       filterable: true,
       sortable: true,
-      fieldName: this.knx.localize("ui.common.name"),
+      fieldName: this.localize("ui.common.name"),
       mapper: (item) => item.name,
     },
     secondaryField: {
@@ -416,7 +412,7 @@ export class KNXExposeView extends LitElement {
     return {
       icon: {
         title: "",
-        label: this.knx.localize("ui.panel.config.entities.picker.headers.state_icon"),
+        label: this.localize("ui.panel.config.entities.picker.headers.state_icon"),
         minWidth: iconWidth,
         maxWidth: iconWidth,
         filterable: false,
@@ -442,7 +438,7 @@ export class KNXExposeView extends LitElement {
         filterable: true,
         sortable: true,
         direction: "asc",
-        title: this.knx.localize("ui.common.name"),
+        title: this.localize("ui.common.name"),
         flex: 1,
         // the icon column is not shown on narrow screens
         template: (entry) =>
@@ -455,26 +451,26 @@ export class KNXExposeView extends LitElement {
         defaultHidden: narrow,
         filterable: true,
         sortable: true,
-        title: this.knx.localize("ui.panel.config.generic.headers.entity_id"),
+        title: this.localize("ui.panel.config.generic.headers.entity_id"),
         flex: 1,
       },
       device_name: {
         defaultHidden: true,
         filterable: true,
         sortable: true,
-        title: this.knx.localize("ui.panel.config.entities.picker.headers.device"),
+        title: this.localize("ui.panel.config.entities.picker.headers.device"),
         flex: 1,
       },
       area_name: {
         defaultHidden: true,
-        title: this.knx.localize("ui.panel.config.generic.headers.area"),
+        title: this.localize("ui.panel.config.generic.headers.area"),
         sortable: true,
         filterable: true,
         groupable: true,
         flex: 1,
       },
       domain: {
-        title: this.knx.localize("ui.panel.config.generic.headers.domain"),
+        title: this.localize("ui.panel.config.generic.headers.domain"),
         sortable: true,
         hidden: true,
         filterable: true,
@@ -482,7 +478,7 @@ export class KNXExposeView extends LitElement {
       },
       group_addresses: {
         showNarrow: true,
-        title: this.knx.localize("component.knx.config_panel.common.group_addresses"),
+        title: this.localize("component.knx.config_panel.common.group_addresses"),
         filterable: true,
         sortable: false,
         flex: 1,
@@ -505,20 +501,20 @@ export class KNXExposeView extends LitElement {
       actions: {
         showNarrow: true,
         title: "",
-        label: this.knx.localize("ui.panel.config.generic.headers.actions"),
+        label: this.localize("ui.panel.config.generic.headers.actions"),
         type: "overflow-menu",
         minWidth: narrow ? undefined : iconMenuColumnWidth(4),
         template: (entry) => {
           const items: IconOverflowMenuItem[] = [
             {
               path: mdiInformationSlabCircleOutline,
-              label: this.knx.localize("ui.dialogs.more_info_control.details"),
+              label: this.localize("ui.dialogs.more_info_control.details"),
               disabled: entry.missing,
               action: () => this._entityMoreInfo(entry),
             },
             {
               path: mdiContentCopy,
-              label: this.knx.localize("ui.common.copy"),
+              label: this.localize("ui.common.copy"),
               action: () => {
                 const url = new URL(mainWindow.location.href);
                 url.pathname = `/knx/expose/create`;
@@ -528,12 +524,12 @@ export class KNXExposeView extends LitElement {
             },
             {
               path: mdiPencilOutline,
-              label: this.knx.localize("ui.common.edit"),
+              label: this.localize("ui.common.edit"),
               action: () => this._exposeEdit(entry),
             },
             {
               path: mdiDelete,
-              label: this.knx.localize("ui.common.delete"),
+              label: this.localize("ui.common.delete"),
               action: () => this._exposeDelete(entry),
             },
           ];
@@ -554,12 +550,12 @@ export class KNXExposeView extends LitElement {
         id=${id}
         tabindex="0"
         role="img"
-        aria-label=${this.knx.localize("expose_entity_missing_title")}
+        aria-label=${this.localize("expose_entity_missing_title")}
         .path=${mdiAlertCircleOutline}
         style="color: var(--warning-color);"
       ></ha-svg-icon>
       <ha-tooltip .for=${id} placement="right"
-        >${this.knx.localize("expose_entity_missing_description")}</ha-tooltip
+        >${this.localize("expose_entity_missing_description")}</ha-tooltip
       >`;
   }
 
@@ -575,8 +571,8 @@ export class KNXExposeView extends LitElement {
 
   private _exposeDelete(entry: EntityRow) {
     showConfirmationDialog(this, {
-      text: `${this.knx.localize("ui.common.delete")} ${entry.entity_id}?`,
-      confirmText: this.knx.localize("ui.common.delete"),
+      text: `${this.localize("ui.common.delete")} ${entry.entity_id}?`,
+      confirmText: this.localize("ui.common.delete"),
       destructive: true,
     }).then((confirmed) => {
       if (confirmed) {
@@ -611,7 +607,7 @@ export class KNXExposeView extends LitElement {
       areas: HomeAssistant["areas"] | undefined,
     ): DataTableFiltersValues =>
       dropUnavailableSelections(filters, {
-        domain: this._getDomainFilterData(entities, this._haLocalize),
+        domain: this._getDomainFilterData(entities, this.localize),
         area: this._getAreaFilterData(entities, devices, areas),
         device: this._getDeviceFilterData(entities, devices),
       }),
@@ -641,7 +637,7 @@ export class KNXExposeView extends LitElement {
       this._configState,
       this._devices,
       this._areas,
-      this._haLocalize,
+      this.localize,
     );
     const filters = this._activeFilters;
     const filteredEntities = this._filterEntities(computedRows, filters, this._devices);
@@ -654,11 +650,11 @@ export class KNXExposeView extends LitElement {
         .narrow=${this.narrow}
         .route=${this.route!}
         .tabs=${[exposeTab]}
-        .columns=${this._columns(this._haLocalize, this.narrow)}
+        .columns=${this._columns(this.localize, this.narrow)}
         .data=${filteredEntities}
         .id=${"entity_id"}
         .hasFab=${true}
-        .searchLabel=${this.knx.localize("ui.panel.config.entities.picker.search", {
+        .searchLabel=${this.localize("ui.panel.config.entities.picker.search", {
           number: filteredEntities.length,
         })}
         .filter=${this._search}
@@ -686,12 +682,12 @@ export class KNXExposeView extends LitElement {
         <knx-list-filter
           slot="filter-pane"
           data-filter="domain"
-          .data=${this._getDomainFilterData(this._exposes, this._haLocalize)}
+          .data=${this._getDomainFilterData(this._exposes, this.localize)}
           .config=${this._getDomainFilterConfig<DomainFilterItem>()}
           .selectedOptions=${filters.domain as string[] | undefined}
           .expanded=${this._expandedFilter === "domain"}
           .narrow=${this.narrow}
-          .filterTitle=${this.knx.localize("ui.panel.config.generic.headers.domain")}
+          .filterTitle=${this.localize("ui.panel.config.generic.headers.domain")}
           @selection-changed=${this._onFilterSelectionChanged}
           @expanded-changed=${this._onFilterExpandedChanged}
         ></knx-list-filter>
@@ -703,7 +699,7 @@ export class KNXExposeView extends LitElement {
           .selectedOptions=${filters.area as string[] | undefined}
           .expanded=${this._expandedFilter === "area"}
           .narrow=${this.narrow}
-          .filterTitle=${this.knx.localize("ui.panel.config.generic.headers.area")}
+          .filterTitle=${this.localize("ui.panel.config.generic.headers.area")}
           @selection-changed=${this._onFilterSelectionChanged}
           @expanded-changed=${this._onFilterExpandedChanged}
         ></knx-list-filter>
@@ -715,13 +711,13 @@ export class KNXExposeView extends LitElement {
           .selectedOptions=${filters.device as string[] | undefined}
           .expanded=${this._expandedFilter === "device"}
           .narrow=${this.narrow}
-          .filterTitle=${this.knx.localize("ui.panel.config.entities.picker.headers.device")}
+          .filterTitle=${this.localize("ui.panel.config.entities.picker.headers.device")}
           @selection-changed=${this._onFilterSelectionChanged}
           @expanded-changed=${this._onFilterExpandedChanged}
         ></knx-list-filter>
         <ha-button slot="fab" size="l" @click=${this._exposeCreate}>
           <ha-svg-icon slot="start" .path=${mdiPlus}></ha-svg-icon>
-          ${this.knx.localize("ui.common.add")}
+          ${this.localize("ui.common.add")}
         </ha-button>
       </hass-tabs-subpage-data-table>
       <knx-row-overflow-menu></knx-row-overflow-menu>
