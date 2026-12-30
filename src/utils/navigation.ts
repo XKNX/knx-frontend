@@ -1,5 +1,5 @@
 import { mainWindow } from "@ha/common/dom/get_main_window";
-import { navigate, updateHistoryState } from "@ha/common/navigate";
+import { canGoBack, navigate, updateHistoryState } from "@ha/common/navigate";
 
 import { BASE_URL } from "../knx-router";
 import { KNXLogger } from "../tools/knx-logger";
@@ -86,8 +86,11 @@ export const navigateInFlow = (path: string): Promise<boolean> => navigate(path,
 
 /**
  * Leave a flow by going back to the page it was entered from, dropping the
- * history entry of the flow. When there is no history to go back to - eg. the
- * flow was opened directly by URL - `fallbackPath` is navigated to instead.
+ * history entry of the flow. When the previous entry is not a page of the app -
+ * eg. the flow was opened directly by URL, in a tab that showed something else
+ * before - `fallbackPath` is navigated to instead. `history.length` can't tell
+ * these apart: it also counts entries of other sites, and going back to one of
+ * them would leave Home Assistant.
  *
  * Going back is asynchronous and the browser gives no feedback on it: the
  * traversal may be delayed or dropped altogether, and the safety-net timeout
@@ -102,7 +105,7 @@ export const navigateInFlow = (path: string): Promise<boolean> => navigate(path,
 export const exitFlow = async (fallbackPath: string): Promise<void> => {
   // eg. when leaving was confirmed in a dialog - it still has to drop its entry
   await _dialogHistorySettled();
-  if (mainWindow.history.length > 1) {
+  if (canGoBack()) {
     const flowUrl = _currentUrl();
     const changed = _historyChanged();
     mainWindow.history.back();
