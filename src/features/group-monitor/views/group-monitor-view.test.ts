@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
 import { connectToHassContexts } from "../../../../test/helpers/hass-contexts";
+import { mockLocalize } from "../../../../test/helpers/localize";
 import { TelegramRow } from "../types/telegram-row";
 import { KNXGroupMonitor, migrateStoredColumns } from "./group-monitor-view";
 
@@ -14,19 +15,17 @@ vi.mock("@ha/common/navigate", async (importOriginal) => ({
 
 describe("KNXGroupMonitor", () => {
   let element: KNXGroupMonitor;
+  let localize: ReturnType<typeof mockLocalize>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     element = new KNXGroupMonitor();
+    localize = mockLocalize(element);
     element.knx = {
-      localize: vi.fn((key) => key),
       connectionInfo: { telegram_retention: 10 },
       projectInfo: null,
     } as any;
-    element.hass = {
-      connected: true,
-      localize: vi.fn((key) => key),
-    } as any;
+    element.hass = { connected: true } as any;
   });
 
   afterEach(() => {
@@ -93,7 +92,7 @@ describe("KNXGroupMonitor", () => {
       expect(container.querySelector("ha-alert")!.textContent).toContain(
         "group_monitor_cut_off_recent",
       );
-      expect(element.knx.localize).toHaveBeenCalledWith("group_monitor_cut_off_recent", {
+      expect(localize).toHaveBeenCalledWith("group_monitor_cut_off_recent", {
         loaded: "25,000",
         total: "51,000",
       });
