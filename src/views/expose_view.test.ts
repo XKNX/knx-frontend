@@ -30,7 +30,7 @@ const openView = () => {
     devices: {},
   } as any;
   const contexts = connectToHassContexts(view, registries);
-  view.knx = { localize: (key: string) => key } as KNX;
+  view.knx = {} as KNX;
   view.narrow = false;
   view.route = { prefix: "/knx/expose", path: "/view" };
   Reflect.set(view, "_exposeGroupsCtx", { groups: {} });

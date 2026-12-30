@@ -52,6 +52,8 @@ import { knxMainTabs } from "../knx-router";
 import { KNXLogger } from "../tools/knx-logger";
 import { deviceFromIdentifier } from "../utils/device";
 import { clearListSearches } from "../utils/list-search";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("knx-dashboard");
 
@@ -84,6 +86,10 @@ export class KnxDashboard extends LitElement {
   private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ type: Boolean }) public narrow = false;
 
@@ -167,11 +173,11 @@ export class KnxDashboard extends LitElement {
   }
 
   private _getPages(): KnxPageNavigation[] {
-    // hass.localize on purpose: pages fall back to their built-in name and description.
+    // optional on purpose: pages fall back to their built-in name and description.
     return knxMainTabs(!!this.knx.projectInfo).map((page) => ({
       ...page,
-      name: this.hass.localize(page.translationKey) || page.name,
-      description: this.hass.localize(page.descriptionTranslationKey) || page.description,
+      name: this.localize.optional(page.translationKey) || page.name,
+      description: this.localize.optional(page.descriptionTranslationKey) || page.description,
     }));
   }
 
@@ -179,7 +185,7 @@ export class KnxDashboard extends LitElement {
     key: "connected" | "disconnected" | "address",
     replace?: Record<string, string>,
   ): string {
-    return this.knx.localize(`component.knx.config_panel.dashboard.status.${key}`, replace);
+    return this.localize(`component.knx.config_panel.dashboard.status.${key}`, replace);
   }
 
   private _buttonItems: DashboardButton[] = [
@@ -299,7 +305,7 @@ export class KnxDashboard extends LitElement {
         <ha-icon-button
           slot="toolbar-icon"
           .path=${mdiHelpCircleOutline}
-          .label=${this.knx.localize("ui.panel.config.integrations.config_flow.open_documentation")}
+          .label=${this.localize("ui.panel.config.integrations.config_flow.open_documentation")}
           .href=${documentationUrlForVersion(this._haVersion, "/integrations/knx")}
           target="_blank"
           rel="noopener noreferrer"
@@ -315,7 +321,7 @@ export class KnxDashboard extends LitElement {
                   <span class="status-heading" role="status"
                     >${
                       status === "unavailable"
-                        ? this.knx.localize("state.default.unavailable")
+                        ? this.localize("state.default.unavailable")
                         : this._localizeStatus(status)
                     }</span
                   >
@@ -386,11 +392,9 @@ export class KnxDashboard extends LitElement {
                       >
                         <ha-svg-icon .path=${item.iconPath}></ha-svg-icon>
                       </div>
-                      <span slot="headline"
-                        >${this.knx.localize(`${item.translationKey}.title`)}</span
-                      >
+                      <span slot="headline">${this.localize(`${item.translationKey}.title`)}</span>
                       <span slot="supporting-text"
-                        >${this.knx.localize(`${item.translationKey}.description`)}</span
+                        >${this.localize(`${item.translationKey}.description`)}</span
                       >
                     </ha-list-item-button>`,
                 )}

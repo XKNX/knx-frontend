@@ -33,9 +33,8 @@ import "@ha/components/input/ha-input";
 import { consumeEntityStates } from "@ha/common/decorators/consume-context-entry";
 import { navigate } from "@ha/common/navigate";
 import type { HASSDomEvent } from "@ha/common/dom/fire_event";
-import { apiContext, areasContext, internationalizationContext } from "@ha/data/context";
+import { apiContext, areasContext } from "@ha/data/context";
 import type { HomeAssistant, HomeAssistantApi, Route } from "@ha/types";
-import type { LocalizeFunc } from "@ha/common/translations/localize";
 
 import "../components/knx-area-picker";
 import "../components/knx-sticky-expansion-panel";
@@ -60,7 +59,7 @@ import {
   type EntitiesByGroupContextValue,
 } from "../data/knx-entities-by-group-context";
 import { knxProjectContext } from "../data/knx-project-context";
-import type { LocalKnxKey } from "../localize/localize";
+import type { LocalKnxKey, KnxLocalizeFunc } from "../localize/localize";
 import { getPlatformStyle } from "../utils/common";
 import { exitFlow } from "../utils/navigation";
 import {
@@ -83,6 +82,7 @@ import {
 import { KNXLogger } from "../tools/knx-logger";
 import type { KNX } from "../types/knx";
 import type { EntitySuggestion, EntitySuggestionsResult, KNXProject } from "../types/websocket";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
 
 const logger = new KNXLogger("knx-entities-suggestions");
 
@@ -168,6 +168,14 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   @property({ attribute: false }) public knx!: KNX;
 
+  /**
+   * Also the key for memoized localized content: it is replaced when the language changes
+   * and when the translations of a new language have been loaded.
+   */
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
+
   @property({ type: Object }) public route?: Route;
 
   @property({ type: Boolean, reflect: true }) public narrow!: boolean;
@@ -176,18 +184,6 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   @consume({ context: entitiesByGroupContext, subscribe: false })
   private _entitiesByGroupCtx?: EntitiesByGroupContextValue | null;
-
-  /**
-   * Key for memoized localized content. Unlike the language, it also changes when the
-   * translations of a new language have been loaded.
-   */
-  @state()
-  @consume({
-    context: internationalizationContext,
-    subscribe: true,
-    transform: ({ localize }) => localize,
-  })
-  private _haLocalize!: LocalizeFunc;
 
   // undefined until the context answers
   @state()
@@ -360,8 +356,8 @@ export class KNXEntitiesSuggestions extends LitElement {
         @clear-filter=${this._clearFilters}
       >
         <span slot="header" class="header">
-          ${this.knx.localize("suggestions_title")}
-          <ha-label dense class="beta">${this.knx.localize("suggestions_beta")}</ha-label>
+          ${this.localize("suggestions_title")}
+          <ha-label dense class="beta">${this.localize("suggestions_beta")}</ha-label>
         </span>
         ${
           hasSuggestions
@@ -369,7 +365,7 @@ export class KNXEntitiesSuggestions extends LitElement {
                   slot="toolbar-icon"
                   class="info-toggle"
                   .path=${mdiInformationOutline}
-                  .label=${this.knx.localize(
+                  .label=${this.localize(
                     this._showInfo ? "suggestions_hide_info" : "suggestions_show_info",
                   )}
                   aria-pressed=${this._showInfo ? "true" : "false"}
@@ -407,21 +403,21 @@ export class KNXEntitiesSuggestions extends LitElement {
         ${
           hiddenCount
             ? html`<span class="hidden-count">
-                ${this.hass.localize("ui.components.data-table.hidden", { number: hiddenCount })}
+                ${this.localize("ui.components.data-table.hidden", { number: hiddenCount })}
               </span>`
             : nothing
         }
         <ha-icon-button
           data-action="select-all"
           .path=${mdiCheckboxMultipleMarkedOutline}
-          .label=${this.hass.localize("ui.components.subpage-data-table.select_all")}
+          .label=${this.localize("ui.components.subpage-data-table.select_all")}
           .disabled=${this._creating || selectedCount === selectable.length}
           @click=${this._selectAllClicked}
         ></ha-icon-button>
         <ha-icon-button
           data-action="deselect-all"
           .path=${mdiCheckboxMultipleBlankOutline}
-          .label=${this.hass.localize("ui.components.media-browser.file_management.deselect_all")}
+          .label=${this.localize("ui.components.media-browser.file_management.deselect_all")}
           .disabled=${this._creating || !selectedCount}
           @click=${this._deselectAllClicked}
         ></ha-icon-button>
@@ -436,11 +432,11 @@ export class KNXEntitiesSuggestions extends LitElement {
       mapper: (item: FilterOption) => item.id,
     },
     primaryField: {
-      fieldName: this.knx.localize("ui.common.name"),
+      fieldName: this.localize("ui.common.name"),
       filterable: true,
       sortable: true,
-      sortAscendingText: this.knx.localize("component.knx.config_panel.common.sort.ascending"),
-      sortDescendingText: this.knx.localize("component.knx.config_panel.common.sort.descending"),
+      sortAscendingText: this.localize("component.knx.config_panel.common.sort.ascending"),
+      sortDescendingText: this.localize("component.knx.config_panel.common.sort.descending"),
       sortDefaultDirection: "asc",
       mapper: (item: FilterOption) => item.name,
     },
@@ -482,19 +478,19 @@ export class KNXEntitiesSuggestions extends LitElement {
       return [
         {
           key: "source" as const,
-          title: this.knx.localize("suggestions_providers_title"),
+          title: this.localize("suggestions_providers_title"),
           options: options("source", (id) => ({ name: this._providerName(id) })),
         },
         {
           key: "platform" as const,
-          title: this.knx.localize("suggestions_platform"),
+          title: this.localize("suggestions_platform"),
           options: options("platform", (id) => ({
             name: this._platformLabel(id as SupportedPlatform),
           })),
         },
         {
           key: "space" as const,
-          title: this.knx.localize("component.knx.config_panel.project.devices.locations"),
+          title: this.localize("component.knx.config_panel.project.devices.locations"),
           options: options("space", (id) => ({
             name: spaces[id].name,
             secondary: spaces[id].parents.join(" → ") || undefined,
@@ -502,7 +498,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         },
         {
           key: "application" as const,
-          title: this.knx.localize("suggestions_filter_application"),
+          title: this.localize("suggestions_filter_application"),
           options: options("application", (id) => ({
             // devices of one application program may be of different hardware
             name: [...(applicationDevices.get(id)?.names ?? [])].join(", ") || id,
@@ -511,12 +507,12 @@ export class KNXEntitiesSuggestions extends LitElement {
         },
         {
           key: "functionType" as const,
-          title: this.knx.localize("suggestions_filter_function_type"),
+          title: this.localize("suggestions_filter_function_type"),
           options: options("functionType", (id) => {
             const functionType = FUNCTION_TYPE_NAMES[id];
             if (functionType) {
               return {
-                name: this.knx.localize(functionType),
+                name: this.localize(functionType),
                 secondary: this._providerName("fn"),
               };
             }
@@ -532,11 +528,11 @@ export class KNXEntitiesSuggestions extends LitElement {
   );
 
   private _renderFilters(): TemplateResult {
-    const config = this._filterConfig(this._haLocalize);
+    const config = this._filterConfig(this.localize);
     const filters = this._filterOptions(
       this._suggestionsTask.value?.suggestions ?? [],
       this._projectData,
-      this._haLocalize,
+      this.localize,
     );
     return html`${filters.map(
       ({ key, title, options }) => html`
@@ -568,7 +564,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     const providers = suggestionProviders(result);
     if (providers.some((provider) => provider.hints?.state === "no_project")) {
       return this._renderInfo(
-        this.knx.localize("suggestions_no_project"),
+        this.localize("suggestions_no_project"),
         this._renderProjectUploadButton(),
       );
     }
@@ -584,9 +580,9 @@ export class KNXEntitiesSuggestions extends LitElement {
     if (!projectReimportSuggested(version)) return nothing;
     return html`
       <ha-alert alert-type="info">
-        ${this.knx.localize("suggestions_reimport_project", { version: version ?? "?" })}
+        ${this.localize("suggestions_reimport_project", { version: version ?? "?" })}
         <ha-button slot="action" appearance="plain" @click=${this._openProjectUploadDialog}>
-          ${this.knx.localize("component.knx.config_panel.dialogs.project_upload.title")}
+          ${this.localize("component.knx.config_panel.dialogs.project_upload.title")}
         </ha-button>
       </ha-alert>
     `;
@@ -595,7 +591,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   /** Every source of suggestions - what it does and what it has to offer. */
   private _renderProviders(providers: SuggestionProviderInfo[]): TemplateResult {
     return html`
-      <ha-card outlined .header=${this.knx.localize("suggestions_providers_title")}>
+      <ha-card outlined .header=${this.localize("suggestions_providers_title")}>
         ${providers.map((provider) => this._renderProvider(provider))}
       </ha-card>
     `;
@@ -611,7 +607,7 @@ export class KNXEntitiesSuggestions extends LitElement {
           <div class="provider-name">${name}</div>
           ${
             texts
-              ? html`<div class="row-secondary">${this.knx.localize(texts.description)}</div>`
+              ? html`<div class="row-secondary">${this.localize(texts.description)}</div>`
               : nothing
           }
           <div class="row-secondary provider-status ${outdatedParser ? "existing" : ""}">
@@ -624,25 +620,25 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   private _providerName(providerId: string): string {
     const texts = PROVIDER_TEXTS[providerId];
-    return texts ? this.knx.localize(texts.name) : providerId;
+    return texts ? this.localize(texts.name) : providerId;
   }
 
   /** How many suggestions a provider has - or why it has none. */
   private _providerStatus(provider: SuggestionProviderInfo): string {
     if (provider.count) {
-      return this.knx.localize("suggestions_provider_count", { count: provider.count });
+      return this.localize("suggestions_provider_count", { count: provider.count });
     }
     const hints = provider.hints;
     if (provider.id === "fb") {
       switch (hints?.state) {
         case "outdated_parser":
-          return this.knx.localize("suggestions_outdated_parser", {
+          return this.localize("suggestions_outdated_parser", {
             version: `${hints.parser_version}`,
           });
         case "no_semantics":
-          return this.knx.localize("suggestions_no_semantics");
+          return this.localize("suggestions_no_semantics");
         case "ok":
-          return this.knx.localize("suggestions_no_supported_blocks", {
+          return this.localize("suggestions_no_supported_blocks", {
             functional_blocks: ((hints.functional_blocks_found as string[]) ?? []).join(", "),
           });
       }
@@ -650,29 +646,29 @@ export class KNXEntitiesSuggestions extends LitElement {
     if (provider.id === "fn") {
       switch (hints?.state) {
         case "outdated_parser":
-          return this.knx.localize("suggestions_outdated_parser", {
+          return this.localize("suggestions_outdated_parser", {
             version: `${hints.parser_version}`,
           });
         case "no_functions":
-          return this.knx.localize("suggestions_no_functions");
+          return this.localize("suggestions_no_functions");
         case "ok":
-          return this.knx.localize("suggestions_no_supported_functions");
+          return this.localize("suggestions_no_supported_functions");
       }
     }
     if (provider.id === "cfg") {
       switch (hints?.state) {
         case "no_ui_entities":
-          return this.knx.localize("suggestions_no_ui_entities");
+          return this.localize("suggestions_no_ui_entities");
         case "ok":
-          return this.knx.localize("suggestions_no_similar_channels");
+          return this.localize("suggestions_no_similar_channels");
       }
     }
-    return this.knx.localize("suggestions_provider_none");
+    return this.localize("suggestions_provider_none");
   }
 
   private _renderProjectUploadButton(): TemplateResult {
     return html`<ha-button @click=${this._openProjectUploadDialog}>
-      ${this.knx.localize("component.knx.config_panel.dialogs.project_upload.title")}
+      ${this.localize("component.knx.config_panel.dialogs.project_upload.title")}
     </ha-button>`;
   }
 
@@ -687,7 +683,7 @@ export class KNXEntitiesSuggestions extends LitElement {
       ${
         suggestions.length
           ? nothing
-          : this._renderInfo(this.knx.localize("suggestions_no_match_filter"))
+          : this._renderInfo(this.localize("suggestions_no_match_filter"))
       }
       ${repeat(
         suggestionsByProvider(suggestions),
@@ -704,7 +700,7 @@ export class KNXEntitiesSuggestions extends LitElement {
           ?disabled=${this._creating || !selectedCount}
         >
           <ha-svg-icon slot="start" .path=${mdiPlus}></ha-svg-icon>
-          ${this.knx.localize("suggestions_create_selected", { count: selectedCount })}
+          ${this.localize("suggestions_create_selected", { count: selectedCount })}
         </ha-button>
       </div>
     `;
@@ -722,7 +718,7 @@ export class KNXEntitiesSuggestions extends LitElement {
         <div slot="header" class="provider-heading">
           <span class="provider-title">${this._providerName(provider.providerId)}</span>
           <span class="provider-count">
-            ${this.knx.localize("suggestions_provider_count", { count })}
+            ${this.localize("suggestions_provider_count", { count })}
           </span>
         </div>
         <div class="provider-groups">
@@ -742,7 +738,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     const selectedCount = selectable.filter(
       (suggestion) => this._rowState(suggestion).selected,
     ).length;
-    const selectAllLabel = this.knx.localize(providerGroups?.selectAll ?? "suggestions_select_all");
+    const selectAllLabel = this.localize(providerGroups?.selectAll ?? "suggestions_select_all");
     // a group without a name still needs a title - eg. a function of no room
     const title = providerGroups ? groupName || groupId : `${groupId} ${groupName}`;
     return html`
@@ -854,7 +850,7 @@ export class KNXEntitiesSuggestions extends LitElement {
     const platformColor = `color: ${platformStyle.color};`;
     const done = rowState.status === "created";
     const existingEntitiesInfo = suggestion.existing_entity_ids.length
-      ? this.knx.localize("suggestions_already_configured", {
+      ? this.localize("suggestions_already_configured", {
           entities: suggestion.existing_entity_ids.join(", "),
         })
       : undefined;
@@ -895,7 +891,7 @@ export class KNXEntitiesSuggestions extends LitElement {
                 ? html`
                     <ha-select
                       data-suggestion-id=${suggestion.id}
-                      .label=${this.knx.localize("suggestions_platform")}
+                      .label=${this.localize("suggestions_platform")}
                       .disabled=${this._creating || done}
                       .options=${this._platformOptions(suggestion)}
                       .value=${rowState.platform}
@@ -917,7 +913,7 @@ export class KNXEntitiesSuggestions extends LitElement {
           <div class="row-main">
             <ha-input
               data-suggestion-id=${suggestion.id}
-              .label=${this.hass.localize("ui.common.name")}
+              .label=${this.localize("ui.common.name")}
               .value=${rowState.name}
               ?disabled=${this._creating || done}
               @change=${this._rowNameChanged}
@@ -949,7 +945,7 @@ export class KNXEntitiesSuggestions extends LitElement {
           }
           <ha-icon-button
             data-suggestion-id=${suggestion.id}
-            .label=${this.knx.localize("suggestions_open_in_editor")}
+            .label=${this.localize("suggestions_open_in_editor")}
             .path=${mdiOpenInNew}
             .disabled=${this._creating || done}
             @click=${this._openInEditorClicked}
@@ -966,7 +962,7 @@ export class KNXEntitiesSuggestions extends LitElement {
   ): string | undefined {
     const entityId = templateEntityIdsByPlatform(suggestion)[platform];
     if (typeof entityId !== "string") return undefined;
-    return this.knx.localize("suggestions_template_entity", {
+    return this.localize("suggestions_template_entity", {
       entity: this._templateEntityStates?.[entityId]?.attributes.friendly_name ?? entityId,
     });
   }
@@ -1004,8 +1000,8 @@ export class KNXEntitiesSuggestions extends LitElement {
   }
 
   private _platformLabel(platform: SupportedPlatform): string {
-    // the consumed localize: `_filterOptions` is rebuilt when it changes, before `hass` follows
-    return this._haLocalize(`component.${platform}.title`) || platform;
+    // optional on purpose: platforms without a loaded title fall back to the platform name.
+    return this.localize.optional(`component.${platform}.title`) || platform;
   }
 
   private _platformOptions(suggestion: EntitySuggestion): HaSelectOption[] {

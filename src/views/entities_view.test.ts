@@ -152,7 +152,7 @@ describe("KNXEntitiesView filters and search", () => {
       devices: { "dev-1": { name: "Device 1" }, "dev-2": { name: "Device 2" } },
     } as any;
     const contexts = connectToHassContexts(view, registries);
-    view.knx = { localize: (key: string) => key } as KNX;
+    view.knx = {} as KNX;
     view.narrow = false;
     view.route = { prefix: "/knx/entities", path: "/view" };
     Reflect.set(view, "_entitiesByGroupCtx", { groups: {} });
