@@ -8,8 +8,14 @@ import { provideEntityStates } from "../../test/helpers/entity-states";
 import type { MockEntityStates } from "../../test/helpers/entity-states";
 import "./knx-expose-template-preview";
 
+// the unsubscribe function of every subscription, in order
+const unsubscribes = vi.hoisted((): (() => void)[] => []);
 vi.mock("@ha/data/ws-templates", () => ({
-  subscribeRenderTemplate: vi.fn(async () => () => undefined),
+  subscribeRenderTemplate: vi.fn(async () => {
+    const unsubscribe = vi.fn();
+    unsubscribes.push(unsubscribe);
+    return unsubscribe;
+  }),
 }));
 
 const RATE_LIMIT_MS = 750;
@@ -47,6 +53,10 @@ const createPreview = async (states: MockEntityStates, attribute?: string) => {
 const renderedValues = () =>
   vi.mocked(subscribeRenderTemplate).mock.calls.map(([, , params]) => params.variables?.value);
 
+/** The templates subscribed to, in order. */
+const renderedTemplates = () =>
+  vi.mocked(subscribeRenderTemplate).mock.calls.map(([, , params]) => params.template);
+
 describe("knx-expose-template-preview", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -55,6 +65,7 @@ describe("knx-expose-template-preview", () => {
   afterEach(() => {
     document.body.replaceChildren();
     vi.mocked(subscribeRenderTemplate).mockClear();
+    unsubscribes.length = 0;
     vi.useRealTimers();
   });
 
@@ -85,5 +96,58 @@ describe("knx-expose-template-preview", () => {
     await settled();
     expect(renderedValues()).toEqual(["", "on"]);
     expect(element.shadowRoot!.querySelector(".value-preview")!.textContent).toContain('"on"');
+  });
+
+  // Protects the subscription lifecycle the controller takes over: a subscription that is left
+  // open keeps rendering the template in Home Assistant for as long as the page is open.
+  it("ends the subscription when the template is replaced and while it is not shown", async () => {
+    const { element, settled } = await createPreview(light({}));
+    expect(renderedTemplates()).toEqual(["{{ value }}"]);
+
+    element.valueTemplate = "{{ value | upper }}";
+    await settled();
+    expect(renderedTemplates()).toEqual(["{{ value }}", "{{ value | upper }}"]);
+    expect(unsubscribes[0]).toHaveBeenCalledTimes(1);
+    expect(unsubscribes[1]).not.toHaveBeenCalled();
+
+    const host = element.parentElement!;
+    element.remove();
+    await settled();
+    expect(unsubscribes[1]).toHaveBeenCalledTimes(1);
+
+    // shown again: the same template is subscribed to again
+    host.append(element);
+    await settled();
+    expect(renderedTemplates()).toEqual([
+      "{{ value }}",
+      "{{ value | upper }}",
+      "{{ value | upper }}",
+    ]);
+    expect(unsubscribes[2]).not.toHaveBeenCalled();
+  });
+
+  it("ends the subscription when the template is removed", async () => {
+    const { element, settled } = await createPreview(light({}));
+    element.valueTemplate = undefined;
+    await settled();
+    expect(renderedTemplates()).toEqual(["{{ value }}"]);
+    expect(unsubscribes[0]).toHaveBeenCalledTimes(1);
+  });
+
+  // A replaced subscription can answer until Home Assistant has processed the unsubscribe.
+  it("shows the result of the current template only", async () => {
+    const { element, settled } = await createPreview(light({}));
+    element.valueTemplate = "{{ value | upper }}";
+    await settled();
+    const [[, replaced], [, current]] = vi.mocked(subscribeRenderTemplate).mock.calls;
+    const shown = () => element.shadowRoot!.querySelector(".template-result")!.textContent;
+
+    current({ result: "ON", listeners: { all: false, domains: [], entities: [], time: false } });
+    await element.updateComplete;
+    expect(shown()).toContain('"ON"');
+
+    replaced({ result: "on", listeners: { all: false, domains: [], entities: [], time: false } });
+    await element.updateComplete;
+    expect(shown()).toContain('"ON"');
   });
 });
