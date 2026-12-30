@@ -18,7 +18,7 @@ const _localizationCache = {};
 /** Keys defined in the panel's own translation files. */
 export type LocalKnxKey = keyof typeof en;
 
-/** Keys accepted by `knx.localize`: Core and HA frontend keys, or local panel keys. */
+/** Keys accepted by the panel's `localize`: Core and HA frontend keys, or local panel keys. */
 export type KnxLocalizeKey = LocalizeKeys | LocalKnxKey;
 
 /**

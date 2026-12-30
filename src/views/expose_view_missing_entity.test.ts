@@ -13,7 +13,6 @@ import { createMockHass } from "../../test/helpers/mock-hass";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { exposeGroupsContext } from "../data/knx-expose-groups-context";
 import en from "../localize/languages/en.json";
-import { localize } from "../localize/localize";
 import type { KNX } from "../types/knx";
 
 import type { EntityRow } from "./expose_view";
@@ -81,9 +80,7 @@ const openView = async ({ narrow = false, hass = createHass(), statesLoaded = tr
   const entityStates = provideEntityStates(host, statesLoaded ? states : undefined);
   const hassContexts = provideHassContexts(host, hass);
   const view = new KNXExposeView();
-  view.hass = hass;
-  // the real localize: hass has none of the texts, like an older Home Assistant
-  view.knx = { localize: (key, replace) => localize(hass, key, replace) } as KNX;
+  view.knx = {} as KNX;
   view.narrow = narrow;
   view.route = { prefix: "/knx/expose", path: "/view" };
   host.append(view);

@@ -12,7 +12,7 @@ import "@ha/components/ha-selector/ha-selector";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { consume } from "@ha/common/decorators/consume";
 import { apiContext } from "@ha/data/context";
-import type { HomeAssistant, HomeAssistantApi, ValueChangedEvent } from "@ha/types";
+import type { HomeAssistantApi, ValueChangedEvent } from "@ha/types";
 import type { ControlSelectOption } from "@ha/components/ha-control-select";
 import { resolveSelectorContext } from "@ha/data/selector";
 
@@ -49,8 +49,6 @@ const pathAdd = (basePath: string | typeof ROOT_PATH, path: string) => {
 
 @customElement("knx-form")
 export class KnxForm extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 
@@ -277,7 +275,6 @@ export class KnxForm extends LitElement {
               // the picker marks a value it doesn't list as unknown - and doesn't check again
               this._projectAreasTask.value
                 ? html` <knx-area-picker
-                    .hass=${this.hass}
                     .key=${selectorPath}
                     .projectAreas=${this._projectAreasTask.value}
                     .value=${getNestedValue(this.config!, selectorPath)}

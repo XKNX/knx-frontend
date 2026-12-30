@@ -22,7 +22,6 @@ describe("knx-time-server-dialog", () => {
     host.append(dialog);
     await dialog.updateComplete;
 
-    expect(dialog.hass).toBeUndefined();
     expect(callWS).toHaveBeenCalledExactlyOnceWith({ type: "knx/get_time_server_config" });
   });
 });

@@ -6,8 +6,6 @@ import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/sho
 
 import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
-import type { KnxLocalizeKey } from "../localize/localize";
-import { localize } from "../localize/localize";
 import { removeProjectFile } from "../services/websocket.service";
 import type { KNX } from "../types/knx";
 import type { KNXProjectInfo } from "../types/websocket";
@@ -39,7 +37,7 @@ const PROJECT_INFO: KNXProjectInfo = {
 
 const renderInfo = (projectInfo: KNXProjectInfo | null) => {
   const view = new KNXInfo();
-  view.hass = createMockHass({ translations: HASS_TRANSLATIONS });
+  const hass = createMockHass({ translations: HASS_TRANSLATIONS });
   view.knx = {
     connectionInfo: {
       version: "3.20.0",
@@ -50,10 +48,8 @@ const renderInfo = (projectInfo: KNXProjectInfo | null) => {
       telegram_max_count: null,
     },
     projectInfo,
-    localize: (key: KnxLocalizeKey, replace?: Record<string, string>) =>
-      localize(view.hass, key, replace),
   } as unknown as KNX;
-  connectToHassContexts(view, view.hass);
+  connectToHassContexts(view, hass);
   const host = document.createElement("div");
   render((view as unknown as { render: () => TemplateResult }).render(), host, { host: view });
   return Object.assign(host, { view });

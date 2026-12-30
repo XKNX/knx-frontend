@@ -22,7 +22,7 @@
  */
 
 import { LitElement, html, css } from "lit";
-import { customElement, property, state } from "lit/decorators";
+import { customElement, state } from "lit/decorators";
 
 import "@ha/components/ha-area-picker";
 import "@ha/components/ha-dialog";
@@ -32,7 +32,7 @@ import "@ha/components/ha-selector/ha-selector-text";
 import type { DeviceRegistryEntry } from "@ha/data/device/device_registry";
 import { consume } from "@ha/common/decorators/consume";
 import { apiContext } from "@ha/data/context";
-import type { HomeAssistant, HomeAssistantApi } from "@ha/types";
+import type { HomeAssistantApi } from "@ha/types";
 import type { HassDialog } from "@ha/dialogs/make-dialog-manager";
 
 import { createDevice } from "../services/websocket.service";
@@ -79,8 +79,6 @@ export class DeviceCreateDialog
    * Home Assistant instance for accessing global functionality
    * Required for API calls, localization, and component integration
    */
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @state()
   @consumeKnxLocalize()
   private localize!: KnxLocalizeFunc;

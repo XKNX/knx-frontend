@@ -50,8 +50,7 @@ const createDialog = (
   const hass = createHass({ ...CURRENT_PROJECT_TRANSLATIONS, ...backendTranslations });
   const dialog = new KnxProjectUploadDialog();
   const knx = { projectInfo } as unknown as KNX;
-  dialog.params = { hass, knx };
-  dialog.hass = hass;
+  dialog.params = { knx };
   // also the panel's `localize`, built from the one of `hass`
   const contexts = connectToHassContexts(dialog, hass);
   const container = document.createElement("div");
@@ -145,26 +144,6 @@ describe("KnxProjectUploadDialog", () => {
       const dialog = new KnxProjectUploadDialog();
 
       expect((dialog as any).render()).toBe(nothing);
-    });
-
-    it("takes hass from the params when connected", () => {
-      const hass = createHass();
-      const dialog = new KnxProjectUploadDialog();
-      dialog.params = { hass, knx: { projectInfo: null } as unknown as KNX };
-      // Only the connect hook is under test; jsdom lacks the form APIs the HA inputs need.
-      vi.spyOn(dialog as any, "render").mockReturnValue(nothing);
-
-      document.body.appendChild(dialog);
-
-      expect(dialog.hass).toBe(hass);
-    });
-
-    it("keeps hass unset when connected without params", () => {
-      const dialog = new KnxProjectUploadDialog();
-
-      document.body.appendChild(dialog);
-
-      expect(dialog.hass).toBeUndefined();
     });
 
     it("uses the backend translations for title, description and upload label", () => {
@@ -611,7 +590,7 @@ describe("showKnxProjectUploadDialog", () => {
     const element = document.createElement("div");
     const listener = vi.fn();
     element.addEventListener("show-dialog", listener);
-    const params = { hass: createHass(), knx: { projectInfo: null } as unknown as KNX };
+    const params = { knx: { projectInfo: null } as unknown as KNX };
 
     showKnxProjectUploadDialog(element, params);
 

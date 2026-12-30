@@ -161,8 +161,6 @@ const templateEntityIdsByPlatform = (suggestion: EntitySuggestion): Record<strin
 
 @customElement("knx-entities-suggestions")
 export class KNXEntitiesSuggestions extends LitElement {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 
@@ -343,7 +341,6 @@ export class KNXEntitiesSuggestions extends LitElement {
     const hasSuggestions = !!this._suggestionsTask.value?.suggestions.length;
     return html`
       <knx-tabs-subpage-data
-        .hass=${this.hass}
         .narrow=${this.narrow!}
         .route=${this.route!}
         .backPath=${this.backPath}
@@ -978,7 +975,6 @@ export class KNXEntitiesSuggestions extends LitElement {
     return html`
       <knx-area-picker
         data-suggestion-id=${suggestion.id}
-        .hass=${this.hass}
         .projectAreas=${projectAreas}
         .value=${this._area(suggestion, rowState)}
         .disabled=${this._creating || done}
@@ -1199,7 +1195,7 @@ export class KNXEntitiesSuggestions extends LitElement {
 
   private _openProjectUploadDialog() {
     // a finished upload reloads `knx` - the suggestions follow its project info
-    showKnxProjectUploadDialog(this, { hass: this.hass, knx: this.knx });
+    showKnxProjectUploadDialog(this, { knx: this.knx });
   }
 
   static styles = css`

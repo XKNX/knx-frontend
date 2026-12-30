@@ -42,13 +42,7 @@ import { compare } from "compare-versions";
 
 import { apiContext, connectionContext, internationalizationContext } from "@ha/data/context";
 import type { FrontendLocaleData } from "@ha/data/translation";
-import type {
-  HomeAssistant,
-  HomeAssistantApi,
-  HomeAssistantConnection,
-  Route,
-  ToggleButton,
-} from "@ha/types";
+import type { HomeAssistantApi, HomeAssistantConnection, Route, ToggleButton } from "@ha/types";
 import { dptInClasses, dptToString } from "utils/dpt";
 import "../components/knx-icon-overflow-menu";
 import "../components/knx-row-overflow-menu";
@@ -121,8 +115,6 @@ type DevicesFilters = Omit<DeviceTreeFilter, "searchText">;
 
 @customElement("knx-project-view")
 export class KNXProjectView extends LitElement {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
 
   /**
@@ -917,7 +909,6 @@ export class KNXProjectView extends LitElement {
       ? createExposesByGroupAddressMap(this._exposeGroupsCtx.groups)
       : null;
     return html`<knx-tabs-subpage-data
-      .hass=${this.hass}
       .narrow=${this.narrow}
       .route=${this.route}
       .tabs=${[projectTab]}
@@ -932,7 +923,6 @@ export class KNXProjectView extends LitElement {
       ${this._renderDevicesActions(projectData, filters)}
       <div slot="filter-pane">${this._renderDevicesFilters(projectData, filters)}</div>
       <knx-project-devices-view
-        .hass=${this.hass}
         .data=${projectData}
         .lastTelegrams=${this._lastTelegrams}
         .narrow=${this.narrow}

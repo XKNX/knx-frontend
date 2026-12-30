@@ -114,8 +114,6 @@ interface DomainFilterItem {
 
 @customElement("knx-expose-view")
 export class KNXExposeView extends LitElement {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 

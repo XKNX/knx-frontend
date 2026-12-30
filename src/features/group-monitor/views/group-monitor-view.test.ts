@@ -25,7 +25,6 @@ describe("KNXGroupMonitor", () => {
       connectionInfo: { telegram_retention: 10 },
       projectInfo: null,
     } as any;
-    element.hass = { connected: true } as any;
   });
 
   afterEach(() => {
@@ -47,7 +46,7 @@ describe("KNXGroupMonitor", () => {
 
     expect(dialogEvent?.detail).toMatchObject({
       dialogTag: "knx-project-upload-dialog",
-      dialogParams: { hass: element.hass, knx: element.knx },
+      dialogParams: { knx: element.knx },
     });
   });
 

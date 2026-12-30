@@ -8,8 +8,6 @@ import type { HomeAssistant } from "@ha/types";
 import { provideEntityStates } from "../../test/helpers/entity-states";
 import { provideHassContexts } from "../../test/helpers/hass-contexts";
 import type { KNX } from "../types/knx";
-import type { KnxLocalizeKey } from "../localize/localize";
-import { localize } from "../localize/localize";
 import { getListSearch, setListSearch } from "../utils/list-search";
 
 import { getConnectionStatus, KnxDashboard } from "./dashboard";
@@ -33,9 +31,12 @@ const STATUS_TRANSLATIONS: Record<string, Record<string, string>> = {
 };
 const STATUS_PREFIX = "component.knx.config_panel.dashboard.status.";
 
+/** The mock `hass` the contexts of a dashboard are provided from. */
+const hassOf = new WeakMap<KnxDashboard, HomeAssistant>();
+
 const createDashboard = (language = "de", nameByUser = "My KNX gateway") => {
   const view = new KnxDashboard();
-  view.hass = {
+  const hass = {
     language,
     config: { version: "2026.9.0" },
     auth: { data: { hassUrl: "http://localhost:8123" } },
@@ -73,12 +74,11 @@ const createDashboard = (language = "de", nameByUser = "My KNX gateway") => {
               )
             : key,
   } as unknown as HomeAssistant;
+  hassOf.set(view, hass);
   view.knx = {
     config_entry: { entry_id: "entry", state: "loaded" },
     connectionInfo: { connected: true, current_address: "1.1.250" },
     projectInfo: null,
-    localize: (key: KnxLocalizeKey, replace?: Record<string, string>) =>
-      localize(view.hass, key, replace),
   } as unknown as KNX;
   return view;
 };
@@ -92,7 +92,7 @@ const STATES = {
 const connect = (view: KnxDashboard) => {
   const host = document.createElement("div");
   const entityStates = provideEntityStates(host, STATES);
-  provideHassContexts(host, view.hass);
+  provideHassContexts(host, hassOf.get(view)!);
   Reflect.set(view, "enableUpdating", () => undefined);
   host.append(view);
   document.body.append(host);
@@ -151,7 +151,7 @@ describe("dashboard status details", () => {
 
   it("keeps the interface link when the connection sensor is missing", () => {
     const view = createDashboard("en");
-    delete view.hass.entities["sensor.connected_since"];
+    delete hassOf.get(view)!.entities["sensor.connected_since"];
     const host = renderDashboard(view);
     expect(host.querySelector(".status-heading")?.textContent?.trim()).toBe("Shared unavailable");
     expect(statusDetail(host)).toBe("My KNX gateway");
@@ -160,7 +160,7 @@ describe("dashboard status details", () => {
 
   it("shows no connection details before the interface device exists", () => {
     const view = createDashboard("en");
-    view.hass.devices = {};
+    hassOf.get(view)!.devices = {};
     const host = renderDashboard(view);
     expect(host.querySelector(".status-heading")?.textContent?.trim()).toBe("Shared unavailable");
     expect(host.querySelector(".status-detail")).toBeNull();
@@ -201,7 +201,7 @@ describe("dashboard actions", () => {
 
     expect(dialogEvent?.detail).toMatchObject({
       dialogTag: "knx-project-upload-dialog",
-      dialogParams: { hass: view.hass, knx: view.knx },
+      dialogParams: { knx: view.knx },
     });
   });
 });

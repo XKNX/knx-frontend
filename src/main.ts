@@ -114,10 +114,7 @@ class KnxFrontend extends contextMixin(KnxElement) {
           return;
         }
         ev.preventDefault();
-        showKnxSendDialog(this, {
-          hass: this.hass,
-          knx: this.knx,
-        });
+        showKnxSendDialog(this, { knx: this.knx });
       }
     });
 
@@ -203,12 +200,7 @@ class KnxFrontend extends contextMixin(KnxElement) {
     }
 
     return html`
-      <knx-router
-        .hass=${this.hass}
-        .knx=${this.knx}
-        .route=${this.route}
-        .narrow=${this.narrow}
-      ></knx-router>
+      <knx-router .knx=${this.knx} .route=${this.route} .narrow=${this.narrow}></knx-router>
     `;
   }
 

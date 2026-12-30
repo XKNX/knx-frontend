@@ -37,8 +37,6 @@ const logger = new KNXLogger("knx-configure-entity");
 
 @customElement("knx-configure-entity")
 export class KNXConfigureEntity extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
 
   @state()
@@ -124,7 +122,6 @@ export class KNXConfigureEntity extends LitElement {
         <h1 class="card-header">${this._backendLocalize("knx.title")}</h1>
         <knx-form
           .key=${"knx"}
-          .hass=${this.hass}
           .knx=${this.knx}
           .config=${this.config!.knx}
           .schema=${this.schema}
@@ -134,7 +131,7 @@ export class KNXConfigureEntity extends LitElement {
         ></knx-form>
       </ha-card>
       ${renderConfigureEntityCard(
-        this.hass,
+        this.localize,
         this._devices,
         this.config!.entity ?? {},
         this._updateConfig,

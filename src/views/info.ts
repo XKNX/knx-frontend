@@ -11,7 +11,7 @@ import "@ha/components/ha-button";
 import { apiContext, configContext, internationalizationContext } from "@ha/data/context";
 import type { FrontendLocaleData } from "@ha/data/translation";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
-import type { HomeAssistant, HomeAssistantApi, HomeAssistantConfig, Route } from "@ha/types";
+import type { HomeAssistantApi, HomeAssistantConfig, Route } from "@ha/types";
 
 import { removeProjectFile } from "../services/websocket.service";
 
@@ -29,8 +29,6 @@ const logger = new KNXLogger("info");
 
 @customElement("knx-info")
 export class KNXInfo extends LitElement {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @consume({ context: apiContext, subscribe: true })
   private _api!: HomeAssistantApi;
 

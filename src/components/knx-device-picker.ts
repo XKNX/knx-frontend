@@ -39,8 +39,6 @@ type ScorableDevice = ScorableTextItem & Device;
 
 @customElement("knx-device-picker")
 class KnxDevicePicker extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @state()
   @consumeKnxLocalize()
   private localize!: KnxLocalizeFunc;
@@ -135,7 +133,7 @@ class KnxDevicePicker extends LitElement {
   }
 
   protected updated(changedProps: PropertyValues) {
-    if (!this.hass || !this._devices || !this._areas) return;
+    if (!this._devices || !this._areas) return;
     if (!this._init || (changedProps.has("_opened") && this._opened)) {
       this._init = true;
       this._allDevices = this._getDevices(knxDevices(this._devices), this._areas);
@@ -151,7 +149,7 @@ class KnxDevicePicker extends LitElement {
     return html`
       <ha-generic-picker
         .label=${
-          this.label === undefined && this.hass
+          this.label === undefined
             ? this.localize("ui.components.device-picker.device")
             : this.label
         }

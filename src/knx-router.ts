@@ -10,7 +10,7 @@ import { customElement, property, state } from "lit/decorators";
 
 import type { RouterOptions } from "@ha/layouts/hass-router-page";
 import { HassRouterPage } from "@ha/layouts/hass-router-page";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { Route } from "@ha/types";
 import type { PageNavigation } from "@ha/layouts/hass-tabs-subpage";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import type { KNX } from "./types/knx";
@@ -102,8 +102,6 @@ export const knxMainTabs = (hasProject: boolean): KnxPageNavigation[] => [
 
 @customElement("knx-router")
 export class KnxRouter extends HassRouterPage {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
 
   @state()
@@ -236,7 +234,6 @@ export class KnxRouter extends HassRouterPage {
       }
     }
 
-    el.hass = this.hass;
     el.knx = this.knx;
     el.route = this.routeTail;
     el.narrow = this.narrow;
