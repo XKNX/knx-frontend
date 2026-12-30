@@ -2,12 +2,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { nextRender } from "@ha/common/util/render-status";
-import type { KNX } from "../types/knx";
 
 import { createEntity } from "../services/websocket.service";
 import { takeCreatedEntity } from "../utils/created-entity";
 import { exitFlow } from "../utils/navigation";
 import { KNXCreateEntity } from "./entities_create";
+import { mockLocalize } from "../../test/helpers/localize";
 
 vi.mock("@ha/dialogs/generic/show-dialog-box", () => ({ showConfirmationDialog: vi.fn() }));
 vi.mock(import("../services/websocket.service"), async (importOriginal) => ({
@@ -25,7 +25,7 @@ vi.mock("../utils/navigation", () => ({
 // pending and the editor focus after a switch is left to the real page.
 const createEditor = () => {
   const editor = new KNXCreateEntity();
-  editor.knx = { localize: (key: string) => key } as unknown as KNX;
+  mockLocalize(editor);
   return editor;
 };
 

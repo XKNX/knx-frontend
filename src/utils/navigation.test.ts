@@ -5,12 +5,14 @@ import { exitFlow, navigateInFlow, navigateToError } from "./navigation";
 const navigateMock = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
 vi.mock("@ha/common/navigate", () => ({
   navigate: navigateMock,
+  // as in Home Assistant: `navigate()` stamps the entries it pushes with where they came from
+  canGoBack: () => fakeMainWindow.history.state?.from !== undefined,
   updateHistoryState: (patch: Record<string, unknown>) => {
     fakeMainWindow.history.state = { ...fakeMainWindow.history.state, ...patch };
   },
 }));
 
-/** Minimal `mainWindow` stub - jsdom doesn't allow manipulating `history.length`. */
+/** Minimal `mainWindow` stub with a history the tests can set up. */
 const fakeMainWindow = vi.hoisted(() => {
   const target = new EventTarget();
   return {
@@ -19,6 +21,7 @@ const fakeMainWindow = vi.hoisted(() => {
       state: null as {
         dialog?: string;
         root?: boolean;
+        from?: string;
         message?: string;
         retryPath?: string;
       } | null,
@@ -141,7 +144,7 @@ describe("exitFlow", () => {
   });
 
   it("goes back to the page the flow was entered from", async () => {
-    fakeMainWindow.history.length = 3;
+    fakeMainWindow.history.state = { from: "/knx/entities/view" };
     fakeMainWindow.history.back.mockImplementation(goBackToView);
 
     await exitFlow("/knx/entities/view");
@@ -159,9 +162,20 @@ describe("exitFlow", () => {
     expect(navigateMock).toHaveBeenCalledWith("/knx/entities/view", { replace: true });
   });
 
+  it("navigates to the fallback path when the entry before the flow is not a page of the app", async () => {
+    // the flow was opened by URL in a tab that showed another site before: there is
+    // history, but going back would leave Home Assistant
+    fakeMainWindow.history.length = 3;
+    fakeMainWindow.history.state = { root: true };
+
+    await exitFlow("/knx/entities/view");
+
+    expect(fakeMainWindow.history.back).not.toHaveBeenCalled();
+    expect(navigateMock).toHaveBeenCalledWith("/knx/entities/view", { replace: true });
+  });
+
   it("waits for an open dialog to drop its history entry before going back", async () => {
     // a dialog - eg. the unsaved changes confirmation - removes its own entry when closed
-    fakeMainWindow.history.length = 3;
     fakeMainWindow.history.state = { dialog: "dialog-box" };
     fakeMainWindow.history.back.mockImplementation(goBackToView);
 
@@ -172,8 +186,8 @@ describe("exitFlow", () => {
     // still waiting for the dialog - going back now would only close it
     expect(fakeMainWindow.history.back).not.toHaveBeenCalled();
 
-    // the dialog dropped its entry
-    fakeMainWindow.history.state = null;
+    // the dialog dropped its entry - the flow entry is the current one again
+    fakeMainWindow.history.state = { from: "/knx/entities/view" };
     fakeMainWindow.dispatchEvent(new Event("popstate"));
     await exited;
 
@@ -185,7 +199,7 @@ describe("exitFlow", () => {
     // the browser dropped or delayed the traversal - the flow page is still shown when the
     // safety net fires. Resolving then would let a dialog opened next land on top of the flow.
     vi.useFakeTimers();
-    fakeMainWindow.history.length = 3;
+    fakeMainWindow.history.state = { from: "/knx/entities/view" };
     fakeMainWindow.history.back.mockImplementation(() => undefined);
 
     const exited = exitFlow("/knx/entities/view");
@@ -198,7 +212,7 @@ describe("exitFlow", () => {
 
   it("replaces the flow entry when a popstate did not leave the flow page", async () => {
     // a history change that isn't the traversal - the flow is still the current entry
-    fakeMainWindow.history.length = 3;
+    fakeMainWindow.history.state = { from: "/knx/entities/view" };
     fakeMainWindow.history.back.mockImplementation(() => {
       fakeMainWindow.dispatchEvent(new Event("popstate"));
     });

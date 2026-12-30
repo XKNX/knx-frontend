@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
-import type { HomeAssistant } from "@ha/types";
 import { getStorage } from "@ha/common/decorators/storage";
 import { fireEvent } from "@ha/common/dom/fire_event";
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import type { KnxTabsSubpageData } from "../layouts/knx-tabs-subpage-data";
 import type { KNX } from "../types/knx";
 import type {
@@ -15,6 +15,7 @@ import type {
 } from "../types/websocket";
 import { clearListSearches, setListSearch } from "../utils/list-search";
 import { KNXProjectView } from "./project_view";
+import { mockLocalize } from "../../test/helpers/localize";
 
 const groupAddressFixture = (address: string, dpt: GroupAddress["dpt"] = null): GroupAddress => ({
   name: `GA ${address}`,
@@ -63,8 +64,8 @@ const drawDevices = () => {
     ...deviceFixture("1.1.1", groupAddressFixture("1/2/3", { main: 1, sub: 1 })),
   };
   const view = new KNXProjectView();
-  view.hass = { localize: (key: string) => key, language: "en" } as HomeAssistant;
-  view.knx = { projectInfo: project.info, localize: (key: string) => key, dptMetadata: {} } as KNX;
+  mockLocalize(view);
+  view.knx = { projectInfo: project.info, dptMetadata: {} } as KNX;
   view.route = { prefix: "/knx", path: "/project" };
   view.narrow = false;
   Reflect.set(view, "_projectData", project);
@@ -78,6 +79,7 @@ const drawDevices = () => {
 
 afterEach(() => {
   delete (window.parent as { customPanel?: HTMLElement }).customPanel;
+  document.body.replaceChildren();
 });
 
 describe("KNXProjectView", () => {
@@ -173,8 +175,8 @@ describe("KNXProjectView", () => {
 
   it("opens the automation editor from a group-address action", () => {
     const element = new KNXProjectView();
-    element.hass = { localize: vi.fn((key) => key) } as any;
-    element.knx = { localize: vi.fn((key) => key) } as any;
+    mockLocalize(element);
+    element.knx = {} as any;
     const groupAddress: GroupAddress = {
       name: "Ceiling Light",
       identifier: "ga-1",
@@ -210,9 +212,9 @@ describe("KNXProjectView", () => {
   describe("narrow layout", () => {
     const columnsFor = (narrow: boolean) => {
       const element = new KNXProjectView();
-      element.hass = { localize: (key: string) => key } as HomeAssistant;
-      element.knx = { localize: (key: string) => key } as KNX;
-      return { element, columns: element["_columns"](narrow, "en") };
+      const localize = mockLocalize(element);
+      element.knx = {} as KNX;
+      return { element, columns: element["_columns"](narrow, localize) };
     };
     const defaultColumns = (narrow: boolean) =>
       Object.entries(columnsFor(narrow).columns)
@@ -331,8 +333,9 @@ describe("KNXProjectView", () => {
     const menuItems = (communicationObjects: Record<string, CommunicationObject>) => {
       const element = new KNXProjectView();
       const callService = vi.fn();
-      element.hass = { localize: vi.fn((key) => key), callService } as any;
-      element.knx = { localize: vi.fn((key) => key) } as any;
+      mockLocalize(element);
+      connectToHassContexts(element, { callService });
+      element.knx = {} as any;
       Reflect.set(element, "_projectData", {
         info: { name: "Test", last_modified: "", tool_version: "", xknxproject_version: "3.9.0" },
         group_addresses: { "ga-1": groupAddress },
@@ -452,8 +455,8 @@ describe("KNXProjectView stored search and filters", () => {
   /** Opens the page like a new visit, rendered without connecting it to a backend. */
   const openView = (projectData = project, narrow = false) => {
     const view = new KNXProjectView();
-    view.hass = { localize: (key: string) => key, language: "en" } as HomeAssistant;
-    view.knx = { projectInfo: info, localize: (key: string) => key, dptMetadata: {} } as KNX;
+    mockLocalize(view);
+    view.knx = { projectInfo: info, dptMetadata: {} } as KNX;
     view.route = { prefix: "/knx", path: "/project" };
     view.narrow = narrow;
     // the first update enables HA's storage setter

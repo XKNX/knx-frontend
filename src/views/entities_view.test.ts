@@ -7,6 +7,7 @@ import { fireEvent } from "@ha/common/dom/fire_event";
 import type { Api } from "@ha/components/data-table/sort-filter-worker";
 import "@ha/components/data-table/sort-filter-worker";
 
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
 import type { KNX } from "../types/knx";
 import { setCreatedEntity, takeCreatedEntity } from "../utils/created-entity";
@@ -143,14 +144,14 @@ describe("KNXEntitiesView filters and search", () => {
   /** Opens the list like a new visit, rendered without connecting it to a backend. */
   const openView = (rows = listed) => {
     const view = new KNXEntitiesView();
-    Reflect.set(view, "_createdEntityId", takeCreatedEntity());
-    view.hass = {
+    // the registries come from contexts - connecting also takes over the created entity
+    const registries = {
       ...createMockHass(),
-      states: {},
       areas: { kitchen: { name: "Kitchen" }, office: { name: "Office" } },
       devices: { "dev-1": { name: "Device 1" }, "dev-2": { name: "Device 2" } },
     } as any;
-    view.knx = { localize: (key: string) => key } as KNX;
+    const contexts = connectToHassContexts(view, registries);
+    view.knx = {} as KNX;
     view.narrow = false;
     view.route = { prefix: "/knx/entities", path: "/view" };
     Reflect.set(view, "_entitiesByGroupCtx", { groups: {} });
@@ -158,7 +159,7 @@ describe("KNXEntitiesView filters and search", () => {
     Reflect.set(view, "_knx_entities", rows);
     // the first update enables HA's storage setter
     Reflect.set(view, "__initialized", true);
-    view["willUpdate"](new Map([["hass", undefined]]));
+    view["willUpdate"](new Map());
 
     const host = document.createElement("div");
     const update = () => render(view["render"](), host, { host: view });
@@ -166,6 +167,21 @@ describe("KNXEntitiesView filters and search", () => {
     const table = host.querySelector("hass-tabs-subpage-data-table")!;
     return {
       table,
+      rows: () => {
+        update();
+        return table.data;
+      },
+      areaFilter: () => {
+        update();
+        return host.querySelector<HTMLElement & { data: unknown }>('[data-filter="area"]')!.data;
+      },
+      domainFilter: () => {
+        update();
+        return host.querySelector<HTMLElement & { data: unknown }>('[data-filter="domain"]')!.data;
+      },
+      /** Replaces registries like Home Assistant does on a registry update. */
+      setRegistries: (changed: Record<string, unknown>) =>
+        contexts.set({ ...registries, ...changed }),
       shown: () => {
         update();
         return table.data.map((row) => row.entity_id);
@@ -192,6 +208,42 @@ describe("KNXEntitiesView filters and search", () => {
     session.setValue(FILTERS_KEY, undefined);
     clearListSearches();
     window.history.replaceState(null, "", "/knx/entities/view");
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  // Protects the memoized row and filter builders: they take the registries as arguments, so
+  // a renamed area or device shows up without anything else changing.
+  it("rebuilds rows and filter items when a registry is replaced", () => {
+    const { rows, areaFilter, setRegistries } = openView();
+    expect(rows()[0]).toMatchObject({ area_name: "Kitchen", device_name: "Device 1" });
+
+    setRegistries({ areas: { kitchen: { name: "Cuisine" }, office: { name: "Office" } } });
+    expect(rows()[0]).toMatchObject({ area_name: "Cuisine", device_name: "Device 1" });
+    expect(areaFilter()).toEqual([
+      { id: "kitchen", name: "Cuisine" },
+      { id: "office", name: "Office" },
+    ]);
+
+    setRegistries({ devices: { "dev-1": { name: "Actuator" } } });
+    expect(rows().map((row) => row.device_name)).toEqual(["Actuator", "", ""]);
+  });
+
+  // Protects the domain names: the builders take Home Assistant's localize as an argument, so
+  // the rows and the domain filter are rebuilt when the language is changed.
+  it("names the domains again when localize is replaced", () => {
+    const { rows, domainFilter, setRegistries } = openView();
+    // no title loaded - the domain itself
+    expect(rows().map((row) => row.domain)).toEqual(["light", "switch", "light"]);
+
+    setRegistries({ localize: (key: string) => (key === "component.light.title" ? "Licht" : "") });
+    expect(rows().map((row) => row.domain)).toEqual(["Licht", "switch", "Licht"]);
+    expect(domainFilter()).toEqual([
+      { id: "light", name: "Licht" },
+      { id: "switch", name: "switch" },
+    ]);
   });
 
   it("restores filters and search when the list is opened again", () => {

@@ -11,17 +11,20 @@ import memoizeOne from "memoize-one";
 import "@ha/components/ha-generic-picker";
 import type { HaGenericPicker } from "@ha/components/ha-generic-picker";
 
+import { consume } from "@ha/common/decorators/consume";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import type { ScorableTextItem } from "@ha/common/string/filter/sequence-matching";
 import { stringCompare } from "@ha/common/string/compare";
 
 import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
-import type { AreaRegistryEntry } from "@ha/data/area/area_registry";
+import { areasContext, devicesContext, internationalizationContext } from "@ha/data/context";
 import type { DeviceRegistryEntry } from "@ha/data/device/device_registry";
 
 import type { PickerComboBoxItem } from "@ha/components/ha-picker-combo-box";
 import { showKnxDeviceCreateDialog } from "../dialogs/show-knx-device-create-dialog";
 import { knxDevices, getKnxDeviceIdentifier } from "../utils/device";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const SEARCH_KEYS = [
   { name: "primary", weight: 2 },
@@ -36,7 +39,9 @@ type ScorableDevice = ScorableTextItem & Device;
 
 @customElement("knx-device-picker")
 class KnxDevicePicker extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property() public label?: string;
 
@@ -45,6 +50,24 @@ class KnxDevicePicker extends LitElement {
   @property() public value?: string;
 
   @state() private _opened?: boolean;
+
+  // sorts the device list, which is built when the picker opens
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale.language,
+  })
+  private _localeLanguage!: string;
+
+  // The device list is built from these when the picker opens. `@state()` only for the first
+  // list: it is built once both contexts have answered.
+  @state()
+  @consume({ context: devicesContext, subscribe: true })
+  private _devices?: HomeAssistant["devices"];
+
+  @state()
+  @consume({ context: areasContext, subscribe: true })
+  private _areas?: HomeAssistant["areas"];
 
   @query("ha-generic-picker", true) public picker!: HaGenericPicker;
 
@@ -56,19 +79,16 @@ class KnxDevicePicker extends LitElement {
   private _allDevices: ScorableDevice[] = [];
 
   private _getDevices = memoizeOne(
-    (
-      devices: DeviceRegistryEntry[],
-      areas: Record<string, AreaRegistryEntry>,
-    ): ScorableDevice[] => {
+    (devices: DeviceRegistryEntry[], areas: HomeAssistant["areas"] = {}): ScorableDevice[] => {
       const outputDevices = devices.map((device) => {
         const name =
           device.name_by_user ??
           device.name ??
-          this.hass.localize("ui.components.device-picker.unnamed_device");
+          this.localize("ui.components.device-picker.unnamed_device");
         const areaName =
           device.area_id && areas[device.area_id]
             ? areas[device.area_id].name
-            : this.hass.localize("ui.components.device-picker.no_area");
+            : this.localize("ui.components.device-picker.no_area");
         return {
           id: device.id,
           identifier: getKnxDeviceIdentifier(device),
@@ -79,7 +99,7 @@ class KnxDevicePicker extends LitElement {
       });
 
       const sortedDevices = outputDevices.sort((a, b) =>
-        stringCompare(a.primary || "", b.primary || "", this.hass.locale.language),
+        stringCompare(a.primary || "", b.primary || "", this._localeLanguage),
       );
 
       return [
@@ -95,9 +115,9 @@ class KnxDevicePicker extends LitElement {
   );
 
   private async _addDevice(device: DeviceRegistryEntry) {
-    const knxDevicesList = knxDevices(this.hass);
+    const knxDevicesList = knxDevices(this._devices ?? {});
     const deviceEntries = [...knxDevicesList, device];
-    this._allDevices = this._getDevices(deviceEntries, this.hass.areas);
+    this._allDevices = this._getDevices(deviceEntries, this._areas);
     await this.updateComplete;
     await this.picker.updateComplete;
   }
@@ -113,9 +133,10 @@ class KnxDevicePicker extends LitElement {
   }
 
   protected updated(changedProps: PropertyValues) {
-    if ((!this._init && this.hass) || (this._init && changedProps.has("_opened") && this._opened)) {
+    if (!this._devices || !this._areas) return;
+    if (!this._init || (changedProps.has("_opened") && this._opened)) {
       this._init = true;
-      this._allDevices = this._getDevices(knxDevices(this.hass), this.hass.areas);
+      this._allDevices = this._getDevices(knxDevices(this._devices), this._areas);
       const deviceId = this.value
         ? this._allDevices.find((d) => d.identifier === this.value)?.id
         : undefined;
@@ -128,11 +149,11 @@ class KnxDevicePicker extends LitElement {
     return html`
       <ha-generic-picker
         .label=${
-          this.label === undefined && this.hass
-            ? this.hass.localize("ui.components.device-picker.device")
+          this.label === undefined
+            ? this.localize("ui.components.device-picker.device")
             : this.label
         }
-        .emptyLabel=${this.hass.localize("ui.components.device-picker.no_devices")}
+        .emptyLabel=${this.localize("ui.components.device-picker.no_devices")}
         .notFoundLabel=${this._notFoundLabel}
         .helper=${this.helper}
         .value=${this._deviceId}
@@ -146,13 +167,13 @@ class KnxDevicePicker extends LitElement {
   }
 
   private _notFoundLabel = (term: string) =>
-    this.hass.localize("ui.components.device-picker.no_match", { term });
+    this.localize("ui.components.device-picker.no_match", { term });
 
   private _getPickerItems = () => this._allDevices;
 
   private _valueRenderer = (deviceId: string) => {
     const device = this._allDevices.find((d) => d.id === deviceId);
-    return html`${device?.primary || this.hass.localize("ui.components.device-picker.unknown")}`;
+    return html`${device?.primary || this.localize("ui.components.device-picker.unknown")}`;
   };
 
   private _openedChanged(ev: ValueChangedEvent<boolean>) {

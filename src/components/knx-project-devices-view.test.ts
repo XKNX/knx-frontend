@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
 
-import type { HomeAssistant } from "@ha/types";
-import type { KNX } from "../types/knx";
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
+import { mockLocalize } from "../../test/helpers/localize";
 import type { CommunicationObject, GroupAddress, KNXProject } from "../types/websocket";
 import { KNXProjectDevicesView } from "./knx-project-devices-view";
 
@@ -50,8 +50,8 @@ const groupAddress: GroupAddress = {
 const drawGroupAddress = (communicationObjects: Record<string, CommunicationObject>) => {
   const view = new KNXProjectDevicesView();
   const callService = vi.fn();
-  view.hass = { localize: (key: string) => key, callService } as unknown as HomeAssistant;
-  view.knx = { localize: (key: string) => key } as unknown as KNX;
+  mockLocalize(view);
+  connectToHassContexts(view, { callService });
   view.data = {
     info: { name: "Test", last_modified: "", tool_version: "", xknxproject_version: "3.9.0" },
     group_addresses: { "ga-1": groupAddress },
@@ -69,6 +69,10 @@ const drawGroupAddress = (communicationObjects: Record<string, CommunicationObje
 };
 
 describe("KNXProjectDevicesView read button", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
   it("sends a read request when any linked object has the read flag set", () => {
     const { button, callService } = drawGroupAddress({
       "co-1": comObject(false),

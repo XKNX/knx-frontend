@@ -9,7 +9,7 @@ export interface LocationChangedEvent {
   detail?: { route: Route; force?: boolean };
 }
 
-/** A key under KNX's own translations, which is what `hass.localize` accepts. */
+/** A key under KNX's own translations, which is what Home Assistant's `localize` accepts. */
 export type KnxTranslationKey = `component.${string}`;
 
 export interface KnxPageNavigation extends PageNavigation {

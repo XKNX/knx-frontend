@@ -7,12 +7,12 @@ import { fullEntitiesContext } from "@ha/data/context";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { LazyContextProvider } from "@ha/state/lazy-context-provider";
 
+import { provideEntityStates } from "../../test/helpers/entity-states";
+import { provideHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { exposeGroupsContext } from "../data/knx-expose-groups-context";
 import en from "../localize/languages/en.json";
-import { localize } from "../localize/localize";
-import type { KNX } from "../types/knx";
 
 import type { EntityRow } from "./expose_view";
 import { KNXExposeView } from "./expose_view";
@@ -68,19 +68,17 @@ const createHass = (overrides: Record<string, unknown> = {}) =>
   ({
     ...createMockHass(),
     config: { state: "RUNNING" },
-    states,
     devices: {},
     areas: {},
     ...overrides,
   }) as any;
 
-const openView = async ({ narrow = false, hass = createHass() } = {}) => {
+const openView = async ({ narrow = false, hass = createHass(), statesLoaded = true } = {}) => {
   const host = new ContextHost();
   host.registry.setConnection({} as Connection);
+  const entityStates = provideEntityStates(host, statesLoaded ? states : undefined);
+  const hassContexts = provideHassContexts(host, hass);
   const view = new KNXExposeView();
-  view.hass = hass;
-  // the real localize: hass has none of the texts, like an older Home Assistant
-  view.knx = { localize: (key, replace) => localize(hass, key, replace) } as KNX;
   view.narrow = narrow;
   view.route = { prefix: "/knx/expose", path: "/view" };
   host.append(view);
@@ -95,7 +93,7 @@ const openView = async ({ narrow = false, hass = createHass() } = {}) => {
     render(table().columns[column].template(row(entityId)), container);
     return container;
   };
-  return { host, view, row, cell };
+  return { host, view, entityStates, hassContexts, row, cell };
 };
 
 const openLoadedView = async (options?: Parameters<typeof openView>[0]) => {
@@ -154,13 +152,12 @@ describe("KNXExposeView missing entity", () => {
   });
 
   it("clears the warning when the entity gets a state or a registry entry", async () => {
-    const { host, view, row } = await openLoadedView();
-    const entityState = { entity_id: "light.gone", state: "on", attributes: {} };
-    view.hass = createHass({ states: { ...states, "light.gone": entityState } });
+    const { host, view, entityStates, row } = await openLoadedView();
+    entityStates.set({ ...states, "light.gone": { state: "on" } });
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(false);
 
-    view.hass = createHass();
+    entityStates.set(states);
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(true);
 
@@ -169,15 +166,27 @@ describe("KNXExposeView missing entity", () => {
     expect(row("light.gone").missing).toBe(false);
   });
 
+  it("waits for the entity states", async () => {
+    const { host, view, entityStates, row } = await openView({ statesLoaded: false });
+    host.setRegistry(registry);
+    host.groups.setValue(exposeGroups("light.gone"));
+    await view.updateComplete;
+    expect(row("light.gone").missing).toBe(false);
+
+    entityStates.set(states);
+    await view.updateComplete;
+    expect(row("light.gone").missing).toBe(true);
+  });
+
   it("waits for the entity registry and the start of Home Assistant", async () => {
-    const { host, view, row } = await openView({
+    const { host, view, hassContexts, row } = await openView({
       hass: createHass({ config: { state: "STARTING" } }),
     });
     host.groups.setValue(exposeGroups("light.gone"));
     await view.updateComplete;
     expect(row("light.gone")).toMatchObject({ missing: false, friendly_name: "light.gone" });
 
-    view.hass = createHass();
+    hassContexts.set(createHass());
     await view.updateComplete;
     expect(row("light.gone").missing).toBe(false); // registry not loaded
 

@@ -21,6 +21,10 @@ describe("isMissingEntity", () => {
     expect(isMissingEntity("light.registered", undefined, registry, "RUNNING")).toBe(false);
   });
 
+  it("reports nothing before the states are loaded", () => {
+    expect(isMissingEntity("light.gone", null, registry, "RUNNING")).toBe(false);
+  });
+
   it("reports nothing before the registry is loaded", () => {
     expect(isMissingEntity("light.gone", undefined, undefined, "RUNNING")).toBe(false);
   });

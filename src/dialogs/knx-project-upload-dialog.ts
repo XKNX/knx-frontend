@@ -16,25 +16,28 @@ import "@ha/components/item/ha-list-item-value";
 import "@ha/components/list/ha-list-base";
 
 import { STRINGS_SEPARATOR_DOT } from "@ha/common/const";
+import { consume } from "@ha/common/decorators/consume";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { formatDateTime } from "@ha/common/datetime/format_date_time";
 import { relativeTime } from "@ha/common/datetime/relative_time";
 import { DialogMixin } from "@ha/dialogs/dialog-mixin";
+import { apiContext, configContext, internationalizationContext } from "@ha/data/context";
 import { uploadFile } from "@ha/data/file_upload";
 import type { StringSelector } from "@ha/data/selector";
 import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
 import type { FrontendLocaleData } from "@ha/data/translation";
 import type { HassConfig } from "home-assistant-js-websocket";
-import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
+import type { HomeAssistantApi, ValueChangedEvent } from "@ha/types";
 
 import { processProjectFile } from "../services/websocket.service";
 import type { KNX } from "../types/knx";
 import type { KNXProjectInfo } from "../types/websocket";
 import { errorMessage } from "../utils/error";
 import { parseProjectLastModified } from "../utils/project-info";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 export interface KnxProjectUploadDialogParams {
-  hass: HomeAssistant;
   knx: KNX;
 }
 
@@ -52,21 +55,30 @@ interface CurrentProjectView {
 
 @customElement("knx-project-upload-dialog")
 export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogParams>(LitElement) {
-  @state() public hass!: HomeAssistant;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale,
+  })
+  private _locale!: FrontendLocaleData;
+
+  @state()
+  @consume({ context: configContext, subscribe: true, transform: ({ config }) => config })
+  private _hassConfig!: HassConfig;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @state() private _projectPassword?: string;
 
   @state() private _uploading = false;
 
   @state() private _projectFile?: File;
-
-  public connectedCallback() {
-    super.connectedCallback();
-
-    if (this.params) {
-      this.hass = this.params.hass;
-    }
-  }
 
   // Keep the dialog open while uploading, also when closed programmatically
   // (e.g. on browser back navigation); the dialog manager keeps it on its stack.
@@ -78,7 +90,7 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
   }
 
   private _backendLocalize = (key: string, replace?: Record<string, string>) =>
-    this.params!.knx.localize(`component.knx.config_panel.dialogs.project_upload.${key}`, replace);
+    this.localize(`component.knx.config_panel.dialogs.project_upload.${key}`, replace);
 
   protected render() {
     if (!this.params) {
@@ -93,7 +105,7 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
       >
         <ha-icon-button
           slot="headerNavigationIcon"
-          .label=${this.params!.knx.localize("ui.common.close")}
+          .label=${this.localize("ui.common.close")}
           .path=${mdiClose}
           .disabled=${this._uploading}
           @click=${this.closeDialog}
@@ -117,7 +129,7 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
           ></ha-file-upload>
           <ha-selector-text
             .value=${this._projectPassword || ""}
-            .label=${this.params!.knx.localize("ui.login-form.password")}
+            .label=${this.localize("ui.login-form.password")}
             .selector=${PASSWORD_SELECTOR}
             .required=${false}
             .disabled=${this._uploading}
@@ -131,7 +143,7 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
             @click=${this._uploadFile}
             .disabled=${this._uploading || !this._projectFile}
           >
-            ${this.params!.knx.localize("ui.common.submit")}
+            ${this.localize("ui.common.submit")}
           </ha-button>
           <ha-button
             slot="secondaryAction"
@@ -139,7 +151,7 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
             @click=${this.closeDialog}
             .disabled=${this._uploading}
           >
-            ${this.params!.knx.localize("ui.common.cancel")}
+            ${this.localize("ui.common.cancel")}
           </ha-button></ha-dialog-footer
         >
       </ha-dialog>
@@ -161,7 +173,7 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
   private _currentProjectView = memoizeOne(
     (
       projectInfo: KNXProjectInfo,
-      _localize: HomeAssistant["localize"],
+      _localize: unknown,
       locale: FrontendLocaleData,
       config: HassConfig,
     ): CurrentProjectView => {
@@ -208,9 +220,9 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
     }
     const view = this._currentProjectView(
       projectInfo,
-      this.hass.localize,
-      this.hass.locale,
-      this.hass.config,
+      this.localize,
+      this._locale,
+      this._hassConfig,
     );
 
     return html`
@@ -249,13 +261,13 @@ export class KnxProjectUploadDialog extends DialogMixin<KnxProjectUploadDialogPa
 
     this._uploading = true;
     try {
-      const projectFileId = await uploadFile(this.hass.fetchWithAuth, this.hass.localize, file);
-      await processProjectFile(this.hass, projectFileId, password);
+      const projectFileId = await uploadFile(this._api.fetchWithAuth, this.localize.optional, file);
+      await processProjectFile(this._api, projectFileId, password);
     } catch (err: unknown) {
       this._uploading = false;
       showAlertDialog(this, {
-        title: this.params!.knx.localize("ui.components.selectors.file.upload_failed"),
-        text: errorMessage(err) ?? this.params!.knx.localize("ui.common.unknown_error"),
+        title: this.localize("ui.components.selectors.file.upload_failed"),
+        text: errorMessage(err) ?? this.localize("ui.common.unknown_error"),
       });
       return;
     }

@@ -49,11 +49,11 @@ export class KnxTabsSubpageDataFilterPane extends LitElement {
 
   @state()
   @consumeKnxLocalize()
-  private _localize!: KnxLocalizeFunc;
+  private localize!: KnxLocalizeFunc;
 
   /** Renders the same filter/action slots inline or in a dialog with a result-count footer. */
   protected render() {
-    const label = this.label ?? this._localize("ui.components.subpage-data-table.filters");
+    const label = this.label ?? this.localize("ui.components.subpage-data-table.filters");
 
     if (this.narrow) {
       return html`<ha-adaptive-dialog open flexcontent .headerTitle=${label} @closed=${this._close}>
@@ -64,8 +64,8 @@ export class KnxTabsSubpageDataFilterPane extends LitElement {
           <ha-button slot="primaryAction" data-dialog="close">
             ${
               this.resultCount === undefined
-                ? this._localize("ui.common.close")
-                : this._localize("ui.components.subpage-data-table.show_results", {
+                ? this.localize("ui.common.close")
+                : this.localize("ui.components.subpage-data-table.show_results", {
                     number: this.resultCount,
                   })
             }
@@ -100,7 +100,7 @@ export class KnxTabsSubpageDataFilterPane extends LitElement {
           slot=${ifDefined(slot)}
           .path=${mdiFilterVariantRemove}
           .disabled=${this.disabled}
-          .label=${this._localize("ui.components.subpage-data-table.clear_filter")}
+          .label=${this.localize("ui.components.subpage-data-table.clear_filter")}
           @click=${this._clear}
         ></ha-icon-button>`
       : nothing;

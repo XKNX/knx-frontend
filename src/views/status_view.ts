@@ -1,14 +1,15 @@
 import type { CSSResultGroup } from "lit";
 import { css, LitElement } from "lit";
-import { property } from "lit/decorators";
+import { property, state } from "lit/decorators";
 
 import "@ha/components/ha-button";
 import { goBack, navigate } from "@ha/common/navigate";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { Route } from "@ha/types";
 
 import "../components/knx-status-page";
 import { BASE_URL } from "../knx-router";
-import type { KNX } from "../types/knx";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 /**
  * Base of the panel's full-page status views (not found, error).
@@ -18,9 +19,9 @@ import type { KNX } from "../types/knx";
  * actions the status pages share: a step back and the panel dashboard.
  */
 export abstract class KnxStatusView extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
-  @property({ attribute: false }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  protected localize!: KnxLocalizeFunc;
 
   @property({ type: Boolean }) public narrow = false;
 

@@ -121,7 +121,7 @@ describe("GroupMonitorController - cache persistence", () => {
         ],
       } as any);
 
-      await controller.setup({} as any, null);
+      await controller.setup({} as any, {} as any, null);
       await flush();
 
       expect(controller.telegrams.map((r) => r.sourceAddress).sort()).toEqual([
@@ -150,7 +150,7 @@ describe("GroupMonitorController - cache persistence", () => {
         ],
       } as any);
 
-      const setupDone = controller.setup({} as any, null);
+      const setupDone = controller.setup({} as any, {} as any, null);
       await flush();
       // The backend answered, the rows are shown, nothing is written yet.
       expect(controller.telegrams).toHaveLength(2);
@@ -168,7 +168,7 @@ describe("GroupMonitorController - cache persistence", () => {
         project_loaded: true,
         recent_telegrams: [],
       } as any);
-      await controller.setup({} as any, null);
+      await controller.setup({} as any, {} as any, null);
       await flush();
       expect(idbMock.reads).toBe(1);
 
@@ -187,7 +187,7 @@ describe("GroupMonitorController - cache persistence", () => {
         recent_telegrams: [],
       } as any);
 
-      await controller.setup({} as any, null);
+      await controller.setup({} as any, {} as any, null);
 
       expect(covered()).toEqual([
         [100, 200],
@@ -202,7 +202,7 @@ describe("GroupMonitorController - cache persistence", () => {
         recent_telegrams: [],
       } as any);
 
-      await controller.setup({} as any, null);
+      await controller.setup({} as any, {} as any, null);
 
       expect(covered()).toEqual([]);
     });
@@ -405,7 +405,7 @@ describe("GroupMonitorController - cache persistence", () => {
           makeTelegram({ timestamp: "2024-01-01T12:00:00.000Z", source: "2.2.2" }),
         ],
       } as any);
-      await controller.setup({} as any, null);
+      await controller.setup({} as any, {} as any, null);
       vi.mocked(getGroupMonitorInfo).mockClear();
 
       const service = (controller as any)._connectionService;
@@ -493,7 +493,7 @@ describe("GroupMonitorController - cache persistence", () => {
         project_loaded: true,
         recent_telegrams: [],
       } as any);
-      await reloaded.setup({} as any, null);
+      await reloaded.setup({} as any, {} as any, null);
       vi.mocked(queryTelegrams).mockClear();
 
       await reloaded.applyTimeRangeFilter({} as any, START, END, null);

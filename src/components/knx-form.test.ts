@@ -68,8 +68,7 @@ const SCHEMA: SelectorSchema[] = [
 
 const createForm = (config: Record<string, unknown>) => {
   const form = new KnxForm();
-  form.hass = { localize: (key: string) => key } as any;
-  form.knx = { dptMetadata: {}, localize: (key: string) => key } as any;
+  form.knx = { dptMetadata: {} } as any;
   form.backendLocalize = (key: string) => key;
   form.schema = SCHEMA;
   form.config = config;

@@ -3,17 +3,17 @@ import { mdiDotsVertical } from "@mdi/js";
 import type { TemplateResult } from "lit";
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators";
-import { consumeLocalize } from "@ha/common/decorators/consume-context-entry";
 import type { HASSDomCurrentTargetEvent } from "@ha/common/dom/fire_event";
 import { fireEvent } from "@ha/common/dom/fire_event";
 import { stopPropagation } from "@ha/common/dom/stop_propagation";
-import type { LocalizeFunc } from "@ha/common/translations/localize";
 import { haStyle } from "@ha/resources/styles";
 import "@ha/components/ha-dropdown";
 import "@ha/components/ha-dropdown-item";
 import "@ha/components/ha-icon-button";
 import "@ha/components/ha-svg-icon";
 import "@ha/components/ha-tooltip";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 export interface IconOverflowMenuItem {
   [key: string]: any;
@@ -45,8 +45,8 @@ export const iconMenuColumnWidth = (buttons: number): string => `${buttons * 48 
 @customElement("knx-icon-overflow-menu")
 export class KnxIconOverflowMenu extends LitElement {
   @state()
-  @consumeLocalize()
-  private _localize!: LocalizeFunc;
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ type: Array }) public items: IconOverflowMenuItem[] = [];
 
@@ -66,7 +66,7 @@ export class KnxIconOverflowMenu extends LitElement {
     }
     if (this.narrow && this.shared) {
       return html`<ha-icon-button
-        .label=${this.label ?? this._localize("ui.common.overflow_menu")}
+        .label=${this.label ?? this.localize("ui.common.overflow_menu")}
         .path=${mdiDotsVertical}
         @click=${this._toggleSharedMenu}
       ></ha-icon-button>`;
@@ -77,7 +77,7 @@ export class KnxIconOverflowMenu extends LitElement {
           ? html` <!-- Collapsed representation for small screens -->
               <ha-dropdown @wa-show=${this._handleIconOverflowMenuOpened} @click=${stopPropagation}>
                 <ha-icon-button
-                  .label=${this.label ?? this._localize("ui.common.overflow_menu")}
+                  .label=${this.label ?? this.localize("ui.common.overflow_menu")}
                   .path=${mdiDotsVertical}
                   slot="trigger"
                 ></ha-icon-button>

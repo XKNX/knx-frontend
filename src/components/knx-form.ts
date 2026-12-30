@@ -10,7 +10,9 @@ import "@ha/components/ha-expansion-panel";
 import "@ha/components/ha-selector/ha-selector";
 
 import { fireEvent } from "@ha/common/dom/fire_event";
-import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistantApi, ValueChangedEvent } from "@ha/types";
 import type { ControlSelectOption } from "@ha/components/ha-control-select";
 import { resolveSelectorContext } from "@ha/data/selector";
 
@@ -47,7 +49,8 @@ const pathAdd = (basePath: string | typeof ROOT_PATH, path: string) => {
 
 @customElement("knx-form")
 export class KnxForm extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
 
@@ -66,7 +69,7 @@ export class KnxForm extends LitElement {
     task: async ([hasAreaItem]): Promise<ProjectArea[]> => {
       if (!hasAreaItem) return [];
       try {
-        return await getSuggestedAreas(this.hass);
+        return await getSuggestedAreas(this._api);
       } catch (err) {
         logger.debug("no suggested areas", err);
         return [];
@@ -198,7 +201,6 @@ export class KnxForm extends LitElement {
       case "knx_group_address":
         return html`
           <knx-group-address-selector
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${selectorPath}
             .required=${selector.required}
@@ -215,7 +217,6 @@ export class KnxForm extends LitElement {
         const gaPath = selector.ga_path ? pathAdd(path, selector.ga_path) : undefined;
         return html`
           <knx-payload-selector
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${selectorPath}
             .gaKey=${gaPath}
@@ -233,7 +234,6 @@ export class KnxForm extends LitElement {
         const optionsGaPath = pathAdd(path, selector.ga_path);
         return html`
           <knx-select-options-list
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${selectorPath}
             .gaKey=${optionsGaPath}
@@ -275,8 +275,6 @@ export class KnxForm extends LitElement {
               // the picker marks a value it doesn't list as unknown - and doesn't check again
               this._projectAreasTask.value
                 ? html` <knx-area-picker
-                    .hass=${this.hass}
-                    .knx=${this.knx}
                     .key=${selectorPath}
                     .projectAreas=${this._projectAreasTask.value}
                     .value=${getNestedValue(this.config!, selectorPath)}
@@ -291,7 +289,6 @@ export class KnxForm extends LitElement {
       case "ha_selector":
         return html`
           <knx-selector-row
-            .hass=${this.hass}
             .key=${selectorPath}
             .selector=${selector}
             .value=${getNestedValue(this.config!, selectorPath)}

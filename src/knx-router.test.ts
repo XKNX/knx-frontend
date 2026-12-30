@@ -3,10 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import "./knx-router";
 import type { KnxRouter } from "./knx-router";
 import type { KnxStatusPage } from "./components/knx-status-page";
-import type { KnxLocalizeKey } from "./localize/localize";
-import { localize } from "./localize/localize";
-import type { KNX } from "./types/knx";
 import type { KnxStatusView } from "./views/status_view";
+import { provideLocalize } from "../test/helpers/localize";
 import "./views/entities_router";
 import "./views/expose_router";
 
@@ -19,17 +17,17 @@ vi.mock("@ha/components/ha-button", () => ({}));
 vi.mock("@ha/components/ha-icon-button", () => ({}));
 vi.mock("@ha/layouts/hass-subpage", () => ({}));
 
+// knx-status-page takes `localize` from context
+provideLocalize(document.body, (key) => (key === "panel.notfound" ? "Page not found" : key));
+
+/** The consumed field builds the panel's `localize` from the context value. */
+const consumeLocalize = (router: KnxRouter, localize: (key: string) => string) =>
+  Reflect.set(router, "localize", { localize });
+
 const routerAt = (tag: string, prefix: string, path: string) => {
   const router = document.createElement(tag) as KnxRouter;
   router.route = { prefix, path };
-  router.hass = {
-    localize: (key: string) => (key === "panel.notfound" ? "Page not found" : ""),
-  } as any;
-  // Like the panel's `knx.localize`, resolve against the current hass.
-  router.knx = {
-    localize: (key: KnxLocalizeKey, replace?: Record<string, any>) =>
-      localize(router.hass, key, replace),
-  } as unknown as KNX;
+  consumeLocalize(router, (key) => (key === "panel.notfound" ? "Page not found" : ""));
   return router;
 };
 
@@ -88,8 +86,9 @@ describe("KnxRouter", () => {
 
   it("uses the translated tab title for a known page", () => {
     const router = routerAt("knx-router", "/knx", "/info");
-    router.hass.localize = (key: string) =>
-      key === "component.knx.config_panel.info.title" ? "Information" : key;
+    consumeLocalize(router, (key) =>
+      key === "component.knx.config_panel.info.title" ? "Information" : key,
+    );
     (router as any).updatePageEl(document.createElement("knx-info"), undefined);
     expect(document.title).toBe("Information - KNX - Home Assistant");
   });

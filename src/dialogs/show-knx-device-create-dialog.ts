@@ -1,11 +1,10 @@
 import { fireEvent } from "@ha/common/dom/fire_event";
-import type { HomeAssistant } from "@ha/types";
 import type { KnxDeviceCreateDialogParams } from "./knx-device-create-dialog";
 
 export const loadKnxDeviceCreateDialog = () => import("./knx-device-create-dialog");
 
 export const showKnxDeviceCreateDialog = (
-  element: HTMLElement & { hass: HomeAssistant },
+  element: HTMLElement,
   params?: KnxDeviceCreateDialogParams,
 ): void => {
   fireEvent(element, "show-dialog", {

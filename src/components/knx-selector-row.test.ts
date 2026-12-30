@@ -3,15 +3,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KnxHaSelector } from "../types/schema";
 
 import { KnxSelectorRow } from "./knx-selector-row";
+import { provideLocalize } from "../../test/helpers/localize";
 
 // the selectors themselves are not under test - keep them plain elements
 vi.mock("@ha/components/ha-selector/ha-selector", () => ({}));
 vi.mock("@ha/components/ha-checkbox", () => ({}));
 vi.mock("@ha/components/ha-switch", () => ({}));
 
+// components under test take `localize` from context
+provideLocalize();
+
 const mount = async (selector: KnxHaSelector, value?: unknown) => {
   const row = new KnxSelectorRow();
-  row.hass = { localize: (key: string) => key } as any;
   row.key = selector.name;
   row.selector = selector;
   row.value = value;

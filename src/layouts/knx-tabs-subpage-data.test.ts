@@ -1,12 +1,12 @@
 /** Composition and event contracts, rendered directly without Lit's update lifecycle. */
 import { render } from "lit";
 import { describe, expect, it, vi } from "vitest";
-import type { HomeAssistant } from "@ha/types";
+import { mockLocalize } from "../../test/helpers/localize";
 import { KnxTabsSubpageData } from "./knx-tabs-subpage-data";
 
 /** Renders a fresh, disconnected view with identity localization; returns its shadow root. */
 const draw = (view: KnxTabsSubpageData) => {
-  view.hass = { localize: (key: string) => key } as unknown as HomeAssistant;
+  mockLocalize(view);
   const host = view.attachShadow({ mode: "open" });
   Reflect.set(view, "renderRoot", host);
   render(view["render"](), host, { host: view });

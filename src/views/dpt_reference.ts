@@ -7,7 +7,7 @@ import "@ha/components/ha-alert";
 import "@ha/components/input/ha-input-search";
 import "@ha/layouts/hass-tabs-subpage";
 import type { HaInputSearch } from "@ha/components/input/ha-input-search";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { Route } from "@ha/types";
 
 import "../components/knx-sticky-expansion-panel";
 import { dptReferenceTab } from "../knx-router";
@@ -22,12 +22,16 @@ import {
   shouldRenderDptGroupAsCards,
 } from "../utils/dpt_reference";
 import { snakeToTitleCase } from "../utils/format";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 @customElement("knx-dpt-reference")
 export class KnxDptReference extends LitElement {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ type: Boolean, reflect: true }) public narrow!: boolean;
 
@@ -41,12 +45,12 @@ export class KnxDptReference extends LitElement {
 
   private _renderEntry(entry: DptReferenceEntry): TemplateResult {
     const metadata = entry.metadata;
-    // hass.localize on purpose: DPTs without a translation fall back to their metadata name.
+    // optional on purpose: DPTs without a translation fall back to their metadata name.
     const label =
-      this.hass.localize(`component.knx.config_panel.dpt.options.${entry.dpt.replace(".", "_")}`) ||
-      (metadata.name
-        ? snakeToTitleCase(metadata.name)
-        : this.knx.localize("state.default.unknown"));
+      this.localize.optional(
+        `component.knx.config_panel.dpt.options.${entry.dpt.replace(".", "_")}`,
+      ) ||
+      (metadata.name ? snakeToTitleCase(metadata.name) : this.localize("state.default.unknown"));
     const detailRows: TemplateResult[] = [];
 
     if (metadata.unit) {
@@ -211,7 +215,7 @@ export class KnxDptReference extends LitElement {
   }
 
   private _searchLabel(count: number): string {
-    return this.knx.localize("component.knx.config_panel.dpt_reference.search_label", { count });
+    return this.localize("component.knx.config_panel.dpt_reference.search_label", { count });
   }
 
   protected render() {

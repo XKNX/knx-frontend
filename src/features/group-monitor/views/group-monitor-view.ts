@@ -14,7 +14,10 @@ import type {
   RowClickedEvent,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import type { HomeAssistant, Route } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext, connectionContext, internationalizationContext } from "@ha/data/context";
+import type { FrontendLocaleData } from "@ha/data/translation";
+import type { HomeAssistantApi, HomeAssistantConnection, Route } from "@ha/types";
 import type { PageNavigation } from "@ha/layouts/hass-tabs-subpage";
 import { isMobileClient } from "@ha/util/is_mobile";
 import { isTouch } from "@ha/util/is_touch";
@@ -69,6 +72,8 @@ import type { TimeDeltaChangedEvent } from "../../../components/data-table/filte
 import type { TimeRangeChangedEvent } from "../../../components/data-table/filter/knx-time-range-filter";
 import { showKnxProjectUploadDialog } from "../../../dialogs/show-knx-project-upload-dialog";
 import { dptInClasses, stringToDpt } from "../../../utils/dpt";
+import { consumeKnxLocalize } from "../../../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../../../localize/localize";
 
 /** Persisted column layout (order + hidden columns) for one breakpoint. */
 interface StoredColumnLayout {
@@ -186,11 +191,22 @@ export class KNXGroupMonitor extends LitElement {
     ];
   }
 
-  /** Home Assistant instance for API communication */
-  @property({ type: Object }) public hass!: HomeAssistant;
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
-  /** KNX integration instance providing localization and configuration */
+  @consume({ context: connectionContext, subscribe: true })
+  private _connection!: HomeAssistantConnection;
+
+  /** KNX integration instance providing configuration and project data */
   @property({ attribute: false }) public knx!: KNX;
+
+  /**
+   * Also the key for memoized localized content: it is replaced when the language changes
+   * and when the translations of a new language have been loaded.
+   */
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   /** Whether the UI is in narrow/mobile layout mode */
   @property({ type: Boolean, reflect: true }) public narrow!: boolean;
@@ -207,6 +223,14 @@ export class KNXGroupMonitor extends LitElement {
     subscribe: false,
   })
   private _storedColumns?: StoredColumns;
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale,
+  })
+  private _locale!: FrontendLocaleData;
 
   @state() private _projectAlertDismissed = false;
 
@@ -283,7 +307,11 @@ export class KNXGroupMonitor extends LitElement {
     if (migrated !== this._storedColumns) {
       this._storedColumns = migrated;
     }
-    await this.controller.setup(this.hass, this.knx.connectionInfo.telegram_retention);
+    await this.controller.setup(
+      this._api,
+      this._connection,
+      this.knx.connectionInfo.telegram_retention,
+    );
   }
 
   /**
@@ -292,7 +320,7 @@ export class KNXGroupMonitor extends LitElement {
    */
   private get searchLabel(): string {
     if (this.narrow) {
-      return this.knx.localize("ui.common.search");
+      return this.localize("ui.common.search");
     }
     const { filteredTelegrams } = this._getFilteredData();
     const count = filteredTelegrams.length;
@@ -300,7 +328,7 @@ export class KNXGroupMonitor extends LitElement {
       count === 1
         ? "component.knx.config_panel.group_monitor.search_label_singular"
         : "component.knx.config_panel.group_monitor.search_label";
-    return this.knx.localize(key, { count });
+    return this.localize(key, { count });
   }
 
   // ============================================================================
@@ -311,36 +339,36 @@ export class KNXGroupMonitor extends LitElement {
    * Memoized configuration for source address filter
    */
   private _sourceFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DistinctValueInfo> => ({
+    (_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
       idField: {
         filterable: false,
         sortable: false,
         mapper: (item: DistinctValueInfo) => item.id,
       },
       primaryField: {
-        fieldName: this.knx.localize(
+        fieldName: this.localize(
           "component.knx.config_panel.group_monitor.filters.source.sort.options.address",
         ),
         filterable: true,
         sortable: true,
-        sortAscendingText: this.knx.localize("component.knx.config_panel.common.sort.ascending"),
-        sortDescendingText: this.knx.localize("component.knx.config_panel.common.sort.descending"),
+        sortAscendingText: this.localize("component.knx.config_panel.common.sort.ascending"),
+        sortDescendingText: this.localize("component.knx.config_panel.common.sort.descending"),
         sortDefaultDirection: "asc",
         mapper: (item: DistinctValueInfo) => item.id,
       },
       secondaryField: {
-        fieldName: this.knx.localize(
+        fieldName: this.localize(
           "component.knx.config_panel.group_monitor.filters.source.sort.options.name",
         ),
         filterable: true,
         sortable: true,
-        sortAscendingText: this.knx.localize("component.knx.config_panel.common.sort.ascending"),
-        sortDescendingText: this.knx.localize("component.knx.config_panel.common.sort.descending"),
+        sortAscendingText: this.localize("component.knx.config_panel.common.sort.ascending"),
+        sortDescendingText: this.localize("component.knx.config_panel.common.sort.descending"),
         sortDefaultDirection: "asc",
         mapper: (item: DistinctValueInfo) => item.name,
       },
       badgeField: {
-        fieldName: this.knx.localize("component.knx.config_panel.common.sort.options.count"),
+        fieldName: this.localize("component.knx.config_panel.common.sort.options.count"),
         filterable: false,
         sortable: true,
         sortDefaultDirection: "desc",
@@ -353,36 +381,36 @@ export class KNXGroupMonitor extends LitElement {
    * Memoized configuration for destination address filter
    */
   private _destinationFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DistinctValueInfo> => ({
+    (_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
       idField: {
         filterable: false,
         sortable: false,
         mapper: (item: DistinctValueInfo) => item.id,
       },
       primaryField: {
-        fieldName: this.knx.localize(
+        fieldName: this.localize(
           "component.knx.config_panel.group_monitor.filters.destination.sort.options.address",
         ),
         filterable: true,
         sortable: true,
-        sortAscendingText: this.knx.localize("component.knx.config_panel.common.sort.ascending"),
-        sortDescendingText: this.knx.localize("component.knx.config_panel.common.sort.descending"),
+        sortAscendingText: this.localize("component.knx.config_panel.common.sort.ascending"),
+        sortDescendingText: this.localize("component.knx.config_panel.common.sort.descending"),
         sortDefaultDirection: "asc",
         mapper: (item: DistinctValueInfo) => item.id,
       },
       secondaryField: {
-        fieldName: this.knx.localize(
+        fieldName: this.localize(
           "component.knx.config_panel.group_monitor.filters.destination.sort.options.name",
         ),
         filterable: true,
         sortable: true,
-        sortAscendingText: this.knx.localize("component.knx.config_panel.common.sort.ascending"),
-        sortDescendingText: this.knx.localize("component.knx.config_panel.common.sort.descending"),
+        sortAscendingText: this.localize("component.knx.config_panel.common.sort.ascending"),
+        sortDescendingText: this.localize("component.knx.config_panel.common.sort.descending"),
         sortDefaultDirection: "asc",
         mapper: (item: DistinctValueInfo) => item.name,
       },
       badgeField: {
-        fieldName: this.knx.localize("component.knx.config_panel.common.sort.options.count"),
+        fieldName: this.localize("component.knx.config_panel.common.sort.options.count"),
         filterable: false,
         sortable: true,
         sortDefaultDirection: "desc",
@@ -395,7 +423,7 @@ export class KNXGroupMonitor extends LitElement {
    * Memoized configuration for direction filter (Incoming/Outgoing)
    */
   private _directionFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DistinctValueInfo> => ({
+    (_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
       idField: {
         filterable: false,
         sortable: false,
@@ -423,7 +451,7 @@ export class KNXGroupMonitor extends LitElement {
    * Memoized configuration for telegram type filter
    */
   private _telegramTypeFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DistinctValueInfo> => ({
+    (_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
       idField: {
         filterable: false,
         sortable: false,
@@ -450,35 +478,33 @@ export class KNXGroupMonitor extends LitElement {
   /**
    * Memoized configuration for DPT filter
    */
-  private _dptFilterConfig = memoize((_language: string): ListFilterConfig<DistinctValueInfo> => ({
+  private _dptFilterConfig = memoize((_localize: unknown): ListFilterConfig<DistinctValueInfo> => ({
     idField: {
       filterable: false,
       sortable: false,
       mapper: (item: DistinctValueInfo) => item.id,
     },
     primaryField: {
-      fieldName: this.knx.localize(
-        "component.knx.config_panel.common.filter.dpt.sort.options.number",
-      ),
+      fieldName: this.localize("component.knx.config_panel.common.filter.dpt.sort.options.number"),
       filterable: true,
       sortable: true,
-      sortAscendingText: this.knx.localize("component.knx.config_panel.common.sort.ascending"),
-      sortDescendingText: this.knx.localize("component.knx.config_panel.common.sort.descending"),
+      sortAscendingText: this.localize("component.knx.config_panel.common.sort.ascending"),
+      sortDescendingText: this.localize("component.knx.config_panel.common.sort.descending"),
       sortDefaultDirection: "asc",
       mapper: (item: DistinctValueInfo) =>
-        item.id === UNKNOWN_DPT_ID ? this.knx.localize("state.default.unknown") : item.id,
+        item.id === UNKNOWN_DPT_ID ? this.localize("state.default.unknown") : item.id,
     },
     secondaryField: {
-      fieldName: this.knx.localize("ui.common.name"),
+      fieldName: this.localize("ui.common.name"),
       filterable: true,
       sortable: true,
-      sortAscendingText: this.knx.localize("component.knx.config_panel.common.sort.ascending"),
-      sortDescendingText: this.knx.localize("component.knx.config_panel.common.sort.descending"),
+      sortAscendingText: this.localize("component.knx.config_panel.common.sort.ascending"),
+      sortDescendingText: this.localize("component.knx.config_panel.common.sort.descending"),
       sortDefaultDirection: "asc",
       mapper: (item: DistinctValueInfo) => item.name,
     },
     badgeField: {
-      fieldName: this.knx.localize("component.knx.config_panel.common.sort.options.count"),
+      fieldName: this.localize("component.knx.config_panel.common.sort.options.count"),
       filterable: false,
       sortable: true,
       sortDefaultDirection: "desc",
@@ -525,7 +551,6 @@ export class KNXGroupMonitor extends LitElement {
     }
 
     const params: TelegramInfoDialogParams = {
-      knx: this.knx,
       telegram: telegramRow,
       narrow: this.narrow,
       filteredTelegrams,
@@ -548,16 +573,16 @@ export class KNXGroupMonitor extends LitElement {
 
   /** Reloads recent telegrams from the server */
   private async _handleReload(): Promise<void> {
-    await this.controller.reload(this.hass);
+    await this.controller.reload(this._api);
   }
 
   /** Attempts to reconnect after a connection error */
   private async _retryConnection(): Promise<void> {
-    await this.controller.retryConnection(this.hass);
+    await this.controller.retryConnection(this._api, this._connection);
   }
 
   private _openProjectUploadDialog(): void {
-    showKnxProjectUploadDialog(this, { hass: this.hass, knx: this.knx });
+    showKnxProjectUploadDialog(this, { knx: this.knx });
   }
 
   private _dismissProjectAlert(): void {
@@ -567,7 +592,7 @@ export class KNXGroupMonitor extends LitElement {
   /** Clears the persistent cache (IndexedDB + coverage), then reloads */
   private async _handleClearCache(): Promise<void> {
     await this.controller.clearCache();
-    await this.controller.reload(this.hass);
+    await this.controller.reload(this._api);
   }
 
   /** Clears all active filters */
@@ -586,7 +611,7 @@ export class KNXGroupMonitor extends LitElement {
   /** Applies a selected time range, transparently loading any missing history */
   private _handleTimeRangeChanged = (ev: HASSDomEvent<TimeRangeChangedEvent>): void => {
     this.controller.applyTimeRangeFilter(
-      this.hass,
+      this._api,
       ev.detail.startMs,
       ev.detail.endMs,
       this.knx.connectionInfo.telegram_retention,
@@ -602,13 +627,13 @@ export class KNXGroupMonitor extends LitElement {
   private _historyWarningText(warning: HistoryWarning | null): string | undefined {
     switch (warning) {
       case "retention_clamped":
-        return this.knx.localize(
+        return this.localize(
           "component.knx.config_panel.group_monitor.time_range.retention_clamped",
         );
       case "partial_load":
-        return this.knx.localize("component.knx.config_panel.group_monitor.time_range.partial");
+        return this.localize("component.knx.config_panel.group_monitor.time_range.partial");
       case "store_initializing":
-        return this.knx.localize(
+        return this.localize(
           "component.knx.config_panel.group_monitor.time_range.store_initializing",
         );
       default:
@@ -623,14 +648,14 @@ export class KNXGroupMonitor extends LitElement {
       : cutOff.scope === "recent"
         ? "group_monitor_cut_off_recent"
         : "group_monitor_cut_off_range";
-    return this.knx.localize(key, {
-      loaded: formatNumber(cutOff.loaded, this.hass.locale),
-      total: formatNumber(cutOff.total, this.hass.locale),
+    return this.localize(key, {
+      loaded: formatNumber(cutOff.loaded, this._locale),
+      total: formatNumber(cutOff.total, this._locale),
     });
   }
 
   private _loadOlderTelegrams(): void {
-    this.controller.loadOlderTelegrams(this.hass, this.knx.connectionInfo.telegram_retention);
+    this.controller.loadOlderTelegrams(this._api, this.knx.connectionInfo.telegram_retention);
   }
 
   private _dismissHistoryCutOff(): void {
@@ -756,13 +781,13 @@ export class KNXGroupMonitor extends LitElement {
    * Adapts column visibility and behavior based on layout and project status
    * @param narrow - Whether the UI is in narrow/mobile layout
    * @param projectLoaded - Whether a KNX project is loaded (affects column visibility)
-   * @param _language - Current language (triggers re-memoization for localization)
+   * @param _localize - Changes with the language and its translations (triggers re-memoization)
    */
   private _columns = memoize(
     (
       narrow: boolean,
       projectLoaded: boolean,
-      _language: string,
+      _localize: unknown,
     ): DataTableColumnContainer<TelegramRow> => ({
       // Time/date column: time with milliseconds (primary) and date (secondary)
       ["timestampIso" as TelegramRowKeys]: {
@@ -771,7 +796,7 @@ export class KNXGroupMonitor extends LitElement {
         filterable: true,
         sortable: true,
         direction: "desc",
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.time"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.time"),
         minWidth: "110px",
         maxWidth: "122px",
         template: (row) => html`
@@ -788,7 +813,7 @@ export class KNXGroupMonitor extends LitElement {
         defaultHidden: narrow,
         filterable: false,
         sortable: false,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.time_delta"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.time_delta"),
         minWidth: "90px",
         maxWidth: "100px",
         template: (row) => {
@@ -814,12 +839,11 @@ export class KNXGroupMonitor extends LitElement {
         showNarrow: true,
         filterable: true,
         sortable: true,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.source"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.source"),
         flex: 2,
         minWidth: "0",
         template: (row) => html`
           <knx-table-cell-filterable
-            .knx=${this.knx}
             .filterValue=${row.sourceAddress}
             .filterDisplayText=${row.sourceAddress}
             .filterActive=${(this.controller.filters.source || []).includes(
@@ -847,7 +871,7 @@ export class KNXGroupMonitor extends LitElement {
         hidden: true,
         filterable: true,
         sortable: true,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.source_name"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.source_name"),
       },
 
       // Hidden groupable source name column
@@ -857,7 +881,7 @@ export class KNXGroupMonitor extends LitElement {
         sortable: false,
         groupable: true,
         filterable: false,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.source"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.source"),
       },
 
       // Main destination address column with filterable cell
@@ -865,12 +889,11 @@ export class KNXGroupMonitor extends LitElement {
         showNarrow: true,
         sortable: true,
         filterable: true,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.destination"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.destination"),
         flex: 2,
         minWidth: "0",
         template: (row) => html`
           <knx-table-cell-filterable
-            .knx=${this.knx}
             .filterValue=${row.destinationAddress}
             .filterDisplayText=${row.destinationAddress}
             .filterActive=${(this.controller.filters.destination || []).includes(
@@ -899,9 +922,7 @@ export class KNXGroupMonitor extends LitElement {
         hidden: true,
         sortable: true,
         filterable: true,
-        title: this.knx.localize(
-          "component.knx.config_panel.group_monitor.columns.destination_name",
-        ),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.destination_name"),
       },
 
       // Hidden groupable destination name column
@@ -911,14 +932,14 @@ export class KNXGroupMonitor extends LitElement {
         sortable: false,
         groupable: true,
         filterable: false,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.destination"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.destination"),
       },
 
       // Telegram type column with direction indicator and filterable cell
       type: {
         showNarrow: true,
         defaultHidden: narrow,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.type"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.type"),
         filterable: true,
         sortable: true,
         groupable: true,
@@ -926,7 +947,6 @@ export class KNXGroupMonitor extends LitElement {
         maxWidth: "155px",
         template: (row) => html`
           <knx-table-cell-filterable
-            .knx=${this.knx}
             .filterValue=${row.type}
             .filterDisplayText=${row.type}
             .filterActive=${(this.controller.filters.telegramtype || []).includes(
@@ -953,7 +973,7 @@ export class KNXGroupMonitor extends LitElement {
       // Hidden direction column for separate filtering
       direction: {
         hidden: true,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.direction"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.direction"),
         filterable: true,
         groupable: true,
       },
@@ -962,7 +982,7 @@ export class KNXGroupMonitor extends LitElement {
       payload: {
         showNarrow: false,
         hidden: narrow && projectLoaded,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.payload"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.payload"),
         filterable: true,
         sortable: true,
         type: "numeric",
@@ -996,7 +1016,7 @@ export class KNXGroupMonitor extends LitElement {
       value: {
         showNarrow: true,
         hidden: !projectLoaded,
-        title: this.knx.localize("component.knx.config_panel.group_monitor.columns.value"),
+        title: this.localize("component.knx.config_panel.group_monitor.columns.value"),
         filterable: true,
         sortable: true,
         flex: 1,
@@ -1024,7 +1044,7 @@ export class KNXGroupMonitor extends LitElement {
         lastFixed: true,
         showNarrow: true,
         title: "",
-        label: this.knx.localize("ui.panel.config.generic.headers.actions"),
+        label: this.localize("ui.panel.config.generic.headers.actions"),
         type: "overflow-menu",
         template: (row) => this._telegramRowMenu(row),
       },
@@ -1048,7 +1068,7 @@ export class KNXGroupMonitor extends LitElement {
     const items: IconOverflowMenuItem[] = [
       {
         path: mdiRobot,
-        label: this.knx.localize("ui.panel.config.automation.picker.add_automation"),
+        label: this.localize("ui.panel.config.automation.picker.add_automation"),
         action: () => this._createAutomationFromTelegram(row),
       },
     ];
@@ -1059,7 +1079,7 @@ export class KNXGroupMonitor extends LitElement {
     if (dpt.main === 1) {
       items.push({
         path: mdiPlus,
-        label: this.knx.localize("component.knx.config_panel.common.create_binary_sensor"),
+        label: this.localize("component.knx.config_panel.common.create_binary_sensor"),
         action: () =>
           navigate(
             `/knx/entities/create/binary_sensor?knx.ga_sensor.state=${row.destinationAddress}`,
@@ -1068,7 +1088,7 @@ export class KNXGroupMonitor extends LitElement {
     } else if (dptInClasses(dpt, ["numeric", "string"], this.knx.dptMetadata)) {
       items.push({
         path: mdiPlus,
-        label: this.knx.localize("component.knx.config_panel.common.create_sensor"),
+        label: this.localize("component.knx.config_panel.common.create_sensor"),
         action: () =>
           navigate(
             `/knx/entities/create/sensor?knx.ga_sensor.state=${row.destinationAddress}&knx.ga_sensor.dpt=${row.dptId}`,
@@ -1125,25 +1145,25 @@ export class KNXGroupMonitor extends LitElement {
       {
         path: this.controller.isPaused ? mdiFastForward : mdiPause,
         label: this.controller.isPaused
-          ? this.knx.localize("component.knx.config_panel.group_monitor.resume")
-          : this.knx.localize("component.knx.config_panel.group_monitor.pause"),
+          ? this.localize("component.knx.config_panel.group_monitor.resume")
+          : this.localize("component.knx.config_panel.group_monitor.pause"),
         action: () => this._handlePauseToggle(),
       },
       {
         path: mdiDeleteSweep,
-        label: this.knx.localize("ui.common.clear"),
+        label: this.localize("ui.common.clear"),
         disabled: this.controller.telegrams.length === 0,
         action: () => this._handleClearRows(),
       },
       {
         path: mdiRefresh,
-        label: this.knx.localize("component.knx.config_panel.group_monitor.reload"),
+        label: this.localize("component.knx.config_panel.group_monitor.reload"),
         disabled: !this.controller.isReloadEnabled,
         action: () => this._handleReload(),
       },
       {
         path: mdiDatabaseRemove,
-        label: this.knx.localize("component.knx.config_panel.group_monitor.clear_cache"),
+        label: this.localize("component.knx.config_panel.group_monitor.clear_cache"),
         action: () => this._handleClearCache(),
       },
     ];
@@ -1183,8 +1203,8 @@ export class KNXGroupMonitor extends LitElement {
         .narrow=${this.narrow!}
         .tabs=${[groupMonitorTab]}
         .route=${this.route!}
-        .columns=${this._columns(this.narrow, this.knx.projectInfo !== null, this.hass.language)}
-        .noDataText=${this.knx.localize("component.knx.config_panel.group_monitor.waiting_message")}
+        .columns=${this._columns(this.narrow, this.knx.projectInfo !== null, this.localize)}
+        .noDataText=${this.localize("component.knx.config_panel.group_monitor.waiting_message")}
         .data=${filteredTelegrams as any}
         .hasFab=${false}
         .searchLabel=${this.searchLabel}
@@ -1218,11 +1238,11 @@ export class KNXGroupMonitor extends LitElement {
                 <ha-alert
                   slot="top-header"
                   .alertType=${"error"}
-                  .title=${this.knx.localize("component.knx.config_panel.group_monitor.connection_error.title")}
+                  .title=${this.localize("component.knx.config_panel.group_monitor.connection_error.title")}
                 >
                   ${this.controller.connectionError}
                   <ha-button slot="action" @click=${this._retryConnection}>
-                    ${this.knx.localize("component.knx.config_panel.group_monitor.connection_error.retry")}
+                    ${this.localize("component.knx.config_panel.group_monitor.connection_error.retry")}
                   </ha-button>
                 </ha-alert>
               `
@@ -1235,9 +1255,9 @@ export class KNXGroupMonitor extends LitElement {
                   slot="top-header"
                   .alertType=${"info"}
                   .dismissable=${false}
-                  .title=${this.knx.localize("component.knx.config_panel.group_monitor.telegram_store_initializing.title")}
+                  .title=${this.localize("component.knx.config_panel.group_monitor.telegram_store_initializing.title")}
                 >
-                  ${this.knx.localize("component.knx.config_panel.group_monitor.telegram_store_initializing.description")}
+                  ${this.localize("component.knx.config_panel.group_monitor.telegram_store_initializing.description")}
                 </ha-alert>
               `
             : nothing
@@ -1249,11 +1269,11 @@ export class KNXGroupMonitor extends LitElement {
                   slot="top-header"
                   .alertType=${"info"}
                   .dismissable=${false}
-                  .title=${this.knx.localize("component.knx.config_panel.group_monitor.paused.title")}
+                  .title=${this.localize("component.knx.config_panel.group_monitor.paused.title")}
                 >
-                  ${this.knx.localize("component.knx.config_panel.group_monitor.paused.description")}
+                  ${this.localize("component.knx.config_panel.group_monitor.paused.description")}
                   <ha-button slot="action" @click=${this._handlePauseToggle}>
-                    ${this.knx.localize("component.knx.config_panel.group_monitor.resume")}
+                    ${this.localize("component.knx.config_panel.group_monitor.resume")}
                   </ha-button>
                 </ha-alert>
               `
@@ -1273,13 +1293,13 @@ export class KNXGroupMonitor extends LitElement {
                               .disabled=${this.controller.historyLoading}
                               @click=${this._loadOlderTelegrams}
                             >
-                              ${this.knx.localize("group_monitor_load_older")}
+                              ${this.localize("group_monitor_load_older")}
                             </ha-button>
                           `
                         : nothing
                     }
                     <ha-icon-button
-                      .label=${this.knx.localize("ui.common.dismiss_alert")}
+                      .label=${this.localize("ui.common.dismiss_alert")}
                       .path=${mdiClose}
                       @click=${this._dismissHistoryCutOff}
                     ></ha-icon-button>
@@ -1295,17 +1315,15 @@ export class KNXGroupMonitor extends LitElement {
                   slot="top-header"
                   .alertType=${"info"}
                   .narrow=${this.narrow}
-                  .title=${this.knx.localize("component.knx.config_panel.group_monitor.project_not_loaded.title")}
+                  .title=${this.localize("component.knx.config_panel.group_monitor.project_not_loaded.title")}
                 >
-                  ${this.knx.localize("component.knx.config_panel.group_monitor.project_not_loaded.description")}
+                  ${this.localize("component.knx.config_panel.group_monitor.project_not_loaded.description")}
                   <div class="alert-actions" slot="action">
                     <ha-button appearance="plain" @click=${this._openProjectUploadDialog}>
-                      ${this.knx.localize(
-                        "component.knx.config_panel.dialogs.project_upload.title",
-                      )}
+                      ${this.localize("component.knx.config_panel.dialogs.project_upload.title")}
                     </ha-button>
                     <ha-icon-button
-                      .label=${this.knx.localize("ui.common.dismiss_alert")}
+                      .label=${this.localize("ui.common.dismiss_alert")}
                       .path=${mdiClose}
                       @click=${this._dismissProjectAlert}
                     ></ha-icon-button>
@@ -1327,14 +1345,13 @@ export class KNXGroupMonitor extends LitElement {
         <knx-list-filter
           data-filter="source"
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${Object.values(distinctValues.source)}
-          .config=${this._sourceFilterConfig(this.hass.language) as any}
+          .config=${this._sourceFilterConfig(this.localize) as any}
           .selectedOptions=${this.controller.filters.source}
           .expanded=${this.controller.expandedFilter === "source"}
           .narrow=${this.narrow}
           .isMobileDevice=${this.isMobileTouchDevice}
-          .filterTitle=${this.knx.localize("component.knx.config_panel.group_monitor.columns.source")}
+          .filterTitle=${this.localize("component.knx.config_panel.group_monitor.columns.source")}
           @selection-changed=${this._handleSourceFilterChange}
           @expanded-changed=${this._handleSourceFilterExpanded}
         ></knx-list-filter>
@@ -1343,14 +1360,13 @@ export class KNXGroupMonitor extends LitElement {
         <knx-list-filter
           data-filter="destination"
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${Object.values(distinctValues.destination)}
-          .config=${this._destinationFilterConfig(this.hass.language) as any}
+          .config=${this._destinationFilterConfig(this.localize) as any}
           .selectedOptions=${this.controller.filters.destination}
           .expanded=${this.controller.expandedFilter === "destination"}
           .narrow=${this.narrow}
           .isMobileDevice=${this.isMobileTouchDevice}
-          .filterTitle=${this.knx.localize("component.knx.config_panel.group_monitor.columns.destination")}
+          .filterTitle=${this.localize("component.knx.config_panel.group_monitor.columns.destination")}
           @selection-changed=${this._handleDestinationFilterChange}
           @expanded-changed=${this._handleDestinationFilterExpanded}
         ></knx-list-filter>
@@ -1358,15 +1374,14 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Filter for Direction -->
         <knx-list-filter
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${Object.values(distinctValues.direction)}
-          .config=${this._directionFilterConfig(this.hass.language) as any}
+          .config=${this._directionFilterConfig(this.localize) as any}
           .selectedOptions=${this.controller.filters.direction}
           .pinSelectedItems=${false}
           .expanded=${this.controller.expandedFilter === "direction"}
           .narrow=${this.narrow}
           .isMobileDevice=${this.isMobileTouchDevice}
-          .filterTitle=${this.knx.localize("component.knx.config_panel.group_monitor.columns.direction")}
+          .filterTitle=${this.localize("component.knx.config_panel.group_monitor.columns.direction")}
           @selection-changed=${this._handleDirectionFilterChange}
           @expanded-changed=${this._handleDirectionFilterExpanded}
         ></knx-list-filter>
@@ -1374,15 +1389,14 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Filter for Telegram Type -->
         <knx-list-filter
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${Object.values(distinctValues.telegramtype)}
-          .config=${this._telegramTypeFilterConfig(this.hass.language) as any}
+          .config=${this._telegramTypeFilterConfig(this.localize) as any}
           .selectedOptions=${this.controller.filters.telegramtype}
           .pinSelectedItems=${false}
           .expanded=${this.controller.expandedFilter === "telegramtype"}
           .narrow=${this.narrow}
           .isMobileDevice=${this.isMobileTouchDevice}
-          .filterTitle=${this.knx.localize("component.knx.config_panel.group_monitor.columns.type")}
+          .filterTitle=${this.localize("component.knx.config_panel.group_monitor.columns.type")}
           @selection-changed=${this._handleTelegramTypeFilterChange}
           @expanded-changed=${this._handleTelegramTypeFilterExpanded}
         ></knx-list-filter>
@@ -1391,14 +1405,13 @@ export class KNXGroupMonitor extends LitElement {
         <knx-list-filter
           data-filter="dpt"
           slot="filter-pane"
-          .knx=${this.knx}
           .data=${this._getDptFilterData(distinctValues)}
-          .config=${this._dptFilterConfig(this.hass.language) as any}
+          .config=${this._dptFilterConfig(this.localize) as any}
           .selectedOptions=${this.controller.filters.dpt}
           .expanded=${this.controller.expandedFilter === "dpt"}
           .narrow=${this.narrow}
           .isMobileDevice=${this.isMobileTouchDevice}
-          .filterTitle=${this.knx.localize("component.knx.config_panel.common.filter.dpt.title")}
+          .filterTitle=${this.localize("component.knx.config_panel.common.filter.dpt.title")}
           @selection-changed=${this._handleDptFilterChange}
           @expanded-changed=${this._handleDptFilterExpanded}
         ></knx-list-filter>
@@ -1406,7 +1419,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Time-Delta Context Filter -->
         <knx-time-delta-filter
           slot="filter-pane"
-          .knx=${this.knx}
           .deltaBefore=${this.controller.timeDeltaBefore}
           .deltaAfter=${this.controller.timeDeltaAfter}
           .addedCount=${timeDeltaAddedCount || 0}
@@ -1419,8 +1431,6 @@ export class KNXGroupMonitor extends LitElement {
         <!-- Time-Range Filter (below context time span – it behaves differently from list filters) -->
         <knx-time-range-filter
           slot="filter-pane"
-          .hass=${this.hass}
-          .knx=${this.knx}
           .startMs=${this.controller.timeRangeFilter?.startMs}
           .endMs=${this.controller.timeRangeFilter?.endMs}
           .loading=${this.controller.historyLoading}

@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { KNXLogger } from "../tools/knx-logger";
 
 import { KNXConfigureEntity } from "./knx-configure-entity";
 
@@ -12,14 +14,19 @@ const setup = () => {
   };
   const element = new KNXConfigureEntity();
   element.platform = "light" as any;
-  element.hass = { localize: (key: string) => translations[key] ?? "" } as any;
-  const reported = vi.fn((key: string) => translations[key] ?? key);
-  element.knx = { localize: reported } as any;
+  // The consumed field builds the panel's localize from the context value: it reports a
+  // missing key, other than Home Assistant's.
+  Reflect.set(element, "localize", { localize: (key: string) => translations[key] ?? "" });
+  const reported = vi.spyOn(KNXLogger.prototype, "error").mockImplementation(() => undefined);
   const localize = (element as any)._backendLocalizeKnx as (path: string) => string;
   return { localize, reported };
 };
 
 describe("knx-configure-entity translations", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("finds option labels", () => {
     expect(setup().localize("sync_state.options.every")).toBe("Scheduled every");
   });

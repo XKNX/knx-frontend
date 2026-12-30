@@ -12,17 +12,20 @@ import "./knx-device-picker";
 import { deviceFromIdentifier } from "../utils/device";
 import { getValidationError } from "../utils/validation";
 import type { BaseEntityData, ErrorDescription } from "../types/entity_data";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 export const renderConfigureEntityCard = (
-  hass: HomeAssistant,
+  localize: KnxLocalizeFunc,
+  devices: HomeAssistant["devices"] | undefined,
   entityConfig: Partial<BaseEntityData>,
   updateConfig: (ev: CustomEvent) => void,
   errors?: ErrorDescription[],
   localizeFunction: (key: string) => string = (key: string) => key,
 ) => {
-  const device = entityConfig.device_info
-    ? deviceFromIdentifier(hass, entityConfig.device_info)
-    : undefined;
+  const device =
+    devices && entityConfig.device_info
+      ? deviceFromIdentifier(devices, entityConfig.device_info)
+      : undefined;
   const deviceName = device ? (device.name_by_user ?? device.name) : "";
   // currently only baseError is possible, others shouldn't be possible due to selectors / optional
   const entityBaseError = getValidationError(errors);
@@ -45,7 +48,6 @@ export const renderConfigureEntityCard = (
         .noCollapse=${true}
       >
         <knx-device-picker
-          .hass=${hass}
           .key=${"entity.device_info"}
           .helper=${localizeFunction("entity.device_description")}
           .value=${entityConfig.device_info ?? undefined}
@@ -76,11 +78,11 @@ export const renderConfigureEntityCard = (
               options: [
                 {
                   value: "config",
-                  label: hass.localize("ui.panel.config.devices.entities.config"),
+                  label: localize("ui.panel.config.devices.entities.config"),
                 },
                 {
                   value: "diagnostic",
-                  label: hass.localize("ui.panel.config.devices.entities.diagnostic"),
+                  label: localize("ui.panel.config.devices.entities.diagnostic"),
                 },
               ],
             },

@@ -45,6 +45,9 @@ class KnxFrontend extends contextMixin(KnxElement) {
 
   @state() private _translationsLoaded = false;
 
+  /** The language the translations were last requested for. */
+  private _translationsLanguage?: string;
+
   /**
    * Provides HA's viewport context inside the iframe, which outer context events cannot cross.
    * `knx-tabs-subpage-data`'s HA subpage consumes this independently of the view's own `narrow` property.
@@ -111,10 +114,7 @@ class KnxFrontend extends contextMixin(KnxElement) {
           return;
         }
         ev.preventDefault();
-        showKnxSendDialog(this, {
-          hass: this.hass,
-          knx: this.knx,
-        });
+        showKnxSendDialog(this, { knx: this.knx });
       }
     });
 
@@ -141,6 +141,22 @@ class KnxFrontend extends contextMixin(KnxElement) {
       // dialogs opened from the panel only receive hass updates through this
       this.hassChanged(this.hass, changedProperties.get("hass"));
       this._themeChanged(changedProperties.get("hass"));
+      this._languageChanged();
+    }
+  }
+
+  /**
+   * Home Assistant drops the translations a panel requested when the language changes
+   * and does not fetch them again, so the panel has to request them for the new language.
+   */
+  private _languageChanged() {
+    if (
+      this.knx &&
+      this._translationsLanguage !== undefined &&
+      this._translationsLanguage !== this.hass.language
+    ) {
+      // the page stays rendered - its texts follow as the translations arrive
+      void this._loadTranslations();
     }
   }
 
@@ -157,13 +173,16 @@ class KnxFrontend extends contextMixin(KnxElement) {
   }
 
   private async _loadTranslations() {
+    this._translationsLanguage = this.hass.language;
     const results = await Promise.allSettled([
       // FE translation fragment
       this.hass.loadFragmentTranslation("config"),
       // BE translations
       this.hass.loadBackendTranslation("config_panel", "knx", false),
       this.hass.loadBackendTranslation("selector", "knx", false),
-      this.hass.loadBackendTranslation("title", this.knx.supportedPlatforms, false),
+      // titles of all loaded integrations: an expose can be of any domain, not only of the
+      // platforms KNX entities are created for
+      this.hass.loadBackendTranslation("title"),
       this.hass.loadBackendTranslation("selector", this.knx.supportedPlatforms, false),
     ]);
     results.forEach((result, index) => {
@@ -183,12 +202,7 @@ class KnxFrontend extends contextMixin(KnxElement) {
     }
 
     return html`
-      <knx-router
-        .hass=${this.hass}
-        .knx=${this.knx}
-        .route=${this.route}
-        .narrow=${this.narrow}
-      ></knx-router>
+      <knx-router .knx=${this.knx} .route=${this.route} .narrow=${this.narrow}></knx-router>
     `;
   }
 

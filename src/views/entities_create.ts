@@ -3,7 +3,7 @@ import deepClone from "deep-clone-simple";
 import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, state, query } from "lit/decorators";
-import { ContextProvider, consume } from "@lit/context";
+import { ContextProvider } from "@lit/context";
 import { Task } from "@lit/task";
 
 import "@ha/layouts/hass-loading-screen";
@@ -23,7 +23,9 @@ import { throttle } from "@ha/common/util/throttle";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
-import type { HomeAssistant, Route } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistantApi, Route } from "@ha/types";
 
 import "../components/knx-configure-entity";
 import "../components/knx-form";
@@ -59,6 +61,8 @@ import { KNXLogger } from "../tools/knx-logger";
 import type { KNX } from "../types/knx";
 import type { SelectorSchema } from "../types/schema";
 import type { KNXProject } from "../types/websocket";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("knx-create-entity");
 
@@ -68,9 +72,14 @@ const ENTITIES_VIEW_PATH = "/knx/entities/view";
 export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   PreventUnsavedMixin(KeyboardShortcutMixin(LitElement)),
 ) {
-  @property({ type: Object }) public hass!: HomeAssistant;
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ type: Object }) public route!: Route;
 
@@ -118,7 +127,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     args: () => [this.entityId] as const,
     task: async ([entityId]) => {
       if (!entityId) return;
-      const { platform, data } = await getEntityConfig(this.hass, entityId);
+      const { platform, data } = await getEntityConfig(this._api, entityId);
       this.entityPlatform = platform;
       // `knx-configure-entity` edits the config in place, so dirty state tracking needs its
       // own copy to compare against. Cloning also moves the config into this realm - the
@@ -223,14 +232,13 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       `,
       error: (err) =>
         this._renderError(
-          html`${this.knx.localize("ui.card.common.entity_not_found")}:
-            <code>${this.entityId}</code>`,
+          html`${this.localize("ui.card.common.entity_not_found")}: <code>${this.entityId}</code>`,
           err,
         ),
       complete: () => {
         if (!this.entityPlatform) {
           return this._renderError(
-            html`${this.knx.localize("ui.card.common.entity_not_found")}:
+            html`${this.localize("ui.card.common.entity_not_found")}:
               <code>${this.entityId}</code>`,
             new Error("Entity platform unknown"),
           );
@@ -265,7 +273,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       <hass-subpage
         .narrow=${this.narrow!}
         .backPath=${this.backPath}
-        .header=${this.knx.localize("ui.panel.config.integrations.config_flow.error")}
+        .header=${this.localize("ui.panel.config.integrations.config_flow.error")}
       >
         <div class="content">
           <ha-alert alert-type="error"> ${errorContent} </ha-alert>
@@ -280,7 +288,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
         .narrow=${this.narrow!}
         .backPath=${this.backPath}
         .backCallback=${this._exitEntitiesFlow}
-        .header=${this.knx.localize("component.knx.config_panel.entities.create.title")}
+        .header=${this.localize("component.knx.config_panel.entities.create.title")}
       >
         <div class="type-selection" @click=${this._typeSelected}>
           ${
@@ -288,16 +296,16 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
               ? html`
                   <ha-card outlined>
                     <h1 class="card-header suggestions-header">
-                      ${this.knx.localize("suggestions_title")}
-                      <ha-label dense>${this.knx.localize("suggestions_beta")}</ha-label>
+                      ${this.localize("suggestions_title")}
+                      <ha-label dense>${this.localize("suggestions_beta")}</ha-label>
                     </h1>
                     <div class="card-content">
-                      ${this.knx.localize("suggestions_type_selection_description")}
+                      ${this.localize("suggestions_type_selection_description")}
                     </div>
                     <div class="card-actions">
                       <ha-button @click=${this._navigateSuggestions}>
                         <ha-svg-icon slot="start" .path=${mdiAutoFix}></ha-svg-icon>
-                        ${this.knx.localize("suggestions_show")}
+                        ${this.localize("suggestions_show")}
                       </ha-button>
                     </div>
                   </ha-card>
@@ -306,7 +314,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
           }
           <ha-card
             outlined
-            .header=${this.knx.localize(
+            .header=${this.localize(
               "component.knx.config_panel.entities.create.type_selection.header",
             )}
           >
@@ -316,8 +324,8 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
               .pages=${this.knx.supportedPlatforms.map((platform) => {
                 const platformStyle = getPlatformStyle(platform);
                 return {
-                  name: this.knx.localize(`component.${platform}.title`),
-                  description: this.knx.localize(
+                  name: this.localize(`component.${platform}.title`),
+                  description: this.localize(
                     `component.knx.config_panel.entities.create.${platform}.description`,
                   ),
                   iconPath: platformStyle.iconPath,
@@ -326,7 +334,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
                 };
               })}
               has-secondary
-              .label=${this.knx.localize(
+              .label=${this.localize(
                 "component.knx.config_panel.entities.create.type_selection.header",
               )}
             ></ha-config-navigation-list>
@@ -369,9 +377,9 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   protected override async promptDiscardChanges(): Promise<boolean> {
     if (!this.hasUnsavedChanges()) return true;
     return showConfirmationDialog(this, {
-      text: this.knx.localize("ui.panel.config.common.editor.confirm_unsaved"),
-      confirmText: this.knx.localize("ui.common.leave"),
-      dismissText: this.knx.localize("ui.common.stay"),
+      text: this.localize("ui.panel.config.common.editor.confirm_unsaved"),
+      confirmText: this.localize("ui.common.leave"),
+      dismissText: this.localize("ui.common.stay"),
       destructive: true,
     });
   }
@@ -394,17 +402,17 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       .scrollable=${this._mode === "gui"}
       .header=${
         create
-          ? this.knx.localize("component.knx.config_panel.entities.create.title")
-          : `${this.knx.localize("ui.common.edit")}: ${this.entityId}`
+          ? this.localize("component.knx.config_panel.entities.create.title")
+          : `${this.localize("ui.common.edit")}: ${this.entityId}`
       }
     >
       <ha-icon-button
         slot="toolbar-icon"
-        .label=${`${this.knx.localize(
+        .label=${`${this.localize(
           this._mode === "gui"
             ? "ui.panel.config.automation.editor.edit_yaml"
             : "ui.panel.config.automation.editor.edit_ui",
-        )} (${yamlModeShortcutHint(this.knx.localize)})`}
+        )} (${yamlModeShortcutHint(this.localize)})`}
         .path=${this._mode === "gui" ? mdiCodeBraces : mdiPlaylistEdit}
         @click=${this._toggleMode}
       ></ha-icon-button>
@@ -414,7 +422,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
             this._mode === "gui"
               ? html`
                   <knx-configure-entity
-                    .hass=${this.hass}
                     .knx=${this.knx}
                     .platform=${platform}
                     .config=${this._config}
@@ -435,7 +442,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
                     @drop=${this._yamlDrop}
                   ></ha-yaml-editor>
                   <p class="yaml-hint">
-                    ${this.knx.localize("component.knx.config_panel.entities.create.yaml.mode_hint")}
+                    ${this.localize("component.knx.config_panel.entities.create.yaml.mode_hint")}
                   </p>
                 `
           }
@@ -446,7 +453,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
             ?disabled=${this._config === undefined || !!this._yamlErrors}
           >
             <ha-svg-icon slot="start" .path=${create ? mdiPlus : mdiFloppy}></ha-svg-icon>
-            ${create ? this.knx.localize("ui.common.create") : this.knx.localize("ui.common.save")}
+            ${create ? this.localize("ui.common.create") : this.localize("ui.common.save")}
           </ha-button>
         </div>
         ${
@@ -466,7 +473,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   private _backendLocalizeRegistry = (path: string) => {
     const key = `component.knx.config_panel.entities.create._.registry.${path}` as const;
     // descriptions are optional - a missing one renders empty instead of being reported
-    return path.endsWith(".description") ? this.hass.localize(key) : this.knx.localize(key);
+    return path.endsWith(".description") ? this.localize(key) : this.localize(key);
   };
 
   /** Options for the registry entry of a new entity - only if the backend has a schema for them. */
@@ -475,14 +482,13 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     const deviceArea = this._takesDeviceArea();
     return html`<ha-card outlined slot="registry" class="registry-card">
       <h1 class="card-header">
-        ${this.knx.localize("component.knx.config_panel.entities.create._.registry.title")}
+        ${this.localize("component.knx.config_panel.entities.create._.registry.title")}
       </h1>
       <p class="card-content">
-        ${this.hass.localize("component.knx.config_panel.entities.create._.registry.description")}
+        ${this.localize("component.knx.config_panel.entities.create._.registry.description")}
       </p>
       <knx-form
         .key=${"registry"}
-        .hass=${this.hass}
         .knx=${this.knx}
         .config=${this._config?.registry ?? {}}
         .schema=${deviceArea ? schema.filter((item) => item.type !== "knx_area") : schema}
@@ -496,10 +502,8 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       ${
         deviceArea
           ? html`<p class="registry-hint">
-              ${this.knx.localize("ui.dialogs.entity_registry.editor.use_device_area_required", {
-                link: this.knx.localize(
-                  "ui.dialogs.entity_registry.editor.change_device_area_link",
-                ),
+              ${this.localize("ui.dialogs.entity_registry.editor.use_device_area_required", {
+                link: this.localize("ui.dialogs.entity_registry.editor.change_device_area_link"),
               })}
             </p>`
           : nothing
@@ -577,10 +581,10 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     if (this._mode === "yaml") {
       if (this._yamlErrors) {
         const confirmed = await showConfirmationDialog(this, {
-          text: `${this.knx.localize("component.knx.config_panel.entities.create.yaml.yaml_error")} ${this._yamlErrors}`,
-          confirmText: this.knx.localize("ui.common.continue"),
+          text: `${this.localize("component.knx.config_panel.entities.create.yaml.yaml_error")} ${this._yamlErrors}`,
+          confirmText: this.localize("ui.common.continue"),
           destructive: true,
-          dismissText: this.knx.localize("ui.common.cancel"),
+          dismissText: this.localize("ui.common.cancel"),
         });
         if (!confirmed) return;
       }
@@ -629,7 +633,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   private _entityValidate = throttle(() => {
     logger.debug("validate", this._config);
     if (this._config === undefined || this.entityPlatform === undefined) return;
-    validateEntity(this.hass, {
+    validateEntity(this._api, {
       platform: this.entityPlatform,
       data: this._newEntityData(),
     })
@@ -648,7 +652,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       logger.error("No config found.");
       return;
     }
-    createEntity(this.hass, {
+    createEntity(this._api, {
       platform: this.entityPlatform,
       data: this._newEntityData(),
     })
@@ -683,7 +687,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
       logger.error("No config found.");
       return;
     }
-    updateEntity(this.hass, {
+    updateEntity(this._api, {
       platform: this.entityPlatform,
       entity_id: this.entityId,
       data: this._config,
@@ -708,7 +712,7 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
     // return true if validation error; scroll to alert if final
     if (result.success === false) {
       logger.warn("Validation error", result);
-      this._validationErrors = localizeValidationErrors(this.hass.localize, result.errors);
+      this._validationErrors = localizeValidationErrors(this.localize.optional, result.errors);
       this._validationBaseError = result.error_base;
       if (final) {
         setTimeout(() => this._alertElement.scrollIntoView({ behavior: "smooth" }));
