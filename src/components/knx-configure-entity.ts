@@ -1,6 +1,6 @@
 import type { TemplateResult } from "lit";
 import { css, html, LitElement } from "lit";
-import { customElement, property } from "lit/decorators";
+import { customElement, property, state } from "lit/decorators";
 import { styleMap } from "lit/directives/style-map";
 
 import "@ha/components/ha-alert";
@@ -9,8 +9,10 @@ import "@ha/components/ha-svg-icon";
 import "@ha/components/ha-expansion-panel";
 import "@ha/components/ha-selector/ha-selector";
 
+import { consume } from "@ha/common/decorators/consume";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { fireEvent } from "@ha/common/dom/fire_event";
+import { devicesContext } from "@ha/data/context";
 import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
 
 import "./knx-form";
@@ -44,6 +46,11 @@ export class KNXConfigureEntity extends LitElement {
   @property({ attribute: false }) public schema!: SelectorSchema[];
 
   @property({ attribute: false }) public validationErrors?: ErrorDescription[];
+
+  // names the device of the entity; undefined until the context answers
+  @state()
+  @consume({ context: devicesContext, subscribe: true })
+  private _devices?: HomeAssistant["devices"];
 
   platformStyle!: PlatformStyle;
 
@@ -121,6 +128,7 @@ export class KNXConfigureEntity extends LitElement {
       </ha-card>
       ${renderConfigureEntityCard(
         this.hass,
+        this._devices,
         this.config!.entity ?? {},
         this._updateConfig,
         extractValidationErrors(errors, "entity"),
