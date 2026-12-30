@@ -793,8 +793,9 @@ export class KNXGroupMonitor extends LitElement {
       ["timestampIso" as TelegramRowKeys]: {
         showNarrow: true,
         defaultHidden: narrow,
-        filterable: true,
         sortable: true,
+        // The text is in local time, which repeats an hour when the clocks go back
+        valueColumn: "timestampMicros",
         direction: "desc",
         title: this.localize("component.knx.config_panel.group_monitor.columns.time"),
         minWidth: "110px",
@@ -805,6 +806,14 @@ export class KNXGroupMonitor extends LitElement {
             <div class="secondary" slot="secondary">${formatDate(row.timestamp)}</div>
           </knx-table-cell>
         `,
+      },
+
+      // Hidden column for searching the date and time text
+      ["timestampText" as TelegramRowKeys]: {
+        hidden: true,
+        filterable: true,
+        valueColumn: "timestampIso",
+        title: this.localize("component.knx.config_panel.group_monitor.columns.time"),
       },
 
       // Time delta column: relative offset to the previous telegram when sorting by time

@@ -48,6 +48,12 @@ describe("GroupMonitorController live telegrams", () => {
     expect(controller.telegrams.map((row) => row.timestamp.getUTCSeconds())).toEqual([1, 3, 5]);
   });
 
+  it("measures the time between telegrams when the clocks go back", () => {
+    receive({ ...telegram(0), timestamp: "2026-10-25T02:50:00.000250+02:00" });
+    receive({ ...telegram(0), timestamp: "2026-10-25T02:10:00.000250+01:00" });
+    expect(rows().map((row) => row.offset)).toEqual([20 * 60 * 1_000_000, null]);
+  });
+
   it("sorts by other columns", () => {
     receive(telegram(1, "1.1.2"));
     receive(telegram(2, "1.1.1"));
