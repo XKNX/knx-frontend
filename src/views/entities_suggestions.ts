@@ -1005,7 +1005,8 @@ export class KNXEntitiesSuggestions extends LitElement {
   }
 
   private _platformLabel(platform: SupportedPlatform): string {
-    return this.hass.localize(`component.${platform}.title`) || platform;
+    // the consumed localize: `_filterOptions` is rebuilt when it changes, before `hass` follows
+    return this._haLocalize(`component.${platform}.title`) || platform;
   }
 
   private _platformOptions(suggestion: EntitySuggestion): HaSelectOption[] {
