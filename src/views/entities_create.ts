@@ -111,7 +111,6 @@ export class KNXCreateEntity extends DirtyStateProviderMixin<EntityData>()(
   private entityId?: string; // only used for "edit" intent
 
   @state()
-  @state()
   @consume({ context: knxProjectContext, subscribe: true })
   private _projectData: KNXProject | null = null;
 
