@@ -35,13 +35,7 @@ import type {
   HaDataTable,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import {
-  apiContext,
-  areasContext,
-  devicesContext,
-  fullEntitiesContext,
-  labelsContext,
-} from "@ha/data/context";
+import { apiContext, areasContext, devicesContext, labelsContext } from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import type { LabelRegistryEntry } from "@ha/data/label/label_registry";
@@ -142,22 +136,6 @@ export class KNXEntitiesView extends LitElement {
   @state()
   @consume({ context: knxProjectContext, subscribe: true })
   private _projectData: KNXProject | null = null;
-
-  @state()
-  @consume({
-    context: fullEntitiesContext,
-    subscribe: true,
-    transform: function (this: KNXEntitiesView, entities: EntityRegistryEntry[]) {
-      const byGroup = this._entitiesByGroupCtx?.groups;
-      if (!byGroup || !entities.length) {
-        return [];
-      }
-      const groupAddressesByEntity = this._getGroupAddressesByEntity(byGroup);
-      return entities.filter((entry) => groupAddressesByEntity[entry.entity_id]);
-    },
-    watch: ["_entitiesByGroupCtx"],
-  })
-  private _knx_entities: EntityRegistryEntry[] = [];
 
   // Registries the rows and filters are built from; undefined until the contexts answer.
   @state()
@@ -303,6 +281,22 @@ export class KNXEntitiesView extends LitElement {
     ): Record<string, EntityGroupAddresses> =>
       createGroupAddressesByEntityMap(entitiesByGroup, { ui: true, yaml: false }),
   );
+
+  private _getListedEntities = memoize(
+    (
+      entities: EntityRegistryEntry[] | undefined,
+      groupAddressesByEntity: Record<string, EntityGroupAddresses>,
+    ): EntityRegistryEntry[] =>
+      (entities ?? []).filter((entry) => groupAddressesByEntity[entry.entity_id]),
+  );
+
+  /** Registry entries of the listed entities: the KNX entities created in the panel. */
+  private get _knx_entities(): EntityRegistryEntry[] {
+    return this._getListedEntities(
+      this._entitiesByGroupCtx?.entities,
+      this._getGroupAddressesByEntity(this._entitiesByGroupCtx?.groups),
+    );
+  }
 
   private _getEntityIds = memoize((entries: EntityRegistryEntry[]): string[] =>
     entries.map((entry) => entry.entity_id),

@@ -36,6 +36,9 @@ const entries = [
   { id: "registry-2", entity_id: "switch.outlet" },
 ];
 
+// group addresses for any entity asked for
+const allEntities = new Proxy({}, { get: () => ({}) });
+
 // A view that is not rendered: its data table is replaced by a stand-in.
 const createView = () => {
   const view = new KNXEntitiesView();
@@ -44,10 +47,9 @@ const createView = () => {
   // connecting without rendering - the created entity is taken over here
   Reflect.set(view, "enableUpdating", () => undefined);
   view.connectedCallback();
-  // the registry entries are filtered to the KNX entities when assigned
-  Reflect.set(view, "_entitiesByGroupCtx", { groups: {} });
-  Reflect.set(view, "_getGroupAddressesByEntity", () => new Proxy({}, { get: () => ({}) }));
-  Reflect.set(view, "_knx_entities", entries);
+  // every KNX entity of the context is listed
+  Reflect.set(view, "_entitiesByGroupCtx", { groups: {}, entities: entries });
+  Reflect.set(view, "_getGroupAddressesByEntity", () => allEntities);
   return { view, dataTable };
 };
 
@@ -99,7 +101,7 @@ describe("KNXEntitiesView created entity", () => {
     expect(dataTable.activeRowId).toBeUndefined();
 
     const withNew = [...entries, { id: "registry-3", entity_id: "cover.blind" }];
-    Reflect.set(view, "_knx_entities", withNew);
+    Reflect.set(view, "_entitiesByGroupCtx", { groups: {}, entities: withNew });
     view["updated"](new Map());
     await settled();
     expect(dataTable.activeRowId).toBe("registry-3");
@@ -158,9 +160,8 @@ describe("KNXEntitiesView filters and search", () => {
     view.knx = {} as KNX;
     view.narrow = false;
     view.route = { prefix: "/knx/entities", path: "/view" };
-    Reflect.set(view, "_entitiesByGroupCtx", { groups: {} });
-    Reflect.set(view, "_getGroupAddressesByEntity", () => new Proxy({}, { get: () => ({}) }));
-    Reflect.set(view, "_knx_entities", rows);
+    Reflect.set(view, "_entitiesByGroupCtx", { groups: {}, entities: rows });
+    Reflect.set(view, "_getGroupAddressesByEntity", () => allEntities);
     // the first update enables HA's storage setter
     Reflect.set(view, "__initialized", true);
     view["willUpdate"](new Map());

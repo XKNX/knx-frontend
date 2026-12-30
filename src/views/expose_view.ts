@@ -33,13 +33,7 @@ import type {
   DataTableColumnContainer,
   SortingChangedEvent,
 } from "@ha/components/data-table/ha-data-table";
-import {
-  apiContext,
-  areasContext,
-  configContext,
-  devicesContext,
-  fullEntitiesContext,
-} from "@ha/data/context";
+import { apiContext, areasContext, configContext, devicesContext } from "@ha/data/context";
 import type { DataTableFiltersValues } from "@ha/data/data_table_filters";
 import type { EntityRegistryEntry } from "@ha/data/entity/entity_registry";
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
@@ -47,6 +41,8 @@ import type { HomeAssistant, HomeAssistantApi, Route } from "@ha/types";
 import "../components/knx-row-overflow-menu";
 import { iconMenuColumnWidth } from "../components/knx-icon-overflow-menu";
 import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
+import { EntityRegistryEntriesController } from "../data/entity-registry-entries-controller";
+import type { EntityRegistryEntries } from "../data/entity-registry-entries-controller";
 import { isMissingEntity } from "../utils/missing-entity";
 import { navigateToError } from "../utils/navigation";
 
@@ -80,6 +76,8 @@ const logger = new KNXLogger("knx-expose-view");
 interface UnknownEntity extends Partial<EntityRegistryEntry> {
   entity_id: string;
 }
+
+const NO_ENTITIES: string[] = [];
 
 /** An exposed entity: its registry entry when we have one, the bare id when we do not. */
 type ExposedEntity = EntityRegistryEntry | UnknownEntity;
@@ -149,28 +147,35 @@ export class KNXExposeView extends LitElement {
   @consume({ context: areasContext, subscribe: true })
   private _areas?: HomeAssistant["areas"];
 
-  /** undefined until loaded */
-  @state()
-  @consume({ context: fullEntitiesContext, subscribe: true })
-  private _entityRegistry?: EntityRegistryEntry[];
+  private _getUiExposeEntityIds = memoize((uiExposeGroups: Record<string, string[]>): string[] =>
+    Object.keys(uiExposeGroups),
+  );
 
-  @state()
-  @consume({
-    context: fullEntitiesContext,
-    subscribe: true,
-    transform: function (this: KNXExposeView, entities: EntityRegistryEntry[]) {
-      if (!this._exposeGroupsCtx) return [];
-      // YAML exposes can not be edited here - list UI exposes only
-      return Object.keys(createUiExposeGroups(this._exposeGroupsCtx.groups)).map(
+  // YAML exposes can not be edited here - list UI exposes only
+  private get _uiExposeEntityIds(): string[] {
+    const groups = this._exposeGroupsCtx?.groups;
+    return groups ? this._getUiExposeEntityIds(createUiExposeGroups(groups)) : NO_ENTITIES;
+  }
+
+  /** Registry entries of the exposed entities; an entity is not included until loaded. */
+  private _registryEntries = new EntityRegistryEntriesController(
+    this,
+    () => this._uiExposeEntityIds,
+  );
+
+  private _getExposes = memoize(
+    (entityIds: string[], registryEntries: EntityRegistryEntries): ExposedEntity[] =>
+      entityIds.map(
         (entityId) =>
-          entities.find((e) => e.entity_id === entityId) ??
-          // exposed, but no longer in the registry
+          registryEntries[entityId] ??
+          // exposed, but not or no longer in the registry
           ({ entity_id: entityId } as UnknownEntity),
-      );
-    },
-    watch: ["_exposeGroupsCtx"],
-  })
-  private _exposes: ExposedEntity[] = [];
+      ),
+  );
+
+  private get _exposes(): ExposedEntity[] {
+    return this._getExposes(this._uiExposeEntityIds, this._registryEntries.entries);
+  }
 
   @storage({
     storage: "sessionStorage",
@@ -222,7 +227,7 @@ export class KNXExposeView extends LitElement {
       projectData: KNXProject | null,
       entityStates: Record<string, HassEntityState> | null | undefined,
       uiExposeGroups: Record<string, string[]>,
-      entityRegistry: EntityRegistryEntry[] | undefined,
+      registryEntries: EntityRegistryEntries,
       coreState: HassConfig["state"],
       devices: HomeAssistant["devices"] | undefined,
       areas: HomeAssistant["areas"] | undefined,
@@ -249,9 +254,8 @@ export class KNXExposeView extends LitElement {
           area_name: area?.name ?? "",
           disabled: !!entry.disabled_by,
           missing: isMissingEntity(
-            entry.entity_id,
             entityStates ? entityState : null,
-            entityRegistry,
+            registryEntries[entry.entity_id],
             coreState,
           ),
           domain: domainName,
@@ -628,7 +632,7 @@ export class KNXExposeView extends LitElement {
       this._projectData,
       this._entityStates,
       createUiExposeGroups(this._exposeGroupsCtx.groups),
-      this._entityRegistry,
+      this._registryEntries.entries,
       this._configState,
       this._devices,
       this._areas,
