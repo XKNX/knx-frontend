@@ -312,6 +312,16 @@ describe("KNXGroupMonitor", () => {
     });
   });
 
+  it("sorts the time column by the exact time and keeps its text searchable", () => {
+    const columns = (element as any)._columns(false, true, "en");
+    expect(columns.timestampIso).toMatchObject({ sortable: true, valueColumn: "timestampMicros" });
+    const searched = Object.entries<any>(columns)
+      .filter(([, column]) => column.filterable)
+      .map(([key, column]) => column.valueColumn ?? key);
+    expect(searched).toContain("timestampIso");
+    expect(searched).not.toContain("timestampMicros");
+  });
+
   describe("actions column", () => {
     it("keeps the labeled actions column fixed at the end", () => {
       const columns = (element as any)._columns(false, true, "en");

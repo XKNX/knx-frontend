@@ -23,7 +23,6 @@ import {
 import { KNXLogger } from "../../../tools/knx-logger";
 import { TelegramRow, type OffsetMicros } from "../types/telegram-row";
 import { ERR_TELEGRAM_STORE_INITIALIZING, type TelegramDict } from "../../../types/websocket";
-import { extractMicrosecondsFromIso } from "../../../utils/format";
 
 const logger = new KNXLogger("group_monitor_controller");
 
@@ -485,20 +484,18 @@ export class GroupMonitorController implements ReactiveController {
       filterStartMs?: number,
       filterEndMs?: number,
     ): FilteredTelegramsResult => {
-      const scope = allTelegrams.filter((telegram) => {
-        const ts = telegram.timestamp.getTime();
-        return !(
-          (filterStartMs !== undefined && ts < filterStartMs) ||
-          (filterEndMs !== undefined && ts > filterEndMs)
-        );
-      });
+      const isFullScope = filterStartMs === undefined && filterEndMs === undefined;
+      const scope = isFullScope
+        ? allTelegrams
+        : allTelegrams.filter((telegram) => {
+            const ts = telegram.timestamp.getTime();
+            return !(
+              (filterStartMs !== undefined && ts < filterStartMs) ||
+              (filterEndMs !== undefined && ts > filterEndMs)
+            );
+          });
 
       const filtersMap = this._createFilterMap();
-
-      const isFullScope =
-        filterStartMs === undefined &&
-        filterEndMs === undefined &&
-        scope.length === allTelegrams.length;
 
       // Derive the visible rows and all cross-filter counts from the same index snapshot.
       const { matchingTelegrams, distinctValues } = this._facetIndex.query(
@@ -517,18 +514,17 @@ export class GroupMonitorController implements ReactiveController {
 
       const timeDeltaAddedCount = filteredTelegrams.length - matchingTelegrams.length;
 
-      // Sort telegrams if a sort column and direction are specified
-      if (sortColumn && sortDirection) {
+      const sortedByTime = sortColumn === "timestampIso" && !!sortDirection;
+
+      if (sortedByTime) {
+        // The buffer is chronological and filtering keeps its order.
+        if (sortDirection === "desc") filteredTelegrams.reverse();
+      } else if (sortColumn && sortDirection) {
         filteredTelegrams.sort((a, b) => {
           let aValue: any;
           let bValue: any;
 
           switch (sortColumn) {
-            case "timestampIso":
-              // Sort by ISO timestamp string directly to preserve microsecond precision
-              aValue = a.timestampIso;
-              bValue = b.timestampIso;
-              break;
             case "sourceAddress":
               aValue = a.sourceAddress;
               bValue = b.sourceAddress;
@@ -567,7 +563,7 @@ export class GroupMonitorController implements ReactiveController {
         const telegram = filteredTelegrams[i];
 
         // Calculate relative time offset only when sorting by timestamp or natrural order
-        if ((sortColumn === "timestampIso" && sortDirection) || !sortColumn) {
+        if (sortedByTime || !sortColumn) {
           // For timestamp sorting, we want to show the time difference since the chronologically previous telegram
           let previousTelegram: TelegramRow | null;
 
@@ -1279,12 +1275,9 @@ export class GroupMonitorController implements ReactiveController {
       return null;
     }
 
-    const currentMicros = extractMicrosecondsFromIso(currentTelegram.timestampIso);
-    const previousMicros = extractMicrosecondsFromIso(previousTelegram.timestampIso);
-
     // Always calculate the time difference to get positive values
     // For both sort directions, we now pass the chronologically earlier telegram as "previous"
-    return currentMicros - previousMicros;
+    return currentTelegram.timestampMicros - previousTelegram.timestampMicros;
   }
 
   /**

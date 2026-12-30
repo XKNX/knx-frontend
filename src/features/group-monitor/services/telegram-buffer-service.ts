@@ -1,5 +1,9 @@
 import type { TelegramRow } from "../types/telegram-row";
 
+/** Oldest first. The timestamp text doesn't work for this, it repeats an hour when the clocks go back. */
+const compareByTime = (a: TelegramRow, b: TelegramRow): number =>
+  a.timestampMicros - b.timestampMicros;
+
 /**
  * Service for managing a telegram buffer with ring buffer behavior
  *
@@ -50,9 +54,7 @@ export class TelegramBufferService {
     });
     if (telegramArray.length === 0) return { added: [], removed: [] };
 
-    telegramArray.sort((a, b) =>
-      a.timestampIso < b.timestampIso ? -1 : a.timestampIso > b.timestampIso ? 1 : 0,
-    );
+    telegramArray.sort(compareByTime);
 
     // No `push(...rows)`: a loaded time range has more rows than some browsers take as arguments.
     const append = () => {
@@ -63,26 +65,16 @@ export class TelegramBufferService {
     if (this._buffer.length === 0) {
       append();
     } else {
-      const lastTimestamp = this._buffer[this._buffer.length - 1].timestampIso;
+      const last = this._buffer[this._buffer.length - 1];
 
-      // Check if ALL new telegrams are newer than the last existing one
-      // AND if the new telegrams themselves are in chronological order
-      const allNewerThanLast = telegramArray.every((t) => t.timestampIso >= lastTimestamp);
-      const newTelegramsAreSorted =
-        telegramArray.length <= 1 ||
-        telegramArray.every(
-          (t, i) => i === 0 || telegramArray[i - 1].timestampIso <= t.timestampIso,
-        );
-
-      if (allNewerThanLast && newTelegramsAreSorted) {
+      // The new telegrams are sorted, so the first one tells if all are newer than the last existing one
+      if (compareByTime(last, telegramArray[0]) <= 0) {
         // Fast path: just append to end
         append();
       } else {
         // Slow path: need to sort because order is not maintained
         append();
-        this._buffer.sort((a, b) =>
-          a.timestampIso < b.timestampIso ? -1 : a.timestampIso > b.timestampIso ? 1 : 0,
-        );
+        this._buffer.sort(compareByTime);
       }
     }
 

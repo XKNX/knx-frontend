@@ -241,6 +241,18 @@ describe("TelegramBufferService", () => {
       expect(snapshot[3].timestampIso).toBe("2024-01-01T10:00:04.000Z");
     });
 
+    it.each(["one by one", "at once"])("keeps the order when the clocks go back, %s", (how) => {
+      const timestamps = [
+        "2026-10-25T02:50:00.000001+02:00",
+        "2026-10-25T02:10:00.000001+01:00",
+        "2026-10-25T02:55:00.000001+01:00",
+      ];
+      const rows = timestamps.map((timestamp) => createTelegramRow(timestamp));
+      if (how === "at once") service.merge([...rows].reverse());
+      else rows.forEach((row) => service.add(row));
+      expect(service.snapshot.map((row) => row.timestampIso)).toEqual(timestamps);
+    });
+
     it("should filter out duplicate telegrams", () => {
       const telegram1 = createTelegramRow("2024-01-01T10:00:01.000Z", "1");
       const telegram2 = createTelegramRow("2024-01-01T10:00:02.000Z", "2");
