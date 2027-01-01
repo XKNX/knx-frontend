@@ -46,6 +46,7 @@ overrides:
   "@home-assistant/webawesome>@lit-labs/ssr": "-"
 
 patchedDependencies:
+  "@lit-labs/virtualizer@2.1.1": homeassistant-frontend/patches/@lit-labs__virtualizer@2.1.1.patch
   echarts@6.1.0: homeassistant-frontend/patches/echarts@6.1.0.patch
   sortablejs@1.15.7: homeassistant-frontend/patches/sortablejs@1.15.7.patch
   tinykeys@4.0.1: homeassistant-frontend/patches/tinykeys@4.0.1.patch
