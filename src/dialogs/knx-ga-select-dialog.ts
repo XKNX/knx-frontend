@@ -1,5 +1,6 @@
 import { mdiInformationOutline } from "@mdi/js";
 import memoize from "memoize-one";
+import type { PropertyValues } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { consume } from "@lit/context";
 import { customElement, query, state } from "lit/decorators";
@@ -25,12 +26,46 @@ import { knxProjectContext } from "../data/knx-project-context";
 import { consumeKnxLocalize } from "../localize/consume-knx-localize";
 import type { KnxLocalizeFunc } from "../localize/localize";
 
-interface GroupNode {
+export interface GroupNode {
   title: string;
   items: GroupAddress[];
   depth: number;
   childGroups: GroupNode[];
 }
+
+/**
+ * Rows rendered when the dialog opens - enough to fill the list. All others follow in a task
+ * of their own: rendering a row for every group address of a large project at once keeps the
+ * dialog from showing.
+ */
+export const FIRST_ROWS = 50;
+
+/**
+ * The first `limit` group addresses of the groups, in the order they are rendered.
+ * Groups left without an address are dropped.
+ */
+export const limitGroupItems = (
+  groups: GroupNode[],
+  limit: number,
+): { groups: GroupNode[]; truncated: boolean } => {
+  let remaining = limit;
+  let truncated = false;
+  const take = (nodes: GroupNode[]): GroupNode[] => {
+    const taken: GroupNode[] = [];
+    for (const node of nodes) {
+      if (remaining <= 0) {
+        truncated = true;
+        break;
+      }
+      const items = node.items.slice(0, remaining);
+      if (items.length < node.items.length) truncated = true;
+      remaining -= items.length;
+      taken.push({ ...node, items, childGroups: take(node.childGroups) });
+    }
+    return taken;
+  };
+  return { groups: take(groups), truncated };
+};
 
 export interface KnxGaSelectDialogParams {
   groupAddresses: GroupAddress[];
@@ -61,7 +96,12 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
   /** Height of the list container when the dialog opened - keeps the dialog from shrinking while filtering */
   @state() private _listMinHeight?: number;
 
+  /** Only the first rows are rendered - until the others followed, right after opening. */
+  @state() private _firstRowsOnly = true;
+
   @query(".ga-list-container") private _listContainer?: HTMLElement;
+
+  private _remainingRowsTimeout?: number;
 
   @state()
   @consumeKnxLocalize()
@@ -74,6 +114,36 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
       this._groupAddresses = this.params.groupAddresses ?? [];
       this._selected = this.params.initialSelection ?? this._selected;
     }
+  }
+
+  public disconnectedCallback() {
+    super.disconnectedCallback();
+    this._cancelRemainingRows();
+  }
+
+  protected updated(changedProps: PropertyValues) {
+    super.updated(changedProps);
+    this._scheduleRemainingRows();
+  }
+
+  /**
+   * Renders the rows left out in a task of its own.
+   *
+   * The browser gets to paint the first rows before, and the list is complete shortly after -
+   * independent of scrolling, so the scrollbar covers all rows.
+   */
+  private _scheduleRemainingRows(): void {
+    if (this._remainingRowsTimeout !== undefined || !this._visibleGroups().truncated) return;
+    this._remainingRowsTimeout = window.setTimeout(() => {
+      this._remainingRowsTimeout = undefined;
+      this._firstRowsOnly = false;
+    });
+  }
+
+  private _cancelRemainingRows(): void {
+    if (this._remainingRowsTimeout === undefined) return;
+    window.clearTimeout(this._remainingRowsTimeout);
+    this._remainingRowsTimeout = undefined;
   }
 
   private _cancel(): void {
@@ -138,20 +208,24 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
         return [];
       }
 
-      // Filter addresses by search term first
-      const filtered = addrs.filter((ga) => {
-        if (!f) return true;
+      // Filter addresses by search term first - by address, to look up those of a range
+      const filtered = new Map<string, GroupAddress>();
+      for (const ga of addrs) {
         const address = ga.address ?? "";
         const name = ga.name ?? "";
-        return address.toLowerCase().includes(f) || name.toLowerCase().includes(f);
-      });
+        if (!f || address.toLowerCase().includes(f) || name.toLowerCase().includes(f)) {
+          filtered.set(ga.address, ga);
+        }
+      }
 
       const buildHierarchy = (ranges: Record<string, GroupRange>, depth = 0): GroupNode[] => {
         const nodes: GroupNode[] = [];
 
         Object.entries(ranges).forEach(([key, range]) => {
           const groupAddresses = (range.group_addresses ?? []) as string[];
-          const gaFilteredInRange = filtered.filter((ga) => groupAddresses.includes(ga.address));
+          const gaFilteredInRange = [...new Set(groupAddresses)].flatMap(
+            (address) => filtered.get(address) ?? [],
+          );
           const childGroups = range.group_ranges
             ? buildHierarchy(range.group_ranges, depth + 1)
             : [];
@@ -222,6 +296,19 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
     </div>`;
   }
 
+  private _limitGroupItems = memoize(limitGroupItems);
+
+  /** The groups matching the filter, with the rows rendered so far. */
+  private _visibleGroups(): { groups: GroupNode[]; truncated: boolean } {
+    const groupItems =
+      this._groupAddresses?.length > 0
+        ? this._groupItems(this._filter, this._groupAddresses, this._projectData)
+        : [];
+    return this._firstRowsOnly
+      ? this._limitGroupItems(groupItems, FIRST_ROWS)
+      : { groups: groupItems, truncated: false };
+  }
+
   private _renderGroup(group: GroupNode) {
     return html`
       <div class="group-section">
@@ -264,10 +351,8 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
 
     const noProjectData = !this._projectData?.group_ranges;
     const hasAddresses = this._groupAddresses?.length > 0;
-    const groupItems = hasAddresses
-      ? this._groupItems(this._filter, this._groupAddresses, this._projectData)
-      : [];
-    const hasFilteredItems = groupItems.length > 0;
+    const visibleGroups = this._visibleGroups().groups;
+    const hasFilteredItems = visibleGroups.length > 0;
 
     return html`<ha-dialog
       open
@@ -301,7 +386,7 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
                       "component.knx.config_panel.entities.create._.knx.knx_group_address.group_address_none_for_filter",
                     )}
                   </div>`
-                : groupItems.map((group) => this._renderGroup(group))
+                : visibleGroups.map((group) => this._renderGroup(group))
           }
         </div>
       </div>

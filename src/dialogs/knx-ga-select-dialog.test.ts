@@ -5,7 +5,8 @@ import { internationalizationContext } from "@ha/data/context";
 import type { GroupAddressUsageMap } from "../data/knx-group-address-usage-context";
 import type { GroupAddress, KNXProject } from "../types/websocket";
 
-import { KnxGaSelectDialog } from "./knx-ga-select-dialog";
+import type { GroupNode } from "./knx-ga-select-dialog";
+import { KnxGaSelectDialog, FIRST_ROWS, limitGroupItems } from "./knx-ga-select-dialog";
 
 // HA elements are not needed to check the rendered rows - keep them plain elements.
 vi.mock("@ha/components/ha-dialog", () => ({}));
@@ -54,7 +55,11 @@ const translations: Record<string, string> = {
 const localize = (key: string, values?: Record<string, unknown>) =>
   (translations[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(values?.[name]));
 
-const createDialog = async (groupAddressUsage?: GroupAddressUsageMap) => {
+const createDialog = async (
+  groupAddressUsage?: GroupAddressUsageMap,
+  groupAddresses = GROUP_ADDRESSES,
+  project = PROJECT,
+) => {
   const host = document.createElement("div");
   new ContextProvider(host, {
     context: internationalizationContext,
@@ -63,8 +68,8 @@ const createDialog = async (groupAddressUsage?: GroupAddressUsageMap) => {
   document.body.appendChild(host);
   const onClose = vi.fn();
   const dialog = new KnxGaSelectDialog();
-  dialog.params = { groupAddresses: GROUP_ADDRESSES, groupAddressUsage, onClose };
-  (dialog as any)._projectData = PROJECT;
+  dialog.params = { groupAddresses, groupAddressUsage, onClose };
+  (dialog as any)._projectData = project;
   host.appendChild(dialog);
   await dialog.updateComplete;
 
@@ -79,6 +84,19 @@ const createDialog = async (groupAddressUsage?: GroupAddressUsageMap) => {
 afterEach(() => {
   document.body.innerHTML = "";
 });
+
+/** A project with more addresses in one range than the dialog renders at once. */
+const manyAddresses = (count: number) => {
+  const groupAddresses = Array.from({ length: count }, (_, i) =>
+    groupAddress(`2/0/${i}`, `Address ${i}`, 4096 + i),
+  );
+  const project = {
+    group_ranges: {
+      "2": { name: "Many", group_addresses: groupAddresses.map((ga) => ga.address) },
+    },
+  } as unknown as KNXProject;
+  return { groupAddresses, project };
+};
 
 describe("knx-ga-select-dialog", () => {
   describe("group address usage", () => {
@@ -157,5 +175,104 @@ describe("knx-ga-select-dialog", () => {
 
     expect(root.querySelectorAll("ha-list-item-button")).toHaveLength(1);
     expect(users("1/0/1")).toEqual(["light.kitchen", "Expose: sensor.kitchen"]);
+  });
+
+  describe("rows of a large project", () => {
+    const createLargeDialog = async (count: number) => {
+      const { groupAddresses, project } = manyAddresses(count);
+      const { dialog, root } = await createDialog(undefined, groupAddresses, project);
+      const rows = () => root.querySelectorAll("ha-list-item-button");
+      /** Lets the task adding the remaining rows run and waits for them to be rendered. */
+      const remainingRows = async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve);
+        });
+        await dialog.updateComplete;
+      };
+      const search = async (value: string) => {
+        const input = dialog.shadowRoot!.querySelector("ha-input-search") as HTMLElement & {
+          value: string;
+        };
+        input.value = value;
+        input.dispatchEvent(new Event("input"));
+        await dialog.updateComplete;
+      };
+      return { dialog, rows, remainingRows, search };
+    };
+
+    it("renders the first rows when it opens and all others right after", async () => {
+      const { rows, remainingRows } = await createLargeDialog(FIRST_ROWS * 5);
+
+      expect(rows()).toHaveLength(FIRST_ROWS);
+
+      await remainingRows();
+      expect(rows()).toHaveLength(FIRST_ROWS * 5);
+    });
+
+    it("searches the addresses that are not rendered yet", async () => {
+      const { rows, search } = await createLargeDialog(FIRST_ROWS * 3);
+      const last = `2/0/${FIRST_ROWS * 3 - 1}`;
+
+      await search(last);
+
+      expect([...rows()].map((row) => row.getAttribute("value"))).toEqual([last]);
+    });
+
+    it("keeps all rows when the search changes", async () => {
+      const { rows, remainingRows, search } = await createLargeDialog(FIRST_ROWS * 3);
+      await remainingRows();
+
+      await search("address");
+
+      expect(rows()).toHaveLength(FIRST_ROWS * 3);
+    });
+
+    it("adds no rows after it is removed", async () => {
+      const { dialog, rows, remainingRows } = await createLargeDialog(FIRST_ROWS * 3);
+
+      dialog.remove();
+      await remainingRows();
+
+      expect(rows()).toHaveLength(FIRST_ROWS);
+    });
+  });
+
+  describe("limitGroupItems", () => {
+    const node = (title: string, count: number, childGroups: GroupNode[] = []): GroupNode => ({
+      title,
+      depth: 0,
+      items: Array.from({ length: count }, (_, i) => groupAddress(`${title}/${i}`, title, i)),
+      childGroups,
+    });
+    const addresses = (groups: GroupNode[]): string[] =>
+      groups.flatMap((group) => [
+        ...group.items.map((ga) => ga.address),
+        ...addresses(group.childGroups),
+      ]);
+    const titles = (groups: GroupNode[]): string[] =>
+      groups.flatMap((group) => [group.title, ...titles(group.childGroups)]);
+
+    const GROUPS = [node("a", 2, [node("a1", 2), node("a2", 2)]), node("b", 0, [node("b1", 3)])];
+
+    it("keeps everything within the limit", () => {
+      const { groups, truncated } = limitGroupItems(GROUPS, 9);
+
+      expect(truncated).toBe(false);
+      expect(addresses(groups)).toEqual(addresses(GROUPS));
+      expect(titles(groups)).toEqual(titles(GROUPS));
+    });
+
+    it("cuts in rendering order: a group's own addresses before its child groups", () => {
+      const { groups, truncated } = limitGroupItems(GROUPS, 5);
+
+      expect(truncated).toBe(true);
+      expect(addresses(groups)).toEqual(["a/0", "a/1", "a1/0", "a1/1", "a2/0"]);
+    });
+
+    it("drops groups left without an address", () => {
+      // "b" has no address of its own - its title must not show without one of "b1"
+      expect(titles(limitGroupItems(GROUPS, 6).groups)).toEqual(["a", "a1", "a2"]);
+      expect(titles(limitGroupItems(GROUPS, 7).groups)).toEqual(["a", "a1", "a2", "b", "b1"]);
+    });
   });
 });
