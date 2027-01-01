@@ -8,8 +8,10 @@ import "@ha/components/ha-markdown";
 import "@ha/components/ha-adaptive-dialog";
 import "@ha/layouts/hass-loading-screen";
 
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
 import { DialogMixin } from "@ha/dialogs/dialog-mixin";
-import type { HomeAssistant } from "@ha/types";
+import type { HomeAssistantApi } from "@ha/types";
 
 import "../components/knx-group-address-selector";
 import "../components/knx-payload-selector";
@@ -23,11 +25,12 @@ import { KNXLogger } from "../tools/knx-logger";
 import { setNestedValue } from "../utils/config-helper";
 import { TelegramDictFormatter } from "../utils/format";
 import { showToast } from "../utils/toast";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("knx-send-dialog");
 
 export interface KnxSendDialogParams {
-  hass: HomeAssistant;
   knx: KNX;
 }
 export interface KnxSendData {
@@ -47,10 +50,15 @@ let lastUsedData: KnxSendData | undefined;
 export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) {
   @property({ attribute: false }) public knx!: KNX;
 
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
+
   // A copy, so edits in this dialog do not change what the next one starts with.
   @state() private _data: KnxSendData = structuredClone(lastUsedData) ?? {};
 
-  public hass!: HomeAssistant; // no need for @property here - save rendering cycles
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   constructor() {
     super();
@@ -61,17 +69,16 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
   private _backendLocalize = (key: string, replace?: Record<string, string>) => {
     const fullKey = `component.knx.config_panel.dialogs.send.${key}` as const;
     // Form descriptions are optional (some fields have none on purpose), so look them up
-    // via hass.localize: a missing one renders empty instead of being reported.
+    // via localize.optional: a missing one renders empty instead of being reported.
     return key.endsWith(".description")
-      ? this.hass.localize(fullKey, replace)
-      : this.knx.localize(fullKey, replace);
+      ? this.localize.optional(fullKey, replace)
+      : this.localize(fullKey, replace);
   };
 
   public connectedCallback() {
     super.connectedCallback();
 
     if (this.params) {
-      this.hass = this.params.hass;
       this.knx = this.params.knx;
     }
   }
@@ -94,9 +101,8 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
         ></ha-markdown>
         <knx-group-address-selector
           autofocus
-          .hass=${this.hass}
           .knx=${this.knx}
-          .label=${this.knx.localize("component.knx.config_panel.common.group_address")}
+          .label=${this.localize("component.knx.config_panel.common.group_address")}
           .key=${"ga"}
           .options=${{
             write: { required: true },
@@ -109,7 +115,6 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
           @value-changed=${this._selectorChanged}
         ></knx-group-address-selector>
         <knx-payload-selector
-          .hass=${this.hass}
           .knx=${this.knx}
           .key=${"data"}
           .dpt=${this._data.ga?.dpt}
@@ -119,7 +124,6 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
           @value-changed=${this._selectorChanged}
         ></knx-payload-selector>
         <knx-selector-row
-          .hass=${this.hass}
           .key=${"response"}
           .selector=${
             {
@@ -136,7 +140,7 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
         ></knx-selector-row>
         <ha-dialog-footer slot="footer">
           <ha-button slot="secondaryAction" appearance="plain" @click=${this.closeDialog}>
-            ${this.knx.localize("ui.common.cancel")}
+            ${this.localize("ui.common.cancel")}
           </ha-button>
           <ha-button
             slot="primaryAction"
@@ -185,7 +189,7 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
     this.closeDialog();
     let result: { response?: KnxReadResponse };
     try {
-      result = await this.hass.callService("knx", "read", { address }, undefined, true, true);
+      result = await this._api.callService("knx", "read", { address }, undefined, true, true);
     } catch (err) {
       // callService already shows the error (e.g. no response received) in a toast.
       logger.debug("Read failed", err);
@@ -229,7 +233,7 @@ export class KnxSendDialog extends DialogMixin<KnxSendDialogParams>(LitElement) 
     }
     serviceData["response"] = !!this._data.response;
     lastUsedData = structuredClone(this._data);
-    this.hass.callService("knx", "send", serviceData, undefined, true, false);
+    this._api.callService("knx", "send", serviceData, undefined, true, false);
     this.closeDialog();
   }
 

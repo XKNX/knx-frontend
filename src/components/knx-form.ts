@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import type { TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators";
+import { Task } from "@lit/task";
 import { keyed } from "lit/directives/keyed";
 
 import "@ha/components/ha-alert";
@@ -9,10 +10,13 @@ import "@ha/components/ha-expansion-panel";
 import "@ha/components/ha-selector/ha-selector";
 
 import { fireEvent } from "@ha/common/dom/fire_event";
-import type { HomeAssistant, ValueChangedEvent } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistantApi, ValueChangedEvent } from "@ha/types";
 import type { ControlSelectOption } from "@ha/components/ha-control-select";
 import { resolveSelectorContext } from "@ha/data/selector";
 
+import "./knx-area-picker";
 import "./knx-group-address-selector";
 import "./knx-select-options-list";
 import "./knx-payload-selector";
@@ -22,7 +26,9 @@ import "./knx-sync-state-selector-row";
 import { extractValidationErrors, getValidationError } from "../utils/validation";
 import { KNXLogger } from "../tools/knx-logger";
 import type { KNX } from "../types/knx";
+import type { ProjectArea } from "../types/websocket";
 import type { ErrorDescription } from "../types/entity_data";
+import { getSuggestedAreas } from "../services/websocket.service";
 import type {
   Section,
   SelectorSchema,
@@ -43,7 +49,8 @@ const pathAdd = (basePath: string | typeof ROOT_PATH, path: string) => {
 
 @customElement("knx-form")
 export class KnxForm extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
 
@@ -54,6 +61,21 @@ export class KnxForm extends LitElement {
   @property({ attribute: false }) public validationErrors?: ErrorDescription[];
 
   @property({ attribute: false }) public backendLocalize!: (key: string) => string;
+
+  // areas of the building structure for a `knx_area` item
+  private _projectAreasTask = new Task(this, {
+    args: () =>
+      [this.schema?.some((item) => item.type === "knx_area"), this.knx?.projectInfo] as const,
+    task: async ([hasAreaItem]): Promise<ProjectArea[]> => {
+      if (!hasAreaItem) return [];
+      try {
+        return await getSuggestedAreas(this._api);
+      } catch (err) {
+        logger.debug("no suggested areas", err);
+        return [];
+      }
+    },
+  });
 
   @state() private _selectedGroupSelectOptions: Record<string, number> = {};
 
@@ -179,7 +201,6 @@ export class KnxForm extends LitElement {
       case "knx_group_address":
         return html`
           <knx-group-address-selector
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${selectorPath}
             .required=${selector.required}
@@ -196,7 +217,6 @@ export class KnxForm extends LitElement {
         const gaPath = selector.ga_path ? pathAdd(path, selector.ga_path) : undefined;
         return html`
           <knx-payload-selector
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${selectorPath}
             .gaKey=${gaPath}
@@ -214,7 +234,6 @@ export class KnxForm extends LitElement {
         const optionsGaPath = pathAdd(path, selector.ga_path);
         return html`
           <knx-select-options-list
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${selectorPath}
             .gaKey=${optionsGaPath}
@@ -235,7 +254,6 @@ export class KnxForm extends LitElement {
             .outlined=${true}
           >
             <knx-sync-state-selector-row
-              .hass=${this.hass}
               .key=${selectorPath}
               .value=${getNestedValue(this.config!, selectorPath) ?? true}
               .allowFalse=${selector.allow_false}
@@ -244,10 +262,33 @@ export class KnxForm extends LitElement {
             ></knx-sync-state-selector-row>
           </ha-expansion-panel>
         `;
+      case "knx_area": {
+        // errors of its keys, or of both being set
+        const areaError = selectorErrors?.[0];
+        return html`
+          <div class="area-row">
+            <p class="heading ${areaError ? "invalid" : ""}">
+              ${this.backendLocalize(`${selectorPath}.label`)}
+            </p>
+            <p class="description">${this.backendLocalize(`${selectorPath}.description`)}</p>
+            ${
+              // the picker marks a value it doesn't list as unknown - and doesn't check again
+              this._projectAreasTask.value
+                ? html` <knx-area-picker
+                    .key=${selectorPath}
+                    .projectAreas=${this._projectAreasTask.value}
+                    .value=${getNestedValue(this.config!, selectorPath)}
+                    @value-changed=${this._updateConfig}
+                  ></knx-area-picker>`
+                : nothing
+            }
+            ${areaError ? html`<p class="invalid-message">${areaError.message}</p>` : nothing}
+          </div>
+        `;
+      }
       case "ha_selector":
         return html`
           <knx-selector-row
-            .hass=${this.hass}
             .key=${selectorPath}
             .selector=${selector}
             .value=${getNestedValue(this.config!, selectorPath)}
@@ -449,6 +490,29 @@ export class KnxForm extends LitElement {
   static styles = css`
     p {
       color: var(--secondary-text-color);
+    }
+
+    .area-row {
+      padding: 8px 16px 8px 0;
+      border-top: 1px solid var(--divider-color);
+
+      & .heading {
+        margin: 0;
+        color: var(--primary-text-color);
+      }
+      & .description {
+        margin: 0;
+        padding: 4px 0 8px;
+        font-size: 0.875rem;
+      }
+      & .invalid,
+      & .invalid-message {
+        color: var(--error-color);
+      }
+      & .invalid-message {
+        font-size: 0.75rem;
+        padding-left: 16px;
+      }
     }
 
     ha-expansion-panel {

@@ -1,16 +1,17 @@
 import { mdiContentCopy } from "@mdi/js";
 import type { TemplateResult } from "lit";
 import { css, html, LitElement, nothing } from "lit";
-import { customElement, property, query } from "lit/decorators";
+import { customElement, property, query, state } from "lit/decorators";
 
 import "@ha/components/ha-icon-button";
 import "@ha/layouts/hass-subpage";
 import { copyToClipboard } from "@ha/common/util/copy-clipboard";
-import type { HomeAssistant } from "@ha/types";
 
 import "./knx-bus-scene";
 import type { KnxBusScene, KnxBusSceneVariant } from "./knx-bus-scene";
 import { showToast } from "../utils/toast";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 /** Taps on these keep their own meaning instead of sending a telegram. */
 const CONTROLS = new Set([
@@ -36,8 +37,6 @@ const CONTROLS = new Set([
  */
 @customElement("knx-status-page")
 export class KnxStatusPage extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @property({ type: Boolean }) public narrow = false;
 
   /** Toolbar title. */
@@ -66,9 +65,13 @@ export class KnxStatusPage extends LitElement {
 
   @query("knx-bus-scene") private _scene?: KnxBusScene;
 
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
+
   protected render(): TemplateResult {
     return html`
-      <hass-subpage .hass=${this.hass} .narrow=${this.narrow} .header=${this.header}>
+      <hass-subpage .narrow=${this.narrow} .header=${this.header}>
         <div class="content" @pointerdown=${this._tap}>
           <knx-bus-scene .variant=${this.variant} .rateUnit=${this.rateUnit}></knx-bus-scene>
           <h1>
@@ -86,7 +89,7 @@ export class KnxStatusPage extends LitElement {
                       this.copyable
                         ? html`<ha-icon-button
                             .path=${mdiContentCopy}
-                            label=${this.hass.localize("ui.common.copy")}
+                            label=${this.localize("ui.common.copy")}
                             @click=${this._copy}
                           ></ha-icon-button>`
                         : nothing
@@ -115,7 +118,7 @@ export class KnxStatusPage extends LitElement {
 
   private async _copy(): Promise<void> {
     await copyToClipboard(this.detail!);
-    showToast(this, { message: this.hass.localize("ui.common.copied_clipboard") });
+    showToast(this, { message: this.localize("ui.common.copied_clipboard") });
   }
 
   static styles = css`

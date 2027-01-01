@@ -156,6 +156,30 @@ describe("knx-group-address-selector", () => {
     });
   });
 
+  describe("with DPT classes extended by valid DPTs", () => {
+    // only numeric DPTs by class - 1.001 (enum) is added explicitly
+    const options = { dptClasses: ["numeric"], validDPTs: [{ main: 1, sub: 1 }] };
+
+    it("accepts addresses of the classes and of the additional DPTs", async () => {
+      const selector = await createSelector({}, options);
+
+      expect(addresses(selector)).toEqual([LIGHT.address, DIMMER.address, TEMPERATURE.address]);
+    });
+
+    it("derives an additional DPT from the group address", async () => {
+      const selector = await createSelector({}, options);
+      await pickAddress(selector, LIGHT.address);
+
+      expect(selector.element.config).toEqual({ write: LIGHT.address, dpt: "1.001" });
+    });
+
+    it("rejects DPTs outside of both", async () => {
+      const selector = await createSelector({}, { dptClasses: ["numeric"] });
+
+      expect(addresses(selector)).toEqual([DIMMER.address, TEMPERATURE.address]);
+    });
+  });
+
   describe("with a DPT the user chose", () => {
     const options = { dptFollowsGroupAddress: true };
 
@@ -179,7 +203,10 @@ describe("knx-group-address-selector", () => {
   describe("with a group address used elsewhere", () => {
     const relatedEntity = (entity_id: string) => ({ entity_id, ui: true, disabled: false });
     const usage: GroupAddressUsageMap = {
-      [LIGHT.address]: { entities: [relatedEntity("light.kitchen")], exposes: ["sensor.outdoor"] },
+      [LIGHT.address]: {
+        entities: [relatedEntity("light.kitchen")],
+        exposes: [{ entity_id: "sensor.outdoor", ui: true }],
+      },
     };
     const relatedLabel = (selector: Selector) =>
       child(selector, "knx-single-address-selector knx-data-table-related-label") as any;
@@ -188,13 +215,37 @@ describe("knx-group-address-selector", () => {
       const selector = await createSelector({ write: LIGHT.address }, {}, usage);
 
       expect(relatedLabel(selector).entities).toEqual(usage[LIGHT.address].entities);
-      expect(relatedLabel(selector).exposes).toEqual(["sensor.outdoor"]);
+      expect(relatedLabel(selector).exposes).toEqual(usage[LIGHT.address].exposes);
       expect(child(selector, ".used-by span").textContent).toContain("knx_group_address.used_by");
     });
 
     it("shows no hint for an unused address or without usage data", async () => {
       expect(relatedLabel(await createSelector({ write: "7/7/7" }, {}, usage))).toBeNull();
       expect(relatedLabel(await createSelector({ write: LIGHT.address }))).toBeNull();
+    });
+
+    const openSearch = async (selector: Selector) => {
+      const showDialog = vi.fn();
+      selector.element.addEventListener("show-dialog", (ev) =>
+        showDialog((ev as CustomEvent).detail),
+      );
+      const single = child(selector, "knx-single-address-selector") as any;
+      single._projectData = PROJECT;
+      await single.updateComplete;
+      single.shadowRoot.querySelector(".menu-button").click();
+      return showDialog.mock.calls[0][0].dialogParams;
+    };
+
+    it("hands the usage over to the search dialog", async () => {
+      const params = await openSearch(await createSelector({}, {}, usage));
+
+      expect(params.groupAddressUsage).toBe(usage);
+    });
+
+    it("hands no usage over to the search dialog where none is provided", async () => {
+      const params = await openSearch(await createSelector({}));
+
+      expect(params.groupAddressUsage).toBeUndefined();
     });
   });
 });

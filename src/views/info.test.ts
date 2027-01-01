@@ -1,12 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
 import type { TemplateResult } from "lit";
 
 import { showAlertDialog, showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
-import type { KnxLocalizeKey } from "../localize/localize";
-import { localize } from "../localize/localize";
 import { removeProjectFile } from "../services/websocket.service";
 import type { KNX } from "../types/knx";
 import type { KNXProjectInfo } from "../types/websocket";
@@ -20,6 +19,7 @@ vi.mock("@ha/dialogs/generic/show-dialog-box", () => ({
 vi.mock("../services/websocket.service", () => ({ removeProjectFile: vi.fn() }));
 
 const HASS_TRANSLATIONS: Record<string, string> = {
+  "ui.common.delete": "Löschen",
   "ui.common.deleting_failed": "Löschen fehlgeschlagen",
   "ui.common.unknown_error": "Unbekannter Fehler",
   "component.knx.config_panel.info.project_data.name.label": "Project name",
@@ -37,7 +37,7 @@ const PROJECT_INFO: KNXProjectInfo = {
 
 const renderInfo = (projectInfo: KNXProjectInfo | null) => {
   const view = new KNXInfo();
-  view.hass = createMockHass({ translations: HASS_TRANSLATIONS });
+  const hass = createMockHass({ translations: HASS_TRANSLATIONS });
   view.knx = {
     connectionInfo: {
       version: "3.20.0",
@@ -48,13 +48,16 @@ const renderInfo = (projectInfo: KNXProjectInfo | null) => {
       telegram_max_count: null,
     },
     projectInfo,
-    localize: (key: KnxLocalizeKey, replace?: Record<string, string>) =>
-      localize(view.hass, key, replace),
   } as unknown as KNX;
+  connectToHassContexts(view, hass);
   const host = document.createElement("div");
   render((view as unknown as { render: () => TemplateResult }).render(), host, { host: view });
   return Object.assign(host, { view });
 };
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
 
 const projectRows = (host: HTMLElement) =>
   Object.fromEntries(
@@ -134,8 +137,12 @@ describe("KNXInfo project deletion", () => {
   it("deletes the project without an alert", async () => {
     vi.mocked(removeProjectFile).mockResolvedValue(undefined);
 
-    await deleteProject();
+    const view = await deleteProject();
 
+    expect(showConfirmationDialog).toHaveBeenCalledWith(
+      view,
+      expect.objectContaining({ confirmText: "Löschen", destructive: true }),
+    );
     expect(removeProjectFile).toHaveBeenCalledOnce();
     expect(showAlertDialog).not.toHaveBeenCalled();
   });

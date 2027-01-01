@@ -1,5 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { HomeAssistantApi, HomeAssistantConnection, Route } from "@ha/types";
 import { navigate } from "@ha/common/navigate";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { fireEvent } from "@ha/common/dom/fire_event";
@@ -23,7 +23,6 @@ import {
 import { KNXLogger } from "../../../tools/knx-logger";
 import { TelegramRow, type OffsetMicros } from "../types/telegram-row";
 import { ERR_TELEGRAM_STORE_INITIALIZING, type TelegramDict } from "../../../types/websocket";
-import { extractMicrosecondsFromIso } from "../../../utils/format";
 
 const logger = new KNXLogger("group_monitor_controller");
 
@@ -47,6 +46,16 @@ export interface TimeRangeFilter {
 
 /** Non-fatal outcome of a history load, surfaced to the user. */
 export type HistoryWarning = "retention_clamped" | "partial_load" | "store_initializing";
+
+/** Numbers of a load that a row limit cut off, for the notice shown to the user. */
+export interface HistoryCutOff {
+  /** `recent`: the initial load; `range`: a selected time range. */
+  scope: "recent" | "range";
+  loaded: number;
+  total: number;
+  /** Start of the affected window in epoch milliseconds. */
+  startMs: number;
+}
 
 /** Delays between polls of the backend while its telegram store initializes (ms). */
 const STORE_INITIALIZING_RETRY_DELAYS_MS = [2_000, 5_000, 10_000];
@@ -110,8 +119,8 @@ export class GroupMonitorController implements ReactiveController {
   // Connection service for WebSocket telegram subscriptions
   private _connectionService = new ConnectionService();
 
-  // The hass of the last backend call, for loads the controller starts itself
-  private _hass: HomeAssistant | null = null;
+  // The API of the last backend call, for loads the controller starts itself
+  private _api: Pick<HomeAssistantApi, "callWS"> | null = null;
 
   // Telegram buffer service
   private _telegramBuffer = new TelegramBufferService(2000);
@@ -173,6 +182,18 @@ export class GroupMonitorController implements ReactiveController {
 
   private _historyWarning: HistoryWarning | null = null;
 
+  // Set when the backend returned fewer recent telegrams than its load window holds
+  private _recentCutOff: HistoryCutOff | null = null;
+
+  private _recentCutOffDismissed = false;
+
+  // Monotonic id to discard counts of superseded recent loads
+  private _recentCountId = 0;
+
+  // Outcome of the selected time range: null when nothing is left to report,
+  // undefined while unknown (loading, failed, or its rows were dropped again)
+  private _rangeCutOff: HistoryCutOff | null | undefined = undefined;
+
   // Monotonic id to discard results of superseded history requests
   private _historyRequestId = 0;
 
@@ -203,7 +224,7 @@ export class GroupMonitorController implements ReactiveController {
     });
     this._connectionService.onReconnected(() => {
       // The recent load fills the outage from the backend and reopens the live interval.
-      if (this._hass !== null) this._loadRecentTelegrams(this._hass);
+      if (this._api !== null) this._loadRecentTelegrams(this._api);
     });
   }
 
@@ -229,18 +250,24 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Setup method to be called from the host's firstUpdated.
    *
+   * @param api - API for backend queries (`apiContext`)
+   * @param haConnection - Connection the live telegrams are subscribed on (`connectionContext`)
    * @param retentionDays - Backend telegram retention in days; used to trim the
    *   coverage cache to the available window before restoring persisted data.
    */
-  public async setup(hass: HomeAssistant, retentionDays: number | null = null): Promise<void> {
-    this._hass = hass;
+  public async setup(
+    api: Pick<HomeAssistantApi, "callWS">,
+    haConnection: Pick<HomeAssistantConnection, "connection">,
+    retentionDays: number | null = null,
+  ): Promise<void> {
+    this._api = api;
     if (this._connectionService.isConnected) return;
 
     await this._restoreFromCache(retentionDays);
 
     // Live telegrams never depend on the history store, so subscribe first.
     try {
-      await this._connectionService.subscribe(hass);
+      await this._connectionService.subscribe(haConnection);
     } catch (err) {
       logger.error("Failed to setup connection", err);
       this._connectionError = err instanceof Error ? err.message : String(err);
@@ -248,7 +275,7 @@ export class GroupMonitorController implements ReactiveController {
       return;
     }
 
-    await this._loadRecentTelegrams(hass);
+    await this._loadRecentTelegrams(api);
   }
 
   /**
@@ -387,6 +414,12 @@ export class GroupMonitorController implements ReactiveController {
     return this._historyWarning;
   }
 
+  /** The cut-off load to tell the user about, or null when there is none. */
+  public get historyCutOff(): HistoryCutOff | null {
+    if (this.hasTimeRangeFilter && this._rangeCutOff !== undefined) return this._rangeCutOff;
+    return this._recentCutOffDismissed ? null : this._recentCutOff;
+  }
+
   /**
    * Whether any list-based filters are active
    * Used by the UI to decide whether to disable the time-delta inputs
@@ -451,20 +484,18 @@ export class GroupMonitorController implements ReactiveController {
       filterStartMs?: number,
       filterEndMs?: number,
     ): FilteredTelegramsResult => {
-      const scope = allTelegrams.filter((telegram) => {
-        const ts = telegram.timestamp.getTime();
-        return !(
-          (filterStartMs !== undefined && ts < filterStartMs) ||
-          (filterEndMs !== undefined && ts > filterEndMs)
-        );
-      });
+      const isFullScope = filterStartMs === undefined && filterEndMs === undefined;
+      const scope = isFullScope
+        ? allTelegrams
+        : allTelegrams.filter((telegram) => {
+            const ts = telegram.timestamp.getTime();
+            return !(
+              (filterStartMs !== undefined && ts < filterStartMs) ||
+              (filterEndMs !== undefined && ts > filterEndMs)
+            );
+          });
 
       const filtersMap = this._createFilterMap();
-
-      const isFullScope =
-        filterStartMs === undefined &&
-        filterEndMs === undefined &&
-        scope.length === allTelegrams.length;
 
       // Derive the visible rows and all cross-filter counts from the same index snapshot.
       const { matchingTelegrams, distinctValues } = this._facetIndex.query(
@@ -483,18 +514,17 @@ export class GroupMonitorController implements ReactiveController {
 
       const timeDeltaAddedCount = filteredTelegrams.length - matchingTelegrams.length;
 
-      // Sort telegrams if a sort column and direction are specified
-      if (sortColumn && sortDirection) {
+      const sortedByTime = sortColumn === "timestampIso" && !!sortDirection;
+
+      if (sortedByTime) {
+        // The buffer is chronological and filtering keeps its order.
+        if (sortDirection === "desc") filteredTelegrams.reverse();
+      } else if (sortColumn && sortDirection) {
         filteredTelegrams.sort((a, b) => {
           let aValue: any;
           let bValue: any;
 
           switch (sortColumn) {
-            case "timestampIso":
-              // Sort by ISO timestamp string directly to preserve microsecond precision
-              aValue = a.timestampIso;
-              bValue = b.timestampIso;
-              break;
             case "sourceAddress":
               aValue = a.sourceAddress;
               bValue = b.sourceAddress;
@@ -533,7 +563,7 @@ export class GroupMonitorController implements ReactiveController {
         const telegram = filteredTelegrams[i];
 
         // Calculate relative time offset only when sorting by timestamp or natrural order
-        if ((sortColumn === "timestampIso" && sortDirection) || !sortColumn) {
+        if (sortedByTime || !sortColumn) {
           // For timestamp sorting, we want to show the time difference since the chronologically previous telegram
           let previousTelegram: TelegramRow | null;
 
@@ -640,13 +670,13 @@ export class GroupMonitorController implements ReactiveController {
    * `[start, end]` and switch to pause mode so newer telegrams don't appear on
    * top of the historical view.
    *
-   * @param hass - Home Assistant instance for backend queries
+   * @param api - API for backend queries
    * @param startMs - Range start in epoch milliseconds
    * @param endMs - Range end in epoch milliseconds, or undefined for "until now"
    * @param retentionDays - Backend telegram retention in days (null = unknown)
    */
   public async applyTimeRangeFilter(
-    hass: HomeAssistant,
+    api: Pick<HomeAssistantApi, "callWS">,
     startMs: number,
     endMs: number | undefined,
     retentionDays: number | null,
@@ -674,6 +704,7 @@ export class GroupMonitorController implements ReactiveController {
 
     const requestId = ++this._historyRequestId;
     this._historyLoading = true;
+    this._rangeCutOff = undefined;
     this.host.requestUpdate();
 
     // Load already-covered sub-ranges from IDB immediately so the user sees
@@ -698,12 +729,14 @@ export class GroupMonitorController implements ReactiveController {
       logger.warn("Cache range load failed", err);
     }
 
+    let rangeCutOff: HistoryCutOff | null | undefined;
     try {
       let fetchedTotal = 0;
+      let rangeComplete = true;
       for (const [gapStart, gapEnd] of this._coverage.gaps(startMs, queryEnd)) {
         // eslint-disable-next-line no-await-in-loop
         const { complete, lastTs, fetched, cached } = await this._loadGap(
-          hass,
+          api,
           gapStart,
           gapEnd,
           requestId,
@@ -723,9 +756,11 @@ export class GroupMonitorController implements ReactiveController {
         }
         if (!complete) {
           this._historyWarning = "partial_load";
+          rangeComplete = false;
           break;
         }
       }
+      rangeCutOff = rangeComplete ? null : await this._countRange(api, startMs, queryEnd);
     } catch (err) {
       if (isStoreInitializingError(err)) {
         this._historyWarning = "store_initializing";
@@ -742,11 +777,121 @@ export class GroupMonitorController implements ReactiveController {
 
     this._filterStartMs = startMs;
     this._filterEndMs = live ? undefined : endMs;
+    this._rangeCutOff = rangeCutOff;
+    if (
+      rangeCutOff === null &&
+      live &&
+      this._recentCutOff &&
+      startMs <= this._recentCutOff.startMs
+    ) {
+      // The range filled the part the recent load left out.
+      this._recentCutOff = null;
+    }
     if (!live) {
       this._isPaused = true;
       this._coverage.closeLive();
     }
     this._bufferVersion++;
+    this.host.requestUpdate();
+  }
+
+  /**
+   * Loads the telegrams the recent load left out, by applying a time range
+   * from the start of its window until now.
+   */
+  public async loadOlderTelegrams(
+    api: Pick<HomeAssistantApi, "callWS">,
+    retentionDays: number | null,
+  ): Promise<void> {
+    if (!this._recentCutOff) return;
+    await this.applyTimeRangeFilter(api, this._recentCutOff.startMs, undefined, retentionDays);
+  }
+
+  /**
+   * Hides the current cut-off notice. For the recent load it stays hidden as
+   * long as the view is open, also after a reload or reconnect.
+   */
+  public dismissHistoryCutOff(): void {
+    const cutOff = this.historyCutOff;
+    if (!cutOff) return;
+    if (cutOff.scope === "range") {
+      this._rangeCutOff = null;
+    } else {
+      this._recentCutOffDismissed = true;
+    }
+    this.host.requestUpdate();
+  }
+
+  /** Forgets cut-off loads, as their telegrams are no longer shown. */
+  private _resetHistoryCutOff(): void {
+    this._recentCountId++;
+    this._recentCutOff = null;
+    this._rangeCutOff = undefined;
+  }
+
+  /** Number of buffered telegrams within [startMs, endMs]. */
+  private _countBuffered(startMs: number, endMs: number): number {
+    return this._telegramBuffer.snapshot.filter((row) => {
+      const ts = row.timestamp.getTime();
+      return ts >= startMs && ts <= endMs;
+    }).length;
+  }
+
+  /** Counts a partially loaded time range; undefined if the count is not available. */
+  private async _countRange(
+    api: Pick<HomeAssistantApi, "callWS">,
+    startMs: number,
+    endMs: number,
+  ): Promise<HistoryCutOff | undefined> {
+    try {
+      const { total_count: total } = await queryTelegrams(api, {
+        start_time: new Date(startMs).toISOString(),
+        end_time: new Date(endMs).toISOString(),
+        limit: 1,
+      });
+      const loaded = this._countBuffered(startMs, endMs);
+      return loaded < total ? { scope: "range", loaded, total, startMs } : undefined;
+    } catch (err) {
+      logger.warn("Counting the time range failed", err);
+      return undefined;
+    }
+  }
+
+  /**
+   * Checks whether the backend left out older telegrams of its load window.
+   *
+   * `knx/group_monitor_info` does not report its row limit. A query without
+   * `start_time` uses the same window, and its `total_count` ignores `limit`.
+   * It ends at the newest telegram received, so telegrams arriving in between
+   * are not counted, and the oldest one in the window is returned as its start.
+   */
+  private async _checkRecentCutOff(
+    api: Pick<HomeAssistantApi, "callWS">,
+    recent: TelegramDict[],
+  ): Promise<void> {
+    const countId = ++this._recentCountId;
+    let cutOff: HistoryCutOff | null = null;
+    if (recent.length > 0) {
+      try {
+        const newest = recent[0].timestamp; // the backend sends the newest first
+        const { telegrams, total_count: total } = await queryTelegrams(api, {
+          end_time: newest,
+          order_descending: false,
+          limit: 1,
+        });
+        if (total > recent.length && telegrams.length > 0) {
+          const startMs = new Date(telegrams[0].timestamp).getTime();
+          // Older ones may still be there from an earlier history load.
+          if (this._countBuffered(startMs, new Date(newest).getTime()) < total) {
+            cutOff = { scope: "recent", loaded: recent.length, total, startMs };
+          }
+        }
+      } catch (err) {
+        logger.warn("Counting the recent telegrams failed", err);
+      }
+    }
+    if (countId !== this._recentCountId) return; // superseded
+    this._recentCutOff = cutOff;
     this.host.requestUpdate();
   }
 
@@ -772,10 +917,13 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Loads a single gap with paginated queries until it is fully fetched, the
    * backend stops returning rows, or the global safety cap is reached.
+   * The rows are added to the buffer once at the end, without requesting an
+   * update: filtering and sorting a large buffer after every page would block
+   * the page for longer than the loading takes.
    * `cached` is true once every fetched row is committed to the cache.
    */
   private async _loadGap(
-    hass: HomeAssistant,
+    api: Pick<HomeAssistantApi, "callWS">,
     gapStart: number,
     gapEnd: number,
     requestId: number,
@@ -785,40 +933,47 @@ export class GroupMonitorController implements ReactiveController {
     let lastTs: number | null = null;
     let fetched = 0;
     let complete = false;
+    const pages: TelegramRow[][] = [];
     const writes: Promise<boolean>[] = [];
 
-    for (;;) {
-      // eslint-disable-next-line no-await-in-loop
-      const result = await queryTelegrams(hass, {
-        start_time: new Date(gapStart).toISOString(),
-        end_time: new Date(gapEnd).toISOString(),
-        order_descending: false,
-        limit: GroupMonitorController.HISTORY_PAGE_SIZE,
-        offset,
-      });
-      if (requestId !== this._historyRequestId) {
-        return { complete: false, lastTs, fetched, cached: false };
-      }
+    try {
+      for (;;) {
+        // eslint-disable-next-line no-await-in-loop
+        const result = await queryTelegrams(api, {
+          start_time: new Date(gapStart).toISOString(),
+          end_time: new Date(gapEnd).toISOString(),
+          order_descending: false,
+          limit: GroupMonitorController.HISTORY_PAGE_SIZE,
+          offset,
+        });
+        if (requestId !== this._historyRequestId) {
+          return { complete: false, lastTs, fetched, cached: false };
+        }
 
-      const batch = result.telegrams;
-      if (batch.length > 0) {
-        writes.push(this.addHistoricalTelegrams(batch));
-        lastTs = new Date(batch[batch.length - 1].timestamp).getTime();
-        offset += batch.length;
-        fetched += batch.length;
-      }
+        const batch = result.telegrams;
+        if (batch.length > 0) {
+          const rows = batch.map((t) => new TelegramRow(t));
+          pages.push(rows);
+          writes.push(this._cacheStore(this._uncachedEntries(rows, batch)));
+          lastTs = new Date(batch[batch.length - 1].timestamp).getTime();
+          offset += batch.length;
+          fetched += batch.length;
+        }
 
-      if (batch.length === 0 || offset >= result.total_count) {
-        complete = true;
-        break;
+        if (batch.length === 0 || offset >= result.total_count) {
+          complete = true;
+          break;
+        }
+        if (fetchedBefore + fetched >= GroupMonitorController.MAX_HISTORY_ROWS) {
+          break;
+        }
       }
-      if (fetchedBefore + fetched >= GroupMonitorController.MAX_HISTORY_ROWS) {
-        break;
-      }
+      const cached = (await Promise.all(writes)).every(Boolean);
+      return { complete, lastTs, fetched, cached };
+    } finally {
+      // Also after a failed query: show what was loaded until then.
+      if (requestId === this._historyRequestId) this._mergeHistoricalRows(pages.flat());
     }
-
-    const cached = (await Promise.all(writes)).every(Boolean);
-    return { complete, lastTs, fetched, cached };
   }
 
   // ============================================================================
@@ -942,6 +1097,7 @@ export class GroupMonitorController implements ReactiveController {
     this._cachedIds.clear();
     this._cacheFloorMs = null;
     this._coverage.clear();
+    this._resetHistoryCutOff();
     try {
       localStorage.removeItem(GroupMonitorController.COVERAGE_KEY);
     } catch {
@@ -964,6 +1120,7 @@ export class GroupMonitorController implements ReactiveController {
     this._filterStartMs = undefined;
     this._filterEndMs = undefined;
     this._historyWarning = null;
+    this._rangeCutOff = undefined;
     this._isPaused = false;
     this._bufferVersion++;
     this.host.requestUpdate();
@@ -1000,23 +1157,26 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Reloads recent telegrams from the server
    */
-  public async reload(hass: HomeAssistant): Promise<void> {
-    await this._loadRecentTelegrams(hass);
+  public async reload(api: Pick<HomeAssistantApi, "callWS">): Promise<void> {
+    await this._loadRecentTelegrams(api);
   }
 
   /**
    * Attempts to reconnect after a connection error and reloads the recent history
    */
-  public async retryConnection(hass: HomeAssistant): Promise<void> {
+  public async retryConnection(
+    api: Pick<HomeAssistantApi, "callWS">,
+    haConnection: Pick<HomeAssistantConnection, "connection">,
+  ): Promise<void> {
     if (!this._connectionService.isConnected) {
       try {
-        await this._connectionService.reconnect(hass);
+        await this._connectionService.reconnect(haConnection);
       } catch (err) {
         logger.error("Failed to reconnect", err);
         return;
       }
     }
-    await this._loadRecentTelegrams(hass);
+    await this._loadRecentTelegrams(api);
   }
 
   /**
@@ -1032,8 +1192,25 @@ export class GroupMonitorController implements ReactiveController {
   public async addHistoricalTelegrams(telegrams: TelegramDict[], persist = true): Promise<boolean> {
     if (telegrams.length === 0) return true;
 
+    const rows = telegrams.map((t) => new TelegramRow(t));
+    this._mergeHistoricalRows(rows);
+    this.host.requestUpdate();
+
+    if (!persist) {
+      for (const row of rows) {
+        this._cachedIds.set(row.id, row.timestamp.getTime());
+      }
+      return true;
+    }
+    return this._cacheStore(this._uncachedEntries(rows, telegrams));
+  }
+
+  /** Merges rows into the buffer, which grows to hold them all. */
+  private _mergeHistoricalRows(rows: TelegramRow[]): void {
+    if (rows.length === 0) return;
+
     // Calculate dynamic telegram storage limit
-    const telegramsLength = this._telegramBuffer.length + telegrams.length;
+    const telegramsLength = this._telegramBuffer.length + rows.length;
     const buffer = this._calculateTelegramStorageBuffer(telegramsLength);
     const telegramStorageLimit = Math.max(this._telegramBuffer.maxSize, telegramsLength + buffer);
 
@@ -1043,8 +1220,7 @@ export class GroupMonitorController implements ReactiveController {
     }
 
     // Merge new telegrams with existing ones, avoiding duplicates
-    const newTelegramRows = telegrams.map((t) => new TelegramRow(t));
-    const { added, removed } = this._telegramBuffer.merge(newTelegramRows);
+    const { added, removed } = this._telegramBuffer.merge(rows);
 
     // Keep the index aligned with both size-driven and merge-driven buffer removals.
     const allRemoved = [...resizedOut, ...removed];
@@ -1052,16 +1228,6 @@ export class GroupMonitorController implements ReactiveController {
       this._facetIndex.update(added, allRemoved);
       this._bufferVersion++;
     }
-
-    this.host.requestUpdate();
-
-    if (!persist) {
-      for (const row of newTelegramRows) {
-        this._cachedIds.set(row.id, row.timestamp.getTime());
-      }
-      return true;
-    }
-    return this._cacheStore(this._uncachedEntries(newTelegramRows, telegrams));
   }
 
   /**
@@ -1081,6 +1247,7 @@ export class GroupMonitorController implements ReactiveController {
 
   /** Clears all telegrams from the display. */
   public clearTelegrams(): void {
+    this._resetHistoryCutOff();
     if (this._telegramBuffer.clear().length > 0) {
       this._facetIndex.clear(this._createFilterMap());
       this._bufferVersion++;
@@ -1108,12 +1275,9 @@ export class GroupMonitorController implements ReactiveController {
       return null;
     }
 
-    const currentMicros = extractMicrosecondsFromIso(currentTelegram.timestampIso);
-    const previousMicros = extractMicrosecondsFromIso(previousTelegram.timestampIso);
-
     // Always calculate the time difference to get positive values
     // For both sort directions, we now pass the chronologically earlier telegram as "previous"
-    return currentMicros - previousMicros;
+    return currentTelegram.timestampMicros - previousTelegram.timestampMicros;
   }
 
   /**
@@ -1217,18 +1381,18 @@ export class GroupMonitorController implements ReactiveController {
   /**
    * Loads recent telegrams from the server
    */
-  private async _loadRecentTelegrams(hass: HomeAssistant): Promise<boolean> {
-    this._hass = hass;
+  private async _loadRecentTelegrams(api: Pick<HomeAssistantApi, "callWS">): Promise<boolean> {
+    this._api = api;
     try {
       const requestedAt = Date.now();
-      const info = await getGroupMonitorInfo(hass);
+      const info = await getGroupMonitorInfo(api);
 
       if (info.telegram_store_status === "initializing") {
         // The backend keeps the telegrams received meanwhile in its write
         // buffer, so the history is complete once the store is ready.
         this._storeInitializing = true;
         this._connectionError = null;
-        this._scheduleStoreInitializingRetry(hass);
+        this._scheduleStoreInitializingRetry(api);
         this.host.requestUpdate();
         return false;
       }
@@ -1257,9 +1421,15 @@ export class GroupMonitorController implements ReactiveController {
         this._bufferVersion++;
       }
 
+      // The buffer shrinks to the recent load, dropping rows of a loaded range.
+      if (allRemoved.length > 0) this._rangeCutOff = undefined;
+
       this._connectionError = null;
       this._isReloadEnabled = false;
       this.host.requestUpdate();
+
+      // Not awaited: the notice is optional and must not delay the load.
+      this._checkRecentCutOff(api, info.recent_telegrams);
 
       await this._cacheRestored;
       const cached = await this._cacheStore(
@@ -1297,14 +1467,14 @@ export class GroupMonitorController implements ReactiveController {
   }
 
   /** Polls the backend again with a growing delay while its store initializes. */
-  private _scheduleStoreInitializingRetry(hass: HomeAssistant): void {
+  private _scheduleStoreInitializingRetry(api: Pick<HomeAssistantApi, "callWS">): void {
     this._clearStoreInitializingRetry();
     const delays = STORE_INITIALIZING_RETRY_DELAYS_MS;
     const delay = delays[Math.min(this._storeInitializingRetryCount, delays.length - 1)];
     this._storeInitializingRetryCount++;
     this._storeInitializingTimer = setTimeout(() => {
       this._storeInitializingTimer = null;
-      this._loadRecentTelegrams(hass);
+      this._loadRecentTelegrams(api);
     }, delay);
   }
 

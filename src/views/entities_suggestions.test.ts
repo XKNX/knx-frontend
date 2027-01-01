@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
 import type { HaSelect, HaSelectOption } from "@ha/components/ha-select";
 import type { HomeAssistant } from "@ha/types";
+import { provideHassContexts } from "../../test/helpers/hass-contexts";
 import type { KnxStickyExpansionPanel } from "../components/knx-sticky-expansion-panel";
 import type { KNX } from "../types/knx";
 import type {
@@ -13,6 +14,7 @@ import type {
 import { getPlatformStyle } from "../utils/common";
 import { EMPTY_SUGGESTION_FILTER } from "../utils/entity-suggestions";
 import { KNXEntitiesSuggestions } from "./entities_suggestions";
+import { mockLocalize } from "../../test/helpers/localize";
 
 const suggestion = (
   id: string,
@@ -34,11 +36,15 @@ const suggestion = (
   metadata: {},
 });
 
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
 /** Renders the suggestions of a result without the websocket request of the task. */
 const draw = (result: EntitySuggestionsResult) => {
   const view = new KNXEntitiesSuggestions();
-  view.hass = { localize: (key: string) => key, states: {} } as unknown as HomeAssistant;
-  view.knx = { localize: (key: string) => key } as unknown as KNX;
+  mockLocalize(view);
+  view.knx = {} as unknown as KNX;
   Reflect.set(view, "_suggestionsTask", { value: result });
   const host = view.attachShadow({ mode: "open" });
   const update = () =>
@@ -231,10 +237,11 @@ describe("KNXEntitiesSuggestions", () => {
       ],
       providers: { cfg: { state: "ok" } },
     });
-    view.hass = {
-      ...view.hass,
-      states: { "light.ceiling": { attributes: { friendly_name: "Ceiling" } } },
-    } as unknown as HomeAssistant;
+    // the states of these entities are followed - of the others, only the ID is known
+    expect(view["_templateEntityIds"]).toEqual(["switch.socket", "light.ceiling"]);
+    Reflect.set(view, "_templateEntityStates", {
+      "light.ceiling": { attributes: { friendly_name: "Ceiling" } },
+    });
     update();
     const templateInfos = () =>
       [...host.querySelectorAll(".row")].map(
@@ -243,12 +250,10 @@ describe("KNXEntitiesSuggestions", () => {
     // the view localizes to the key - the row has the line or it doesn't
     expect(templateInfos()).toEqual(["suggestions_template_entity", null, null]);
     const localized: (string | undefined)[] = [];
-    view.knx = {
-      localize: (key: string, values?: Record<string, string>) => {
-        if (key === "suggestions_template_entity") localized.push(values?.entity);
-        return key;
-      },
-    } as unknown as KNX;
+    mockLocalize(view, (key, values) => {
+      if (key === "suggestions_template_entity") localized.push(values?.entity);
+      return key;
+    });
     update();
     expect(localized).toEqual(["switch.socket"]);
 
@@ -350,6 +355,141 @@ describe("KNXEntitiesSuggestions", () => {
     expect(platform()).toBe("fan");
   });
 
+  describe("group address tooltip", () => {
+    const drawChips = () => {
+      const { view, host } = draw({
+        suggestions: [
+          {
+            ...suggestion("fb_1", "fb", "1.1.1", "Actuator"),
+            suggestions: {
+              switch: {
+                knx: {},
+                matched_group_addresses: [
+                  { address: "1/1/1", name: "Switch" },
+                  { address: "1/1/2", name: "State" },
+                ],
+                unmatched: [],
+              },
+            } as unknown as EntitySuggestion["suggestions"],
+          },
+        ],
+        providers: { fb: { state: "ok" } },
+      });
+      const chips = [...host.querySelectorAll<HTMLElement>(".ga-chip")];
+      return {
+        view,
+        chips,
+        shownFor: () => view["_gaTooltipSlot"].chip,
+        hoverShownFor: () => view["_gaHoverTooltipSlot"].chip,
+      };
+    };
+    let now = 0;
+    const fire = (chip: HTMLElement, type: string, pointerType: string, after = 10) => {
+      now += after;
+      const ev = new MouseEvent(type);
+      Object.defineProperties(ev, {
+        pointerType: { value: pointerType },
+        timeStamp: { value: now },
+      });
+      chip.dispatchEvent(ev);
+    };
+    /** A tap as iOS reports it - its emulated events claim to come from a mouse. */
+    const tapIos = (chip: HTMLElement) => {
+      fire(chip, "pointerenter", "touch", 2000);
+      fire(chip, "pointerdown", "touch");
+      fire(chip, "pointerup", "touch");
+      fire(chip, "pointerleave", "touch");
+      fire(chip, "pointerenter", "mouse");
+      fire(chip, "click", "mouse");
+      fire(chip, "pointerleave", "mouse");
+    };
+    /** A tap as specified - the click has the pointer type of the touch. */
+    const tap = (chip: HTMLElement) => {
+      fire(chip, "pointerenter", "touch", 2000);
+      fire(chip, "pointerdown", "touch");
+      fire(chip, "pointerup", "touch");
+      fire(chip, "click", "touch");
+      fire(chip, "pointerleave", "touch");
+    };
+
+    it.each([
+      ["iOS", tapIos],
+      ["specified", tap],
+    ])("toggles on a tap - %s", (_name, tapChip) => {
+      const { view, chips, shownFor } = drawChips();
+      expect(shownFor()).toBeUndefined();
+      tapChip(chips[0]!);
+      expect(shownFor()).toBe(chips[0]);
+      // the tap on another chip starts outside of the pinned one
+      view["_gaTooltipOutsidePointerDown"](new MouseEvent("pointerdown") as PointerEvent);
+      tapChip(chips[1]!);
+      expect(shownFor()).toBe(chips[1]);
+      tapChip(chips[1]!);
+      expect(shownFor()).toBeUndefined();
+    });
+
+    it("shows while a mouse hovers", () => {
+      const { chips, shownFor } = drawChips();
+      fire(chips[0]!, "pointerenter", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+      fire(chips[0]!, "pointerleave", "mouse");
+      expect(shownFor()).toBeUndefined();
+    });
+
+    it("stays after a click of a mouse until a click elsewhere", () => {
+      const { view, chips, shownFor, hoverShownFor } = drawChips();
+      fire(chips[0]!, "pointerenter", "mouse");
+      fire(chips[0]!, "click", "mouse");
+      fire(chips[0]!, "pointerleave", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+      // hovering another chip doesn't take it over - it gets a tooltip of its own
+      fire(chips[1]!, "pointerenter", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+      expect(hoverShownFor()).toBe(chips[1]);
+      fire(chips[1]!, "pointerleave", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+      expect(hoverShownFor()).toBeUndefined();
+      // the pinned chip has one tooltip only
+      fire(chips[0]!, "pointerenter", "mouse");
+      expect(hoverShownFor()).toBeUndefined();
+      fire(chips[0]!, "pointerleave", "mouse");
+      expect(shownFor()).toBe(chips[0]);
+
+      view["_gaTooltipOutsidePointerDown"](new MouseEvent("pointerdown") as PointerEvent);
+      expect(shownFor()).toBeUndefined();
+      fire(chips[1]!, "pointerenter", "mouse");
+      expect(shownFor()).toBe(chips[1]);
+      fire(chips[1]!, "pointerleave", "mouse");
+      expect(shownFor()).toBeUndefined();
+    });
+
+    it("moves the pinned tooltip to a hovered chip on a click", () => {
+      const { view, chips, shownFor, hoverShownFor } = drawChips();
+      fire(chips[0]!, "pointerenter", "mouse");
+      fire(chips[0]!, "click", "mouse");
+      fire(chips[0]!, "pointerleave", "mouse");
+      fire(chips[1]!, "pointerenter", "mouse");
+      expect(hoverShownFor()).toBe(chips[1]);
+      // the click starts outside of the pinned chip
+      const pointerDown = new MouseEvent("pointerdown") as PointerEvent;
+      Object.defineProperty(pointerDown, "composedPath", { value: () => [chips[1]] });
+      view["_gaTooltipOutsidePointerDown"](pointerDown);
+      fire(chips[1]!, "click", "mouse");
+      expect(shownFor()).toBe(chips[1]);
+      expect(hoverShownFor()).toBeUndefined();
+      fire(chips[1]!, "pointerleave", "mouse");
+      expect(shownFor()).toBe(chips[1]);
+    });
+
+    it("hides on a second click of a mouse", () => {
+      const { chips, shownFor } = drawChips();
+      fire(chips[0]!, "pointerenter", "mouse");
+      fire(chips[0]!, "click", "mouse");
+      fire(chips[0]!, "click", "mouse");
+      expect(shownFor()).toBeUndefined();
+    });
+  });
+
   it("offers a filter only if it has options to choose from", () => {
     const { view } = draw(RESULT);
     const keys = () =>
@@ -429,25 +569,34 @@ describe("KNXEntitiesSuggestions", () => {
     /** `projectAreas` null like a backend without `knx/get_suggested_areas` */
     const drawAreas = (projectAreas: ProjectArea[] | null = PROJECT_AREAS) => {
       const drawn = draw(AREA_RESULT);
-      drawn.view.hass = { ...drawn.view.hass, areas: { bath: {} } } as unknown as HomeAssistant;
+      // The area registry comes from a context. The provider is not in the document, so the
+      // area pickers of the rows stay unconnected like the view.
+      const provider = document.createElement("div");
+      const contexts = provideHassContexts(provider, {
+        areas: { bath: {} },
+      } as unknown as HomeAssistant);
+      provider.append(drawn.view);
+      Reflect.set(drawn.view, "enableUpdating", () => undefined);
+      drawn.view.connectedCallback();
       const run = vi.fn();
       Reflect.set(drawn.view, "_projectAreasTask", { value: projectAreas ?? undefined, run });
       drawn.update();
-      return { ...drawn, run };
+      return { ...drawn, run, contexts };
     };
     const registry = (view: KNXEntitiesSuggestions, id: string) => {
       const item = AREA_RESULT.suggestions.find((candidate) => candidate.id === id)!;
-      return view["_registry"](item, view["_rowState"](item));
+      return view["_area"](item, view["_rowState"](item));
     };
 
     /** Creates all suggestions - returns the `knx/create_entity` messages by suggestion id. */
     const createAll = async (adjust?: (view: KNXEntitiesSuggestions) => void) => {
-      const { view, run } = drawAreas();
-      const callWS = vi.fn(async (msg: Record<string, unknown>) => ({
+      const { view, run, contexts } = drawAreas();
+      const callWS = vi.fn(async (msg: Record<string, any>) => ({
         success: true,
         entity_id: msg.type === "knx/create_entity" ? "switch.x" : null,
       }));
-      view.hass = { ...view.hass, callWS } as unknown as HomeAssistant;
+      // the API comes from the same provider as the area registry
+      contexts.set({ areas: { bath: {} }, callWS } as unknown as HomeAssistant);
       adjust?.(view);
       await view["_createSelected"]();
       const sent = callWS.mock.calls.map(([msg]) => msg);
@@ -481,10 +630,10 @@ describe("KNXEntitiesSuggestions", () => {
         { ...PROJECT_AREAS[0], area_id: "kitchen" },
         { ...PROJECT_AREAS[1], area_id: null },
       ];
-      const { view } = drawAreas(created);
+      const { view, contexts } = drawAreas(created);
       // not listed by Home Assistant yet - still the room
       expect(registry(view, "new")).toEqual({ area_from_space: "room_kitchen" });
-      view.hass = { ...view.hass, areas: { kitchen: {} } } as unknown as HomeAssistant;
+      contexts.set({ areas: { kitchen: {} } } as unknown as HomeAssistant);
       expect(registry(view, "new")).toEqual({ area_id: "kitchen" });
       // the stale area id of the suggestion doesn't count
       expect(registry(view, "existing")).toEqual({ area_from_space: "room_bath" });
@@ -492,12 +641,12 @@ describe("KNXEntitiesSuggestions", () => {
 
     it("creates entities in their area and refreshes the areas afterwards", async () => {
       const { created, validated, run } = await createAll();
-      expect(created.new.registry).toEqual({ area_from_space: "room_kitchen" });
-      expect(created.existing.registry).toEqual({ area_id: "bath" });
-      expect(created.none.registry).toBeUndefined();
+      expect(created.new.data.registry).toEqual({ area: { area_from_space: "room_kitchen" } });
+      expect(created.existing.data.registry).toEqual({ area: { area_id: "bath" } });
+      expect(created.none.data.registry).toBeUndefined();
       // validated with the same registry options - they are checked before anything is created
-      expect(validated.map((msg) => msg.registry)).toEqual(
-        Object.values(created).map((msg) => msg.registry),
+      expect(validated.map((msg) => msg.data)).toEqual(
+        Object.values(created).map((msg) => msg.data),
       );
       // created areas are Home Assistant areas now
       expect(run).toHaveBeenCalled();
@@ -510,9 +659,9 @@ describe("KNXEntitiesSuggestions", () => {
         view["_updateRowState"](existing, { area: { area_id: "office" } });
         view["_updateRowState"](none, { area: { area_from_space: "room_bath" } });
       });
-      expect(created.new.registry).toBeUndefined();
-      expect(created.existing.registry).toEqual({ area_id: "office" });
-      expect(created.none.registry).toEqual({ area_from_space: "room_bath" });
+      expect(created.new.data.registry).toBeUndefined();
+      expect(created.existing.data.registry).toEqual({ area: { area_id: "office" } });
+      expect(created.none.data.registry).toEqual({ area: { area_from_space: "room_bath" } });
     });
 
     it("takes the area picked from the picker's value-changed event", () => {
@@ -607,13 +756,13 @@ describe("KNXEntitiesSuggestions", () => {
       const rowState = (item: EntitySuggestion) => view["_rowState"](item);
       for (const item of [cfg, cfgDevice]) {
         expect(rowState(item).name).toBe("Kitchen ceiling");
-        expect(view["_registry"](item, rowState(item))).toEqual({ area_from_space: "P-2" });
+        expect(view["_area"](item, rowState(item))).toEqual({ area_from_space: "P-2" });
         // the configuration is still the one of the configured channel
         expect(rowState(item).platform).toBe("switch");
       }
       // without a building function a configured channel keeps its own name and area
       expect(rowState(alone).name).toBe("Channel C");
-      expect(view["_registry"](alone, rowState(alone))).toEqual({ area_from_space: "P-3" });
+      expect(view["_area"](alone, rowState(alone))).toEqual({ area_from_space: "P-3" });
       // the building function itself is left as it is
       expect(rowState(fn).name).toBe("Kitchen ceiling");
       expect(rowState(fn).selected).toBe(false);

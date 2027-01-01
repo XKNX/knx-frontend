@@ -1,4 +1,4 @@
-import type { HomeAssistant } from "@ha/types";
+import type { HomeAssistantApi, HomeAssistantConnection } from "@ha/types";
 import type { DeviceRegistryEntry } from "@ha/data/device/device_registry";
 import type {
   CreateEntityData,
@@ -9,7 +9,7 @@ import type {
   ExposeConfigData,
   ExposeResult,
 } from "../types/entity_data";
-import type { SelectorSchema } from "../types/schema";
+import type { PlatformSchema, SelectorSchema } from "../types/schema";
 import type {
   TelegramDict,
   KNXProject,
@@ -18,136 +18,156 @@ import type {
   ProjectArea,
   KNXBaseData,
   KNXEntityIdentifier,
+  ExposeGroupAddress,
   TelegramQueryParameters,
   TelegramQueryResult,
 } from "../types/websocket";
 
-export const getKnxBaseData = (hass: HomeAssistant): Promise<KNXBaseData> =>
-  hass.callWS({
+export const getKnxBaseData = (api: Pick<HomeAssistantApi, "callWS">): Promise<KNXBaseData> =>
+  api.callWS({
     type: "knx/get_base_data",
   });
 
 export const queryTelegrams = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
   params: TelegramQueryParameters,
 ): Promise<TelegramQueryResult> =>
-  hass.callWS({
+  api.callWS({
     type: "knx/query_telegrams",
     ...params,
   });
 
 export const processProjectFile = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
   file_id: string,
   password: string,
 ): Promise<void> =>
-  hass.callWS({
+  api.callWS({
     type: "knx/project_file_process",
     file_id: file_id,
     password: password,
   });
 
-export const removeProjectFile = (hass: HomeAssistant): Promise<void> =>
-  hass.callWS({
+export const removeProjectFile = (api: Pick<HomeAssistantApi, "callWS">): Promise<void> =>
+  api.callWS({
     type: "knx/project_file_remove",
   });
 
-export const getGroupMonitorInfo = (hass: HomeAssistant): Promise<GroupMonitorInfoData> =>
-  hass.callWS({
+export const getGroupMonitorInfo = (
+  api: Pick<HomeAssistantApi, "callWS">,
+): Promise<GroupMonitorInfoData> =>
+  api.callWS({
     type: "knx/group_monitor_info",
   });
 
-export const getGroupTelegrams = (hass: HomeAssistant): Promise<Record<string, TelegramDict>> =>
-  hass.callWS({
+export const getGroupTelegrams = (
+  api: Pick<HomeAssistantApi, "callWS">,
+): Promise<Record<string, TelegramDict>> =>
+  api.callWS({
     type: "knx/group_telegrams",
   });
 
 export const subscribeKnxTelegrams = (
-  hass: HomeAssistant,
+  haConnection: Pick<HomeAssistantConnection, "connection">,
   callback: (telegram: TelegramDict) => void,
 ) =>
-  hass.connection.subscribeMessage<TelegramDict>(callback, {
+  haConnection.connection.subscribeMessage<TelegramDict>(callback, {
     type: "knx/subscribe_telegrams",
   });
 
-export const getKnxProject = (hass: HomeAssistant): Promise<KNXProject | null> =>
-  hass.callWS({
+export const getKnxProject = (api: Pick<HomeAssistantApi, "callWS">): Promise<KNXProject | null> =>
+  api.callWS({
     type: "knx/get_knx_project",
   });
 
-export const getEntitySuggestions = (hass: HomeAssistant): Promise<EntitySuggestionsResult> =>
-  hass.callWS({
+export const getEntitySuggestions = (
+  api: Pick<HomeAssistantApi, "callWS">,
+): Promise<EntitySuggestionsResult> =>
+  api.callWS({
     type: "knx/get_entity_suggestions",
   });
 
 /** Areas of the ETS building structure, in project order - fails on backends without it. */
-export const getSuggestedAreas = (hass: HomeAssistant): Promise<ProjectArea[]> =>
-  hass.callWS({
+export const getSuggestedAreas = (api: Pick<HomeAssistantApi, "callWS">): Promise<ProjectArea[]> =>
+  api.callWS({
     type: "knx/get_suggested_areas",
   });
 
 /**
  * Entity store calls.
  */
-export const getSchema = (hass: HomeAssistant, platform: string): Promise<SelectorSchema[]> =>
-  hass.callWS({
-    type: "knx/get_schema",
-    platform,
-  });
+/** Backends before the `registry` schema send the `knx` schema as a plain list. */
+export const normalizePlatformSchema = (
+  schema: PlatformSchema | SelectorSchema[],
+): PlatformSchema => (Array.isArray(schema) ? { knx: schema } : schema);
+
+export const getSchema = (
+  api: Pick<HomeAssistantApi, "callWS">,
+  platform: string,
+): Promise<PlatformSchema> =>
+  api
+    .callWS<PlatformSchema | SelectorSchema[]>({
+      type: "knx/get_schema",
+      platform,
+    })
+    .then(normalizePlatformSchema);
 
 export const validateEntity = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
   entityData: CreateEntityData | UpdateEntityData,
 ): Promise<CreateEntityResult> =>
   // CreateEntityResult.entity_id will be null when only validating
-  hass.callWS({
+  api.callWS({
     type: "knx/validate_entity",
     ...entityData,
   });
 
 export const createEntity = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
   entityData: CreateEntityData,
 ): Promise<CreateEntityResult> =>
-  hass.callWS({
+  api.callWS({
     type: "knx/create_entity",
     ...entityData,
   });
 
 export const updateEntity = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
   entityData: UpdateEntityData,
 ): Promise<CreateEntityResult> =>
   // CreateEntityResult.entity_id will be null when updating
-  hass.callWS({
+  api.callWS({
     type: "knx/update_entity",
     ...entityData,
   });
 
-export const deleteEntity = (hass: HomeAssistant, entityId: string) =>
-  hass.callWS({
+export const deleteEntity = (api: Pick<HomeAssistantApi, "callWS">, entityId: string) =>
+  api.callWS({
     type: "knx/delete_entity",
     entity_id: entityId,
   });
 
-export const getEntityConfig = (hass: HomeAssistant, entityId: string): Promise<CreateEntityData> =>
-  hass.callWS({
+export const getEntityConfig = (
+  api: Pick<HomeAssistantApi, "callWS">,
+  entityId: string,
+): Promise<CreateEntityData> =>
+  api.callWS({
     type: "knx/get_entity_config",
     entity_id: entityId,
   });
 
 export const getEntitiesByGroup = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
 ): Promise<Record<string, KNXEntityIdentifier[]>> =>
-  hass.callWS({
+  api.callWS({
     type: "knx/get_entities_by_group",
   });
 
 export const createDevice = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
   deviceData: DeviceCreateData,
 ): Promise<DeviceRegistryEntry> =>
-  hass.callWS({
+  api.callWS({
     type: "knx/create_device",
     ...deviceData,
   });
@@ -156,41 +176,46 @@ export const createDevice = (
 // Expose store calls
 //
 
-export const getExposeGroups = (hass: HomeAssistant): Promise<Record<string, string[]>> =>
-  hass.callWS({
+export const getExposeGroups = (
+  api: Pick<HomeAssistantApi, "callWS">,
+): Promise<Record<string, ExposeGroupAddress[]>> =>
+  api.callWS({
     type: "knx/get_expose_groups",
   });
 
-export const getExposeConfig = (hass: HomeAssistant, entityId: string): Promise<ExposeConfigData> =>
-  hass.callWS({
+export const getExposeConfig = (
+  api: Pick<HomeAssistantApi, "callWS">,
+  entityId: string,
+): Promise<ExposeConfigData> =>
+  api.callWS({
     type: "knx/get_expose_config",
     entity_id: entityId,
   });
 
 export const validateExposeConfig = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
   entity_id: string,
   data: ExposeConfigData,
 ): Promise<ExposeResult> =>
-  hass.callWS({
+  api.callWS({
     type: "knx/validate_expose",
     entity_id,
     data,
   });
 
 export const updateExpose = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
   entity_id: string,
   data: ExposeConfigData,
 ): Promise<ExposeResult> =>
-  hass.callWS({
+  api.callWS({
     type: "knx/update_expose",
     entity_id,
     data,
   });
 
-export const deleteExpose = (hass: HomeAssistant, entityId: string) =>
-  hass.callWS({
+export const deleteExpose = (api: Pick<HomeAssistantApi, "callWS">, entityId: string) =>
+  api.callWS({
     type: "knx/delete_expose",
     entity_id: entityId,
   });
@@ -198,17 +223,19 @@ export const deleteExpose = (hass: HomeAssistant, entityId: string) =>
 //
 // Time server calls
 //
-export const getTimeServerConfig = (hass: HomeAssistant): Promise<TimeServerData> =>
-  hass.callWS({
+export const getTimeServerConfig = (
+  api: Pick<HomeAssistantApi, "callWS">,
+): Promise<TimeServerData> =>
+  api.callWS({
     type: "knx/get_time_server_config",
   });
 
 export const updateTimeServerConfig = (
-  hass: HomeAssistant,
+  api: Pick<HomeAssistantApi, "callWS">,
   timeServerData: TimeServerData,
 ): Promise<CreateEntityResult> =>
   // CreateEntityResult.entity_id will be null
-  hass.callWS({
+  api.callWS({
     type: "knx/update_time_server_config",
     config: timeServerData,
   });

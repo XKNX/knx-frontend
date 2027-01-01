@@ -19,6 +19,12 @@ vi.mock("@ha/components/input/ha-input", async () => {
   };
 });
 
+// the area picker itself is not under test - keep it a plain element
+vi.mock("./knx-area-picker", () => ({}));
+vi.mock("../services/websocket.service", () => ({
+  getSuggestedAreas: vi.fn().mockResolvedValue([]),
+}));
+
 // The group address selectors consume HA's localize context.
 const createHost = () => {
   const host = document.createElement("div");
@@ -62,8 +68,7 @@ const SCHEMA: SelectorSchema[] = [
 
 const createForm = (config: Record<string, unknown>) => {
   const form = new KnxForm();
-  form.hass = { localize: (key: string) => key } as any;
-  form.knx = { dptMetadata: {}, localize: (key: string) => key } as any;
+  form.knx = { dptMetadata: {} } as any;
   form.backendLocalize = (key: string) => key;
   form.schema = SCHEMA;
   form.config = config;
@@ -108,5 +113,41 @@ describe("KnxForm group select", () => {
     const select = form.shadowRoot!.querySelector("ha-control-select") as any;
     expect(select.value).toBe("0");
     expect(form.shadowRoot!.querySelectorAll("knx-group-address-selector")).toHaveLength(2);
+  });
+});
+
+describe("KnxForm area", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  it("sets the area next to the other options", async () => {
+    const config: Record<string, unknown> = {
+      area: { area_from_space: "room" },
+      device_class: "outlet",
+    };
+    const form = createForm(config);
+    form.schema = [{ type: "knx_area", name: "area" }];
+    const changes = vi.fn();
+    form.addEventListener("knx-form-config-changed", changes);
+    createHost().appendChild(form);
+    await form.updateComplete;
+    // rendered once the areas of the project are loaded
+    expect(form.shadowRoot!.querySelector("knx-area-picker")).toBeNull();
+    await (form as any)._projectAreasTask.taskComplete;
+    await form.updateComplete;
+
+    const picker = form.shadowRoot!.querySelector("knx-area-picker") as any;
+    expect(picker.value).toEqual({ area_from_space: "room" });
+    const pick = (value?: Record<string, string>) =>
+      picker.dispatchEvent(new CustomEvent("value-changed", { detail: { value } }));
+
+    pick({ area_id: "kitchen" });
+    expect(config).toEqual({ area: { area_id: "kitchen" }, device_class: "outlet" });
+    pick({ area_from_space: "bath" });
+    expect(config).toEqual({ area: { area_from_space: "bath" }, device_class: "outlet" });
+    pick(undefined);
+    expect(config).toEqual({ device_class: "outlet" });
+    expect(changes).toHaveBeenCalledTimes(3);
   });
 });

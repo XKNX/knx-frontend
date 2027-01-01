@@ -10,14 +10,28 @@ An optional argument is the upstream tag to update to; without one the latest ta
 
 ## 1. Run the script
 
+Fetch the upstream tags first, so the Node version of the new tag is known before anything is
+installed:
+
 ```bash
 git submodule update --init
-script/upgrade-frontend [tag]
+git -C homeassistant-frontend fetch --tags
 ```
 
-Note the old and new tag the script prints. If it reports that the submodule is already on
-the requested tag, stop and say so - there is nothing to do. Without an argument the script
-takes the newest upstream tag, which can be a beta; name the tag in the summary.
+Without a tag argument, the tag to update to is the newest upstream one, which can be a beta:
+
+```bash
+git -C homeassistant-frontend describe --tags "$(git -C homeassistant-frontend rev-list --tags --max-count=1)"
+```
+
+Then run the script on the Node version that tag builds with:
+
+```bash
+. .claude/skills/update-ha-frontend/use-node.sh <tag> && script/upgrade-frontend <tag>
+```
+
+Note the old and new tag the script prints and name the new one in the summary. If it reports
+that the submodule is already on the requested tag, stop and say so - there is nothing to do.
 
 Do not use `make update-submodule`: it re-clones the submodule onto upstream's `dev` branch.
 
@@ -26,17 +40,18 @@ The script updates the submodule, `.nvmrc`, `.browserslistrc`, `package.json`,
 
 ### Node version
 
-The script installs dependencies before anything can switch Node, so compare `node -v`
-with `.nvmrc` once it has finished. If they differ and nvm is installed, switch and
-reinstall so the build and tests run on the version upstream uses:
+`use-node.sh` switches the shell to the version in the tag's `.nvmrc`, or without a tag to the
+one in this repository's `.nvmrc`, and installs it with nvm when it is missing. The default
+Node of the machine is often a different one, and a switch does not outlast the command it was
+made in. So from here on, start every command that runs `node` or `pnpm` with it, from the
+repository root:
 
 ```bash
-. "$NVM_DIR/nvm.sh" && nvm install && nvm use && pnpm install
+. .claude/skills/update-ha-frontend/use-node.sh && pnpm install
 ```
 
-nvm is a shell function, so it has to be sourced in every command that needs it - prefix the
-verification commands in step 5 the same way. Without nvm, carry on with the installed Node
-and mention the mismatch in the summary.
+It prints the version in use. When it fails because nvm is missing or can't install the
+version, carry on with the installed Node and mention the mismatch in the summary.
 
 ## 2. Check the dependency overrides
 
@@ -68,6 +83,13 @@ Apply each upstream change to the local counterpart where it applies. The local 
 build the KNX panel, so changes to the app, demo, cast, gallery, landing page or e2e targets
 are skipped. Keep line endings as they are - `tsconfig.json` uses CRLF.
 
+Upstream sources import generated files from `homeassistant-frontend/build/` (icons,
+translations). When upstream adds a `gen-*` gulp task to its `app.js` build, the KNX build
+fails with "Can't resolve '../../build/<file>.json'". If the panel does not use the data, stub
+the importing module in `build-scripts/stubs.cjs` (as done for `data/integration_collections.ts`).
+Otherwise copy the task to `build-scripts/gulp/` (writing to `paths.upstream_build_dir`) and
+add it to both task lists in `build-scripts/gulp/knx.js` and to `index.mjs`.
+
 `build-scripts/stubs.cjs` replaces upstream modules by path. Check that every `ha(...)` and
 `haDirectory(...)` path still exists under `homeassistant-frontend/src/` - a stub whose
 target moved matches nothing, silently, and the panel grows.
@@ -78,6 +100,10 @@ List the upstream files that changed between the tags and intersect them with wh
 repository imports (`@ha/...` maps to `homeassistant-frontend/src/...`; also check
 `@home-assistant/components` if `homeassistant-frontend/packages` changed). Read the diff of
 every match and fix KNX code where an API was renamed, removed or changed in behaviour.
+
+`tsc` only sees type changes. `src/main.ts` builds on upstream's `contextMixin` and
+`HassBaseEl`, so read their diff as well. KNX files import `consume` from either
+`@lit/context` or `@ha/common/decorators/consume`; only the latter takes `transform` / `watch`.
 
 Translation keys from Home Assistant are resolved at runtime, so `tsc` does not catch
 renamed or removed ones - check `src/translations/en.json` in the upstream diff against the
@@ -91,9 +117,9 @@ KNX panel in the summary and let the maintainer decide.
 Build first: `tsc` fails until the build has generated the icon and translation JSON files.
 
 ```bash
-pnpm run build
-pnpm run lint
-pnpm test
+. .claude/skills/update-ha-frontend/use-node.sh && pnpm run build
+. .claude/skills/update-ha-frontend/use-node.sh && pnpm run lint
+. .claude/skills/update-ha-frontend/use-node.sh && pnpm test
 ```
 
 `lint:lit` prints warnings; only errors matter. Report anything that fails. None of these exercise the panel inside Home Assistant; say in

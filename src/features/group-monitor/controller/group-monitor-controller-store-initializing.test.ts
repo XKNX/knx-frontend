@@ -85,7 +85,7 @@ describe("GroupMonitorController - telegram store initializing", () => {
       return { project_loaded: true, recent_telegrams: [], telegram_store_status: "ready" };
     });
 
-    await controller.setup(hass);
+    await controller.setup(hass, hass);
 
     expect(order).toEqual(["subscribe", "history"]);
     expect(controller.storeInitializing).toBe(false);
@@ -95,7 +95,7 @@ describe("GroupMonitorController - telegram store initializing", () => {
   it("keeps the live subscription when the history load fails", async () => {
     vi.mocked(getGroupMonitorInfo).mockRejectedValue(new Error("Database error: boom"));
 
-    await controller.setup(hass);
+    await controller.setup(hass, hass);
 
     expect(subscribeKnxTelegrams).toHaveBeenCalledTimes(1);
     expect(controller.connectionError).toBe("Database error: boom");
@@ -120,7 +120,7 @@ describe("GroupMonitorController - telegram store initializing", () => {
         telegram_store_status: "ready",
       });
 
-    await controller.setup(hass);
+    await controller.setup(hass, hass);
 
     expect(controller.storeInitializing).toBe(true);
     expect(controller.connectionError).toBeNull();
@@ -147,7 +147,7 @@ describe("GroupMonitorController - telegram store initializing", () => {
       telegram_store_status: "initializing",
     });
 
-    await controller.setup(hass);
+    await controller.setup(hass, hass);
     expect(controller.storeInitializing).toBe(true);
 
     controller.hostDisconnected();
@@ -162,7 +162,7 @@ describe("GroupMonitorController - telegram store initializing", () => {
       recent_telegrams: [createMockTelegram()],
     });
 
-    await controller.setup(hass);
+    await controller.setup(hass, hass);
 
     expect(controller.storeInitializing).toBe(false);
     expect(controller.telegrams).toHaveLength(1);
@@ -177,10 +177,10 @@ describe("GroupMonitorController - telegram store initializing", () => {
         telegram_store_status: "ready",
       });
 
-    await controller.setup(hass);
+    await controller.setup(hass, hass);
     expect(controller.connectionError).toBe("Database error: boom");
 
-    await controller.retryConnection(hass);
+    await controller.retryConnection(hass, hass);
 
     expect(subscribeKnxTelegrams).toHaveBeenCalledTimes(1);
     expect(getGroupMonitorInfo).toHaveBeenCalledTimes(2);
@@ -198,7 +198,7 @@ describe("GroupMonitorController - telegram store initializing", () => {
       code: ERR_TELEGRAM_STORE_INITIALIZING,
       message: "Telegram storage backend is still initializing.",
     });
-    await controller.setup(hass);
+    await controller.setup(hass, hass);
 
     const now = Date.now();
     await controller.applyTimeRangeFilter(hass, now - 3_600_000, now, null);

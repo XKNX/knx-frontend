@@ -14,7 +14,6 @@ describe("KnxSelectOptionsList", () => {
 
   beforeEach(() => {
     element = new KnxSelectOptionsList();
-    element.hass = { localize: (key: string) => key } as any;
     element.knx = { dptMetadata: {} } as any;
   });
 

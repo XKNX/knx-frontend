@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "lit";
+import { connectToHassContexts } from "../../../../test/helpers/hass-contexts";
+import { mockLocalize } from "../../../../test/helpers/localize";
 import { TelegramRow } from "../types/telegram-row";
 import { KNXGroupMonitor, migrateStoredColumns } from "./group-monitor-view";
 
@@ -13,24 +15,21 @@ vi.mock("@ha/common/navigate", async (importOriginal) => ({
 
 describe("KNXGroupMonitor", () => {
   let element: KNXGroupMonitor;
+  let localize: ReturnType<typeof mockLocalize>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     element = new KNXGroupMonitor();
+    localize = mockLocalize(element);
     element.knx = {
-      localize: vi.fn((key) => key),
       connectionInfo: { telegram_retention: 10 },
       projectInfo: null,
-    } as any;
-    element.hass = {
-      callWS: vi.fn(),
-      connected: true,
-      localize: vi.fn((key) => key),
     } as any;
   });
 
   afterEach(() => {
     delete (window.parent as { customPanel?: HTMLElement }).customPanel;
+    document.body.replaceChildren();
   });
 
   it("opens the ETS project upload dialog from the missing-project alert", () => {
@@ -47,7 +46,7 @@ describe("KNXGroupMonitor", () => {
 
     expect(dialogEvent?.detail).toMatchObject({
       dialogTag: "knx-project-upload-dialog",
-      dialogParams: { hass: element.hass, knx: element.knx },
+      dialogParams: { knx: element.knx },
     });
   });
 
@@ -63,13 +62,82 @@ describe("KNXGroupMonitor", () => {
     expect(container.querySelector("ha-alert")).toBeNull();
   });
 
+  describe("cut-off notice", () => {
+    const renderNotice = (narrow: boolean, scope: "recent" | "range") => {
+      element.narrow = narrow;
+      const contexts = {
+        callWS: vi.fn(),
+        locale: { language: "en", number_format: "language" } as any,
+      };
+      connectToHassContexts(element, contexts);
+      (element.knx as any).projectInfo = {};
+      const controller = (element as any).controller;
+      vi.spyOn(controller, "historyCutOff", "get").mockReturnValue({
+        scope,
+        loaded: 25000,
+        total: 51000,
+        startMs: 0,
+      });
+      const container = document.createElement("div");
+      render((element as any).render(), container, { host: element });
+      return { controller, container, contexts };
+    };
+
+    it("offers to load older telegrams and to dismiss", () => {
+      const { controller, container, contexts } = renderNotice(false, "recent");
+      const load = vi.spyOn(controller, "loadOlderTelegrams").mockResolvedValue(undefined);
+      const dismiss = vi.spyOn(controller, "dismissHistoryCutOff").mockReturnValue(undefined);
+
+      expect(container.querySelector("ha-alert")!.textContent).toContain(
+        "group_monitor_cut_off_recent",
+      );
+      expect(localize).toHaveBeenCalledWith("group_monitor_cut_off_recent", {
+        loaded: "25,000",
+        total: "51,000",
+      });
+
+      container.querySelector("ha-alert ha-button")!.dispatchEvent(new MouseEvent("click"));
+      // the API consumed from the context - not `hass`
+      expect(load.mock.calls[0][0]).toBe(contexts);
+      expect(load).toHaveBeenCalledWith(contexts, 10);
+      container.querySelector("ha-alert ha-icon-button")!.dispatchEvent(new MouseEvent("click"));
+      expect(dismiss).toHaveBeenCalled();
+    });
+
+    it("has no load action for a time range and a short text when narrow", () => {
+      const { container } = renderNotice(true, "range");
+
+      const alert = container.querySelector("ha-alert")!;
+      expect(alert.textContent).toContain("group_monitor_cut_off_short");
+      expect(alert.querySelector("ha-button")).toBeNull();
+    });
+  });
+
+  // The first load needs `callWS` and `connection`, which come from two contexts. This protects
+  // both being there in `firstUpdated` and reaching the controller, without reading `hass`.
+  it("sets up the controller with the API and the connection from the contexts", async () => {
+    const contexts = { callWS: vi.fn(), connection: {} as any };
+    connectToHassContexts(element, contexts);
+    const setup = vi.spyOn((element as any).controller, "setup").mockResolvedValue(undefined);
+
+    await element.firstUpdated();
+
+    expect(setup).toHaveBeenCalledExactlyOnceWith(contexts, contexts, 10);
+    expect(setup.mock.calls[0][0]).toBe(contexts);
+    expect(setup.mock.calls[0][1]).toBe(contexts);
+  });
+
   it("applies a selected time range with the configured retention", () => {
     const mockController = { applyTimeRangeFilter: vi.fn() };
     (element as any).controller = mockController;
 
+    const api = { callWS: vi.fn() };
+    connectToHassContexts(element, api);
+
     (element as any)._handleTimeRangeChanged({ detail: { startMs: 1000, endMs: 2000 } });
 
-    expect(mockController.applyTimeRangeFilter).toHaveBeenCalledWith(element.hass, 1000, 2000, 10);
+    expect(mockController.applyTimeRangeFilter).toHaveBeenCalledWith(api, 1000, 2000, 10);
+    expect(mockController.applyTimeRangeFilter.mock.calls[0][0]).toBe(api);
   });
 
   it("releases the time-range filter when cleared", () => {
@@ -244,6 +312,16 @@ describe("KNXGroupMonitor", () => {
     });
   });
 
+  it("sorts the time column by the exact time and keeps its text searchable", () => {
+    const columns = (element as any)._columns(false, true, "en");
+    expect(columns.timestampIso).toMatchObject({ sortable: true, valueColumn: "timestampMicros" });
+    const searched = Object.entries<any>(columns)
+      .filter(([, column]) => column.filterable)
+      .map(([key, column]) => column.valueColumn ?? key);
+    expect(searched).toContain("timestampIso");
+    expect(searched).not.toContain("timestampMicros");
+  });
+
   describe("actions column", () => {
     it("keeps the labeled actions column fixed at the end", () => {
       const columns = (element as any)._columns(false, true, "en");
@@ -280,7 +358,7 @@ describe("KNXGroupMonitor", () => {
       const columns = (element as any)._columns(false, true, "en");
 
       render(columns.actions.template(row), container, { host: element });
-      const menu = container.querySelector("ha-icon-overflow-menu") as HTMLElement & {
+      const menu = container.querySelector("knx-icon-overflow-menu") as HTMLElement & {
         items: { action: () => void }[];
       };
       menu.items[0].action();

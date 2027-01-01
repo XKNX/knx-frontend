@@ -11,7 +11,6 @@ import "@ha/components/ha-svg-icon";
 
 import { fireEvent } from "@ha/common/dom/fire_event";
 import type { HassDialog } from "@ha/dialogs/make-dialog-manager";
-import type { HomeAssistant } from "@ha/types";
 
 import "../../../components/data-table/knx-data-table-related-label";
 import type { EntitiesByGroupContextValue } from "../../../data/knx-entities-by-group-context";
@@ -19,7 +18,6 @@ import { entitiesByGroupContext } from "../../../data/knx-entities-by-group-cont
 import type { ExposeGroupsContextValue } from "../../../data/knx-expose-groups-context";
 import { exposeGroupsContext } from "../../../data/knx-expose-groups-context";
 import { createGroupAddressUsageMap } from "../../../data/knx-group-address-usage-context";
-import type { KNX } from "../../../types/knx";
 import {
   formatDateTimeWithMilliseconds,
   formatIsoTimestampWithMicroseconds,
@@ -27,17 +25,17 @@ import {
 import type { TelegramRow } from "../types/telegram-row";
 import { openAutomationEditor } from "../../../utils/automation";
 import { buildAutomationFromTelegram } from "../utils/automation";
+import { consumeKnxLocalize } from "../../../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../../../localize/localize";
 
 /**
  * Parameters for TelegramInfoDialog
  *
- * @property knx - KNX instance for localization and project data access
  * @property telegram - The telegram data to display
  * @property narrow - Whether to use narrow/mobile layout
  * @property filteredTelegrams - Array of filtered telegrams for navigation
  */
 export interface TelegramInfoDialogParams {
-  knx: KNX;
   telegram: TelegramRow;
   narrow: boolean;
   filteredTelegrams: TelegramRow[];
@@ -61,9 +59,9 @@ export class GroupMonitorTelegramInfoDialog
   extends LitElement
   implements HassDialog<TelegramInfoDialogParams>
 {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
-  @property({ attribute: false }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ attribute: false }) public filteredTelegrams: TelegramRow[] = [];
 
@@ -137,7 +135,6 @@ export class GroupMonitorTelegramInfoDialog
    * @param params - Dialog parameters including telegram data and navigation context
    */
   public async showDialog(params: TelegramInfoDialogParams): Promise<void> {
-    this.knx = params.knx;
     this._params = params;
     this.filteredTelegrams = params.filteredTelegrams;
     this._open = true;
@@ -193,7 +190,7 @@ export class GroupMonitorTelegramInfoDialog
     return html`
       <ha-dialog .open=${this._open} @closed=${this.closeDialog}>
         <span slot="headerTitle">
-          ${this.knx.localize("component.knx.config_panel.dialogs.telegram_info.title")}
+          ${this.localize("component.knx.config_panel.dialogs.telegram_info.title")}
         </span>
         <div slot="headerSubtitle">
           <span title=${formatIsoTimestampWithMicroseconds(telegram.timestampIso)}>
@@ -203,7 +200,6 @@ export class GroupMonitorTelegramInfoDialog
             !narrow
               ? html`
                   (<ha-relative-time
-                    .hass=${this.hass}
                     .datetime=${telegram.timestamp}
                     .capitalize=${false}
                   ></ha-relative-time
@@ -228,7 +224,7 @@ export class GroupMonitorTelegramInfoDialog
             <div class="addresses-row">
               <div class="address-item">
                 <div class="item-label">
-                  ${this.knx.localize("component.knx.config_panel.dialogs.telegram_info.source")}
+                  ${this.localize("component.knx.config_panel.dialogs.telegram_info.source")}
                 </div>
                 <div class="address-chip">${telegram.sourceAddress}</div>
                 ${
@@ -239,7 +235,7 @@ export class GroupMonitorTelegramInfoDialog
               </div>
               <div class="address-item">
                 <div class="item-label">
-                  ${this.knx.localize("component.knx.config_panel.dialogs.telegram_info.destination")}
+                  ${this.localize("component.knx.config_panel.dialogs.telegram_info.destination")}
                 </div>
                 <div class="address-chip">${telegram.destinationAddress}</div>
                 ${
@@ -255,7 +251,7 @@ export class GroupMonitorTelegramInfoDialog
                 ? html`
                     <div class="value-section">
                       <div class="value-label">
-                        ${this.knx.localize("component.knx.config_panel.dialogs.telegram_info.value")}
+                        ${this.localize("component.knx.config_panel.dialogs.telegram_info.value")}
                       </div>
                       <div class="value-content">${telegram.value}</div>
                     </div>
@@ -267,7 +263,7 @@ export class GroupMonitorTelegramInfoDialog
               <div class="detail-grid">
                 <div class="detail-item">
                   <div class="detail-label">
-                    ${this.knx.localize("component.knx.config_panel.dialogs.telegram_info.type")}
+                    ${this.localize("component.knx.config_panel.dialogs.telegram_info.type")}
                   </div>
                   <div class="detail-value">${telegram.type}</div>
                 </div>
@@ -280,7 +276,7 @@ export class GroupMonitorTelegramInfoDialog
                     ? html`
                         <div class="detail-item payload">
                           <div class="detail-label">
-                            ${this.knx.localize("component.knx.config_panel.dialogs.telegram_info.payload")}
+                            ${this.localize("component.knx.config_panel.dialogs.telegram_info.payload")}
                           </div>
                           <code>${telegram.payload}</code>
                         </div>
@@ -295,10 +291,9 @@ export class GroupMonitorTelegramInfoDialog
                 ? html`
                     <div class="item-related">
                       <div class="related-label">
-                        ${this.knx.localize("ui.dialogs.entity_registry.related")}
+                        ${this.localize("ui.dialogs.entity_registry.related")}
                       </div>
                       <knx-data-table-related-label
-                        .hass=${this.hass}
                         .entities=${relatedEntities}
                         .exposes=${relatedExposes}
                       ></knx-data-table-related-label>
@@ -318,16 +313,16 @@ export class GroupMonitorTelegramInfoDialog
               .disabled=${disablePrevious}
             >
               <ha-svg-icon .path=${mdiArrowLeft} slot="start"></ha-svg-icon>
-              ${this.knx.localize("ui.common.previous")}
+              ${this.localize("ui.common.previous")}
             </ha-button>
             <ha-button appearance="plain" @click=${this._nextTelegram} .disabled=${disableNext}>
-              ${this.knx.localize("ui.common.next")}
+              ${this.localize("ui.common.next")}
               <ha-svg-icon .path=${mdiArrowRight} slot="end"></ha-svg-icon>
             </ha-button>
           </div>
           <ha-button appearance="filled" @click=${this._createAutomation}>
             <ha-svg-icon .path=${mdiRobot} slot="start"></ha-svg-icon>
-            ${this.knx.localize("ui.panel.config.automation.picker.add_automation")}
+            ${this.localize("ui.panel.config.automation.picker.add_automation")}
           </ha-button>
         </div>
       </ha-dialog>
@@ -337,10 +332,10 @@ export class GroupMonitorTelegramInfoDialog
   /**
    * Opens the Home Assistant automation editor prefilled with this telegram
    */
-  // hass.localize on purpose: unknown directions fall back to the raw value.
+  // optional on purpose: unknown directions fall back to the raw value.
   private _localizeDirection(direction: string): string {
     return (
-      this.hass.localize(
+      this.localize.optional(
         `component.knx.config_panel.group_monitor.direction.options.${direction.toLowerCase()}`,
       ) || direction
     );

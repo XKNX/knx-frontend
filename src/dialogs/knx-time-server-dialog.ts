@@ -11,7 +11,9 @@ import "@ha/components/ha-dialog";
 import "@ha/layouts/hass-loading-screen";
 
 import { DialogMixin } from "@ha/dialogs/dialog-mixin";
-import type { HomeAssistant } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistantApi } from "@ha/types";
 
 import { getTimeServerConfig, updateTimeServerConfig } from "../services/websocket.service";
 import "../components/knx-group-address-selector";
@@ -23,11 +25,12 @@ import {
   getValidationError,
   localizeValidationErrors,
 } from "../utils/validation";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("time-server-dialog");
 
 export interface KnxTimeServerDialogParams {
-  hass: HomeAssistant;
   knx: KNX;
 }
 
@@ -35,24 +38,29 @@ export interface KnxTimeServerDialogParams {
 export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(LitElement) {
   @property({ attribute: false }) public knx!: KNX;
 
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
+
   @state() private _data?: TimeServerData;
 
   @state() private _errors?: ErrorDescription[];
 
-  public hass!: HomeAssistant; // no need for @property here - save rendering cycles
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   private _backendLocalize = (key: string) => {
     const fullKey = `component.knx.config_panel.dialogs.time_server.${key}` as const;
     // Form descriptions are optional (some fields have none on purpose), so look them up
-    // via hass.localize: a missing one renders empty instead of being reported.
-    return key.endsWith(".description") ? this.hass.localize(fullKey) : this.knx.localize(fullKey);
+    // via localize.optional: a missing one renders empty instead of being reported.
+    return key.endsWith(".description") ? this.localize.optional(fullKey) : this.localize(fullKey);
   };
 
   private _loadConfigTask = new Task(this, {
     args: () => [],
     task: async () => {
       this._errors = undefined;
-      this._data = await getTimeServerConfig(this.hass);
+      this._data = await getTimeServerConfig(this._api);
       logger.debug("getTimeServerConfig", this._data);
     },
   });
@@ -61,7 +69,6 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
     super.connectedCallback();
 
     if (this.params) {
-      this.hass = this.params.hass;
       this.knx = this.params.knx;
     }
   }
@@ -70,12 +77,12 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
     // Send update using the TimeServerData shape
     const payload: TimeServerData = this._data ?? {};
     logger.debug("updateTimeServerConfig request", payload);
-    updateTimeServerConfig(this.hass, payload)
+    updateTimeServerConfig(this._api, payload)
       .then((res: CreateEntityResult) => {
         logger.debug("updateTimeServerConfig response", res);
         if (!res.success) {
           // backend validation errors
-          this._errors = localizeValidationErrors(this.hass.localize, res.errors ?? []);
+          this._errors = localizeValidationErrors(this.localize.optional, res.errors ?? []);
           return;
         }
         // success
@@ -158,7 +165,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
         .knx=${this.knx}
         .label=${this._backendLocalize("time.label")}
         .key=${"time"}
-        .options=${{ write: { required: true }, validDPTs: [{ main: 10, sub: 1 }] }}
+        .options=${{ write: { required: false }, validDPTs: [{ main: 10, sub: 1 }] }}
         .config=${this._data?.time ?? {}}
         .validationErrors=${extractValidationErrors(this._errors, "time")}
         .localizeFunction=${this._backendLocalize}
@@ -169,7 +176,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
         .knx=${this.knx}
         .label=${this._backendLocalize("date.label")}
         .key=${"date"}
-        .options=${{ write: { required: true }, validDPTs: [{ main: 11, sub: 1 }] }}
+        .options=${{ write: { required: false }, validDPTs: [{ main: 11, sub: 1 }] }}
         .config=${this._data?.date ?? {}}
         .validationErrors=${extractValidationErrors(this._errors, "date")}
         .localizeFunction=${this._backendLocalize}
@@ -180,7 +187,7 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
         .knx=${this.knx}
         .label=${this._backendLocalize("datetime.label")}
         .key=${"datetime"}
-        .options=${{ write: { required: true }, validDPTs: [{ main: 19, sub: 1 }] }}
+        .options=${{ write: { required: false }, validDPTs: [{ main: 19, sub: 1 }] }}
         .config=${this._data?.datetime ?? {}}
         .validationErrors=${extractValidationErrors(this._errors, "datetime")}
         .localizeFunction=${this._backendLocalize}
@@ -188,11 +195,11 @@ export class KnxTimeServerDialog extends DialogMixin<KnxTimeServerDialogParams>(
       ></knx-group-address-selector>
 
       <ha-dialog-footer slot="footer">
-        <ha-button slot="secondaryAction" @click=${this.closeDialog}>
-          ${this.knx.localize("ui.common.cancel")}
+        <ha-button slot="secondaryAction" appearance="plain" @click=${this.closeDialog}>
+          ${this.localize("ui.common.cancel")}
         </ha-button>
         <ha-button slot="primaryAction" @click=${this._save}>
-          ${this.knx.localize("ui.common.save")}
+          ${this.localize("ui.common.save")}
         </ha-button>
       </ha-dialog-footer>
     `;

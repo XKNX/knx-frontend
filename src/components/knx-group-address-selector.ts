@@ -8,7 +8,6 @@ import memoize from "memoize-one";
 
 import "@ha/components/ha-icon-button";
 import "@ha/components/ha-svg-icon";
-import type { HomeAssistant } from "@ha/types";
 import { fireEvent } from "@ha/common/dom/fire_event";
 
 import "./knx-dpt-option-selector";
@@ -17,7 +16,7 @@ import "./knx-single-address-selector";
 import "./data-table/knx-data-table-related-label";
 import type { DragDropContext } from "../utils/drag-drop-context";
 import { dragDropContext } from "../utils/drag-drop-context";
-import { isValidDPT, dptToString, stringToDpt } from "../utils/dpt";
+import { isValidDPT, dptToString, filterDuplicateDPTs, stringToDpt } from "../utils/dpt";
 import { getValidationError, extractValidationErrors } from "../utils/validation";
 import type { ErrorDescription, GASchema } from "../types/entity_data";
 import { knxProjectContext } from "../data/knx-project-context";
@@ -43,8 +42,6 @@ export class GroupAddressSelector extends LitElement {
   private _groupAddressUsage?: GroupAddressUsageMap;
 
   // optional - for the state icons of entities also using a group address
-  @property({ attribute: false }) public hass?: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
 
   @property() public label?: string;
@@ -95,12 +92,13 @@ export class GroupAddressSelector extends LitElement {
 
   private _getAcceptedDPTs(): DPT[] {
     // we have multiple ways to specify accepted DPTs - only one is used at a time
+    // except for `validDPTs` extending `dptClasses` by DPTs outside of these classes
     const fromValid = this.options.validDPTs;
     const fromClasses = this.options.dptClasses
-      ? this._getDPTsFromClasses(this.options.dptClasses)
+      ? this._getDPTsFromClasses(this.options.dptClasses, fromValid)
       : undefined;
     const fromSelect = this.options.dptSelect?.map((o) => o.dpt);
-    return fromValid ?? fromClasses ?? fromSelect ?? [];
+    return fromClasses ?? fromValid ?? fromSelect ?? [];
   }
 
   getValidGroupAddresses(validDPTs: DPT[]): GroupAddress[] {
@@ -135,16 +133,21 @@ export class GroupAddressSelector extends LitElement {
         : validGroupAddresses,
   );
 
-  private _getDPTsFromClasses = memoize((dptClasses?: string[]): DPT[] => {
+  /** DPTs of the given classes and `additionalDPTs` not being part of these classes. */
+  private _getDPTsFromClasses = memoize((dptClasses?: string[], additionalDPTs?: DPT[]): DPT[] => {
     if (!dptClasses?.length || !this.knx.dptMetadata) return [];
     const classes = new Set(dptClasses);
-    return Object.values(this.knx.dptMetadata)
+    const fromClasses = Object.values(this.knx.dptMetadata)
       .filter((meta) => classes.has(meta.dpt_class))
       .map((meta) => ({ main: meta.main, sub: meta.sub }));
+    return additionalDPTs?.length
+      ? filterDuplicateDPTs([...fromClasses, ...additionalDPTs])
+      : fromClasses;
   });
 
-  private _getDptStringsFromClasses = memoize((dptClasses?: string[]): string[] =>
-    this._getDPTsFromClasses(dptClasses).map(dptToString),
+  private _getDptStringsFromClasses = memoize(
+    (dptClasses?: string[], additionalDPTs?: DPT[]): string[] =>
+      this._getDPTsFromClasses(dptClasses, additionalDPTs).map(dptToString),
   );
 
   protected willUpdate(changedProps: PropertyValues) {
@@ -358,7 +361,7 @@ export class GroupAddressSelector extends LitElement {
       .key=${"dpt"}
       .knx=${this.knx}
       .parentLabel=${this.label}
-      .validDPTs=${this._getDptStringsFromClasses(this.options.dptClasses)}
+      .validDPTs=${this._getDptStringsFromClasses(this.options.dptClasses, this.options.validDPTs)}
       .value=${this._selectedDPTValue}
       .disabled=${this.dptSelectorDisabled}
       .invalid=${!!invalid}
@@ -425,7 +428,10 @@ export class GroupAddressSelector extends LitElement {
           this.options.dptSelect.find((dptOption) => isValidDPT(newDpt, [dptOption.dpt]))?.value;
     } else if (this.options.dptClasses) {
       const stringDpt = dptToString(newDpt);
-      const validDPTsFromClasses = this._getDptStringsFromClasses(this.options.dptClasses);
+      const validDPTsFromClasses = this._getDptStringsFromClasses(
+        this.options.dptClasses,
+        this.options.validDPTs,
+      );
       newConfig.dpt = validDPTsFromClasses.includes(stringDpt) ? stringDpt : undefined;
     }
   }
@@ -492,7 +498,6 @@ export class GroupAddressSelector extends LitElement {
       <ha-svg-icon .path=${mdiInformationOutline}></ha-svg-icon>
       <span>${this._baseTranslation("used_by")}</span>
       <knx-data-table-related-label
-        .hass=${this.hass}
         .entities=${usage.entities}
         .exposes=${usage.exposes}
       ></knx-data-table-related-label>

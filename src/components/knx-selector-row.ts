@@ -8,16 +8,17 @@ import "@ha/components/ha-checkbox";
 import "@ha/components/ha-selector/ha-selector";
 import "@ha/components/ha-switch";
 
-import type { HomeAssistant } from "@ha/types";
 import { getValidationError } from "../utils/validation";
 import { numberRangeHelper } from "../utils/format";
 import type { ErrorDescription } from "../types/entity_data";
 import type { KnxHaSelector } from "../types/schema";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
+
+const CLEARABLE_SELECTORS = ["area", "device_class", "state_class", "unit_of_measurement"];
 
 @customElement("knx-selector-row")
 export class KnxSelectorRow extends LitElement {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @property() public key!: string;
 
   @property({ attribute: false }) public selector!: KnxHaSelector;
@@ -34,11 +35,18 @@ export class KnxSelectorRow extends LitElement {
 
   @state() private _enabled = true;
 
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
+
   private _haSelectorValue: any = null;
 
   private _inlineSelector = false;
 
   private _optionalBooleanSelector = false;
+
+  // Optional pickers can be emptied themselves - no switch to enable them
+  private _optionalClearableSelector = false;
 
   private _selectorHelper?: string;
 
@@ -54,6 +62,9 @@ export class KnxSelectorRow extends LitElement {
       // Optional boolean uses a single switch not 2 (enable and value switch)
       this._optionalBooleanSelector = !isRequired && isBoolean;
 
+      this._optionalClearableSelector =
+        !isRequired && CLEARABLE_SELECTORS.some((type) => type in this.selector.selector);
+
       if (this._optionalBooleanSelector) {
         // no explicit default (undefined) -> default to false
         const defaultBool = !!this.selector.default;
@@ -63,7 +74,7 @@ export class KnxSelectorRow extends LitElement {
         this._enabled = this.value ?? defaultBool;
       } else {
         // For required or non-boolean selectors: enabled unless optional and unset
-        this._enabled = isRequired || this.value !== undefined;
+        this._enabled = isRequired || this._optionalClearableSelector || this.value !== undefined;
         // apply default value if available or no value is set yet
         // TODO: consider also using suggested_value ?
         this._haSelectorValue = this.value ?? this.selector.default ?? null;
@@ -81,17 +92,18 @@ export class KnxSelectorRow extends LitElement {
 
   protected render(): TemplateResult {
     const invalid = getValidationError(this.validationErrors);
+    // localize.optional on purpose: values without a translation fall back to their label.
     const haSelector = this._optionalBooleanSelector
       ? nothing
       : html`<ha-selector
           class=${classMap({ "newline-selector": !this._inlineSelector })}
-          .hass=${this.hass}
           .selector=${this.selector.selector}
           .disabled=${!this._enabled}
+          .required=${!this._optionalClearableSelector}
           .placeholder=${this.selector.placeholder}
           .value=${this._haSelectorValue}
           .context=${this.context}
-          .localizeValue=${this.hass.localize}
+          .localizeValue=${this.localize.optional}
           .helper=${this._selectorHelper}
           @value-changed=${this._valueChange}
         ></ha-selector>`;
@@ -105,7 +117,7 @@ export class KnxSelectorRow extends LitElement {
           <p class="description">${this.localizeFunction(`${this.key}.description`)}</p>
         </div>
         ${
-          !this.selector.required // TODO: && (this.selector.default !== undefined)  // since default is applied in schema anyway? test this!
+          !this.selector.required && !this._optionalClearableSelector // TODO: && (this.selector.default !== undefined)  // since default is applied in schema anyway? test this!
             ? html`<ha-selector
                 class="optional-switch"
                 .selector=${{ boolean: {} }}
@@ -147,6 +159,11 @@ export class KnxSelectorRow extends LitElement {
       fireEvent(this, "value-changed", {
         value: this._enabled === this._haSelectorValue ? this._haSelectorValue : undefined,
       });
+      return;
+    }
+    if (this._optionalClearableSelector) {
+      // emptying the picker removes the key, like disabling a selector does
+      fireEvent(this, "value-changed", { value: this._haSelectorValue || undefined });
       return;
     }
     fireEvent(this, "value-changed", { value: this._enabled ? this._haSelectorValue : undefined });

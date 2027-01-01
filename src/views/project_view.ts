@@ -11,7 +11,7 @@ import {
 import type { PropertyValues, TemplateResult } from "lit";
 import { LitElement, html, css, nothing } from "lit";
 import { customElement, property, query, state } from "lit/decorators";
-import { consume } from "@lit/context";
+import { consume } from "@ha/common/decorators/consume";
 
 import memoize from "memoize-one";
 
@@ -24,14 +24,12 @@ import "@ha/layouts/hass-tabs-subpage-data-table";
 import "@ha/components/ha-alert";
 import "@ha/components/ha-button-toggle-group";
 import "@ha/components/ha-icon-button";
-import "@ha/components/ha-icon-overflow-menu";
 import "@ha/components/input/ha-input-search";
 import type { HaInputSearch } from "@ha/components/input/ha-input-search";
 import type {
   DataTableColumnContainer,
   DataTableRowData,
 } from "@ha/components/data-table/ha-data-table";
-import type { IconOverflowMenuItem } from "@ha/components/ha-icon-overflow-menu";
 import { relativeTime } from "@ha/common/datetime/relative_time";
 
 import "../components/knx-project-tree-view";
@@ -42,8 +40,13 @@ import "../components/data-table/filter/knx-list-filter";
 
 import { compare } from "compare-versions";
 
-import type { HomeAssistant, Route, ToggleButton } from "@ha/types";
+import { apiContext, connectionContext, internationalizationContext } from "@ha/data/context";
+import type { FrontendLocaleData } from "@ha/data/translation";
+import type { HomeAssistantApi, HomeAssistantConnection, Route, ToggleButton } from "@ha/types";
 import { dptInClasses, dptToString } from "utils/dpt";
+import "../components/knx-icon-overflow-menu";
+import "../components/knx-row-overflow-menu";
+import type { IconOverflowMenuItem } from "../components/knx-icon-overflow-menu";
 import { navigateToError } from "../utils/navigation";
 import type {
   SelectionChangedEvent as ListFilterSelectionChangedEvent,
@@ -62,10 +65,18 @@ import {
   hasDeviceTreeFilterActive,
   hasReadFlag,
 } from "../utils/project-structure";
-import type { DeviceFilterOption, DeviceTreeItem } from "../utils/project-structure";
+import type {
+  DeviceFilterOption,
+  DeviceTreeFilter,
+  DeviceTreeItem,
+} from "../utils/project-structure";
+import { getSelectableRanges } from "../utils/group-ranges";
+import { dropUnavailableSelections } from "../utils/list-filters";
+import { getListSearch, setListSearch } from "../utils/list-search";
 import { createExposesByGroupAddressMap } from "../data/exposes-by-group";
+import type { RelatedExpose } from "../data/exposes-by-group";
 import { exposeGroupsContext } from "../data/knx-expose-groups-context";
-import type { ExposeGroupsContextValue } from "../data/knx-expose-groups-context";
+import type { ExposeGroups, ExposeGroupsContextValue } from "../data/knx-expose-groups-context";
 import { entitiesByGroupContext } from "../data/knx-entities-by-group-context";
 import type {
   EntitiesByGroupContextValue,
@@ -80,6 +91,8 @@ import type { GroupAddress, TelegramDict, KNXProject } from "../types/websocket"
 import { KNXLogger } from "../tools/knx-logger";
 import { TelegramDictFormatter } from "../utils/format";
 import { buildAutomationFromKnx, openAutomationEditor } from "../utils/automation";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("knx-project-view");
 // Minimum XKNXProject Version needed which was used for parsing the ETS Project
@@ -88,20 +101,29 @@ const MIN_XKNXPROJECT_VERSION = "3.3.0";
 /** A group address as a table row, with the extra fields the columns show and filter by. */
 type GroupAddressRow = GroupAddress & {
   dpt_raw: string;
-  related_exposes: string[];
+  related_exposes: RelatedExpose[];
   related_entities: RelatedEntity[];
   /** plain ids for the search filter */
+  related_expose_ids: string[];
   related_entity_ids: string[];
   last_telegram?: TelegramDict;
 };
 
 type ProjectViewMode = "group_addresses" | "devices";
 
+type DevicesFilters = Omit<DeviceTreeFilter, "searchText">;
+
 @customElement("knx-project-view")
 export class KNXProjectView extends LitElement {
-  @property({ type: Object }) public hass!: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
+
+  /**
+   * Also the key for memoized localized content: it is replaced when the language changes
+   * and when the translations of a new language have been loaded.
+   */
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ type: Boolean, reflect: true }) public narrow!: boolean;
 
@@ -110,13 +132,39 @@ export class KNXProjectView extends LitElement {
   @property({ type: Boolean, reflect: true, attribute: "range-selector-hidden" })
   public rangeSelectorHidden = true;
 
-  @state() private _visibleGroupAddresses: string[] = [];
+  /** Search text of the group addresses table. */
+  @state() private _search = "";
+
+  /** Keys of the group ranges selected in the filter pane of the group addresses table. */
+  @state() private _selectedRanges: string[] = [];
+
+  @storage({
+    storage: "sessionStorage",
+    key: "knx-project-view-table-ranges",
+    state: false,
+    subscribe: false,
+  })
+  private _storedRanges: string[] = [];
 
   @state() private _groupRangeAvailable = false;
 
   @state() private _subscribed?: () => void;
 
   @state() private _lastTelegrams: Record<string, TelegramDict> = {};
+
+  @state()
+  @consume({
+    context: internationalizationContext,
+    subscribe: true,
+    transform: ({ locale }) => locale,
+  })
+  private _locale!: FrontendLocaleData;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
+
+  @consume({ context: connectionContext, subscribe: true })
+  private _connection!: HomeAssistantConnection;
 
   @state()
   @consume({ context: knxProjectContext, subscribe: true })
@@ -161,6 +209,14 @@ export class KNXProjectView extends LitElement {
 
   @state() private _devicesFilterLine: string[] = [];
 
+  @storage({
+    storage: "sessionStorage",
+    key: "knx-project-view-devices-filters",
+    state: false,
+    subscribe: false,
+  })
+  private _storedDevicesFilters: DevicesFilters = { dpt: [], location: [], line: [] };
+
   public disconnectedCallback() {
     super.disconnectedCallback();
     if (this._subscribed) {
@@ -170,7 +226,7 @@ export class KNXProjectView extends LitElement {
   }
 
   protected async firstUpdated() {
-    getGroupTelegrams(this.hass)
+    getGroupTelegrams(this._api)
       .then((groupTelegrams) => {
         this._lastTelegrams = groupTelegrams;
       })
@@ -178,12 +234,26 @@ export class KNXProjectView extends LitElement {
         logger.error("getGroupTelegrams", err);
         navigateToError(err);
       });
-    this._subscribed = await subscribeKnxTelegrams(this.hass, (telegram) => {
+    this._subscribed = await subscribeKnxTelegrams(this._connection, (telegram) => {
       this.telegram_callback(telegram);
     });
   }
 
+  /** Show the search and filters both modes were left with. */
+  private _restoreFilters(): void {
+    this._search = getListSearch("project-group-addresses");
+    this._selectedRanges = this._storedRanges;
+    this._devicesSearchText = getListSearch("project-devices");
+    const { dpt, location, line } = this._storedDevicesFilters;
+    this._devicesFilterDpt = dpt;
+    this._devicesFilterLocation = location;
+    this._devicesFilterLine = line;
+  }
+
   protected willUpdate(changedProperties: PropertyValues): void {
+    if (!this.hasUpdated) {
+      this._restoreFilters();
+    }
     if (changedProperties.has("_projectData")) {
       this._isGroupRangeAvailable(this._projectData);
     }
@@ -204,18 +274,19 @@ export class KNXProjectView extends LitElement {
     };
   }
 
-  private _columns = memoize((narrow, _language): DataTableColumnContainer<GroupAddressRow> => {
+  private _columns = memoize((narrow, _localize): DataTableColumnContainer<GroupAddressRow> => {
     const addressWidth = "100px";
     const dptWidth = "82px";
+    // The data table's default minimum of 150px per column would push the menu off a phone screen
+    const nameWidth = narrow ? "110px" : undefined;
+    const lastValueWidth = narrow ? "84px" : undefined;
 
     return {
       address: {
         showNarrow: true,
         filterable: true,
         sortable: true,
-        title: this.knx.localize(
-          "component.knx.config_panel.project.group_addresses.columns.address",
-        ),
+        title: this.localize("component.knx.config_panel.project.group_addresses.columns.address"),
         flex: 1,
         minWidth: addressWidth,
         direction: "asc",
@@ -224,8 +295,9 @@ export class KNXProjectView extends LitElement {
         showNarrow: true,
         filterable: true,
         sortable: true,
-        title: this.knx.localize("ui.common.name"),
+        title: this.localize("ui.common.name"),
         flex: 3,
+        minWidth: nameWidth,
       },
       dpt_raw: {
         showNarrow: true,
@@ -233,7 +305,7 @@ export class KNXProjectView extends LitElement {
         sortable: true,
         filterable: true,
         groupable: true,
-        title: this.knx.localize("component.knx.config_panel.common.dpt"),
+        title: this.localize("component.knx.config_panel.common.dpt"),
         flex: 1,
         minWidth: dptWidth,
         template: (ga: GroupAddress) =>
@@ -247,10 +319,11 @@ export class KNXProjectView extends LitElement {
         showNarrow: true,
         filterable: false, // template result value isn't filterable or sortable
         sortable: false,
-        title: this.knx.localize(
+        title: this.localize(
           "component.knx.config_panel.project.group_addresses.columns.last_value",
         ),
         flex: 2,
+        minWidth: lastValueWidth,
         template: (ga: GroupAddressRow) => {
           const lastTelegram = ga.last_telegram;
           if (!lastTelegram) return "";
@@ -266,16 +339,14 @@ export class KNXProjectView extends LitElement {
         defaultHidden: narrow,
         filterable: false, // template result value isn't filterable or sortable
         sortable: false,
-        title: this.knx.localize(
-          "component.knx.config_panel.project.group_addresses.columns.updated",
-        ),
+        title: this.localize("component.knx.config_panel.project.group_addresses.columns.updated"),
         flex: 1,
         template: (ga: GroupAddressRow) => {
           const lastTelegram = ga.last_telegram;
           if (!lastTelegram) return "";
           const tooltip = `${TelegramDictFormatter.dateWithMilliseconds(lastTelegram)}\n\n${lastTelegram.source} ${lastTelegram.source_name}`;
           return html`<div title=${tooltip}>
-            ${relativeTime(new Date(lastTelegram.timestamp), this.hass.locale)}
+            ${relativeTime(new Date(lastTelegram.timestamp), this._locale)}
           </div>`;
         },
       },
@@ -284,12 +355,11 @@ export class KNXProjectView extends LitElement {
         defaultHidden: narrow,
         filterable: false, // template result value isn't filterable or sortable
         sortable: false,
-        title: this.knx.localize("ui.dialogs.entity_registry.related"),
+        title: this.localize("ui.dialogs.entity_registry.related"),
         flex: 2,
         template: (ga) =>
           ga.related_entities.length || ga.related_exposes.length
             ? html`<knx-data-table-related-label
-                .hass=${this.hass}
                 .entities=${ga.related_entities}
                 .exposes=${ga.related_exposes}
               ></knx-data-table-related-label>`
@@ -301,7 +371,7 @@ export class KNXProjectView extends LitElement {
         sortable: false,
         title: "Entities",
       },
-      related_exposes: {
+      related_expose_ids: {
         hidden: true,
         filterable: true,
         sortable: false,
@@ -310,9 +380,8 @@ export class KNXProjectView extends LitElement {
       actions: {
         lastFixed: true,
         showNarrow: true,
-        defaultHidden: narrow,
         title: "",
-        label: this.knx.localize("ui.panel.config.generic.headers.actions"),
+        label: this.localize("ui.panel.config.generic.headers.actions"),
         type: "overflow-menu",
         template: (ga: GroupAddress) => this._groupAddressMenu(ga),
       },
@@ -325,7 +394,7 @@ export class KNXProjectView extends LitElement {
     // Add menu item to view telegrams for this group address
     items.push({
       path: mdiMathLog,
-      label: this.knx.localize("component.knx.config_panel.project.group_addresses.view_telegrams"),
+      label: this.localize("component.knx.config_panel.project.group_addresses.view_telegrams"),
       action: () => {
         navigate(`/knx/group_monitor?destination=${groupAddress.address}`);
       },
@@ -336,16 +405,16 @@ export class KNXProjectView extends LitElement {
     if (this._projectData && hasReadFlag(groupAddress, this._projectData.communication_objects)) {
       items.push({
         path: mdiDownloadNetworkOutline,
-        label: this.knx.localize("component.knx.config_panel.common.read_value"),
+        label: this.localize("component.knx.config_panel.common.read_value"),
         action: () => {
-          this.hass.callService("knx", "read", { address: groupAddress.address });
+          this._api.callService("knx", "read", { address: groupAddress.address });
         },
       });
     }
 
     items.push({
       path: mdiRobot,
-      label: this.knx.localize("ui.panel.config.automation.picker.add_automation"),
+      label: this.localize("ui.panel.config.automation.picker.add_automation"),
       action: () => {
         openAutomationEditor(
           buildAutomationFromKnx({
@@ -360,7 +429,7 @@ export class KNXProjectView extends LitElement {
       if (groupAddress.dpt.main === 1) {
         items.push({
           path: mdiPlus,
-          label: this.knx.localize("component.knx.config_panel.common.create_binary_sensor"),
+          label: this.localize("component.knx.config_panel.common.create_binary_sensor"),
           action: () => {
             navigate(
               "/knx/entities/create/binary_sensor?knx.ga_sensor.state=" + groupAddress.address,
@@ -371,7 +440,7 @@ export class KNXProjectView extends LitElement {
         items.push({
           path: mdiPlus,
           label:
-            this.knx.localize("component.knx.config_panel.common.create_sensor") ?? "Create Sensor",
+            this.localize("component.knx.config_panel.common.create_sensor") ?? "Create Sensor",
           action: () => {
             const dptString = groupAddress.dpt
               ? `${groupAddress.dpt.main}${groupAddress.dpt.sub !== null ? "." + groupAddress.dpt.sub.toString().padStart(3, "0") : ""}`
@@ -384,9 +453,7 @@ export class KNXProjectView extends LitElement {
         });
       }
     }
-    return html`
-      <ha-icon-overflow-menu .hass=${this.hass} narrow .items=${items}> </ha-icon-overflow-menu>
-    `;
+    return html` <knx-icon-overflow-menu narrow shared .items=${items}></knx-icon-overflow-menu> `;
   }
 
   // The last telegrams are part of the row data on purpose: the data table only re-renders
@@ -395,7 +462,7 @@ export class KNXProjectView extends LitElement {
     (
       visibleGroupAddresses: string[],
       groupAddresses: Record<string, GroupAddress>,
-      exposeGroups: Record<string, string[]> | null,
+      exposeGroups: ExposeGroups | null,
       entitiesByGroup: EntitiesByGroupContextValue["groups"] | null,
       lastTelegrams: Record<string, TelegramDict>,
     ): GroupAddressRow[] => {
@@ -408,10 +475,12 @@ export class KNXProjectView extends LitElement {
             .filter((ga): ga is GroupAddress => !!ga);
       return filtered.map((ga) => {
         const relatedEntities = entitiesByGroup?.[ga.address] ?? [];
+        const relatedExposes = exposesByGA?.[ga.address] ?? [];
         return {
           ...ga,
           dpt_raw: dptToString(ga.dpt),
-          related_exposes: exposesByGA?.[ga.address] ?? [],
+          related_exposes: relatedExposes,
+          related_expose_ids: relatedExposes.map((expose) => expose.entity_id),
           related_entities: relatedEntities,
           related_entity_ids: relatedEntities.map((entity) => entity.entity_id),
           last_telegram: lastTelegrams[ga.address],
@@ -420,15 +489,58 @@ export class KNXProjectView extends LitElement {
     },
   );
 
-  private _visibleAddressesChanged(ev: HASSDomEvent<GroupRangeSelectionChangedEvent>) {
-    this._visibleGroupAddresses = ev.detail.groupAddresses;
+  private _selectableRanges = memoize(getSelectableRanges);
+
+  /** The selected ranges the filter pane offers - eg. without those of a previous project. */
+  private _getActiveRanges = memoize(
+    (
+      selectedRanges: string[],
+      groupRanges: KNXProject["group_ranges"],
+      groupRangeAvailable: boolean,
+    ): string[] =>
+      groupRangeAvailable
+        ? selectedRanges.filter((key) => this._selectableRanges(groupRanges).has(key))
+        : [],
+  );
+
+  private _getVisibleGroupAddresses = memoize(
+    (activeRanges: string[], groupRanges: KNXProject["group_ranges"]): string[] =>
+      activeRanges.length
+        ? [...this._selectableRanges(groupRanges)].flatMap(([key, groupAddresses]) =>
+            activeRanges.includes(key) ? groupAddresses : [],
+          )
+        : [],
+  );
+
+  private _setSelectedRanges(selectedRanges: string[]): void {
+    this._selectedRanges = selectedRanges;
+    this._storedRanges = selectedRanges;
   }
+
+  private _rangeSelectionChanged(ev: HASSDomEvent<GroupRangeSelectionChangedEvent>): void {
+    this._setSelectedRanges(ev.detail.selectedRanges);
+  }
+
+  private _clearRanges(): void {
+    this._setSelectedRanges([]);
+  }
+
+  private _searchChanged(ev: HASSDomEvent<HASSDomEvents["search-changed"]>): void {
+    this._search = ev.detail.value;
+    setListSearch("project-group-addresses", ev.detail.value);
+  }
+
+  // Column settings changed on a phone stored `actions` as hidden without the user choosing
+  // it, and the settings dialog doesn't list it to show it again.
+  private _narrowHiddenColumns = memoize((hiddenColumns?: string[]): string[] | undefined =>
+    hiddenColumns?.filter((column) => column !== "actions"),
+  );
 
   protected render(): TemplateResult {
     if (!this.knx.projectInfo) {
       return this._renderError(
         "info",
-        this.knx.localize("component.knx.config_panel.project.upload_description"),
+        this.localize("component.knx.config_panel.project.upload_description"),
       );
     }
     if (!this._projectData) {
@@ -438,20 +550,21 @@ export class KNXProjectView extends LitElement {
     }
     return this._viewMode === "devices"
       ? this._renderDevices(this._projectData)
-      : this._renderTable(this._projectData);
+      : html`${this._renderTable(this._projectData)}
+          <knx-row-overflow-menu></knx-row-overflow-menu>`;
   }
 
-  private _viewToggleButtons = memoize((narrow: boolean, _language: string): ToggleButton[] => [
+  private _viewToggleButtons = memoize((narrow: boolean, _localize: unknown): ToggleButton[] => [
     {
       value: "group_addresses",
       // ha-button-toggle-group renders either the icon or the label text
       ...(narrow ? { iconPath: mdiTableLarge } : {}),
-      label: this.knx.localize("component.knx.config_panel.common.group_addresses"),
+      label: this.localize("component.knx.config_panel.common.group_addresses"),
     },
     {
       value: "devices",
       ...(narrow ? { iconPath: mdiNetworkOutline } : {}),
-      label: this.knx.localize("component.knx.config_panel.project.devices.title"),
+      label: this.localize("component.knx.config_panel.project.devices.title"),
     },
   ]);
 
@@ -460,7 +573,7 @@ export class KNXProjectView extends LitElement {
       slot="toolbar-icon"
       size="s"
       variant="neutral"
-      .buttons=${this._viewToggleButtons(this.narrow, this.hass.language)}
+      .buttons=${this._viewToggleButtons(this.narrow, this.localize)}
       .active=${this._viewMode}
       @value-changed=${this._viewModeChanged}
     ></ha-button-toggle-group>`;
@@ -474,14 +587,23 @@ export class KNXProjectView extends LitElement {
   }
 
   private _renderError(alertType: "error" | "info", message: string): TemplateResult {
-    return html` <hass-tabs-subpage .narrow=${this.narrow} .hass=${this.hass} .tabs=${[projectTab]}
+    return html` <hass-tabs-subpage .tabs=${[projectTab]}
       ><ha-alert alert-type=${alertType}> ${message} </ha-alert></hass-tabs-subpage
     >`;
   }
 
   private _renderTable(projectData: KNXProject): TemplateResult {
+    const activeRanges = this._getActiveRanges(
+      this._selectedRanges,
+      projectData.group_ranges,
+      this._groupRangeAvailable,
+    );
+    const visibleGroupAddresses = this._getVisibleGroupAddresses(
+      activeRanges,
+      projectData.group_ranges,
+    );
     const filtered = this._getRows(
-      this._visibleGroupAddresses,
+      visibleGroupAddresses,
       projectData.group_addresses,
       this._exposeGroupsCtx?.groups ?? null, // pass null when groups are unavailable to stabilize memoize inputs
       this._entitiesByGroupCtx?.groups ?? null,
@@ -491,19 +613,20 @@ export class KNXProjectView extends LitElement {
     // Rows are keyed by address so a telegram updates a row in place instead of replacing
     // its DOM, which would close an open overflow menu.
     return html` <hass-tabs-subpage-data-table
-      .hass=${this.hass}
       .narrow=${this.narrow}
       .route=${this.route}
       .tabs=${[projectTab]}
-      .localizeFunc=${this.hass.localize}
-      .columns=${this._columns(this.narrow, this.hass.language)}
+      .columns=${this._columns(this.narrow, this.localize)}
       .data=${filtered as DataTableRowData[]}
       .id=${"address"}
       .hasFab=${false}
-      .searchLabel=${this.knx.localize("ui.components.data-table.search")}
+      .searchLabel=${this.localize("ui.components.data-table.search")}
       .clickable=${false}
       .hasFilters=${this._groupRangeAvailable}
-      .filters=${this._visibleGroupAddresses.length}
+      .filters=${visibleGroupAddresses.length}
+      @clear-filter=${this._clearRanges}
+      .filter=${this._search}
+      @search-changed=${this._searchChanged}
       @columns-changed=${this._handleColumnsChanged}
       .columnOrder=${
         this.narrow
@@ -512,7 +635,7 @@ export class KNXProjectView extends LitElement {
       }
       .hiddenColumns=${
         this.narrow
-          ? this._storedColumns?.narrow?.hiddenColumns
+          ? this._narrowHiddenColumns(this._storedColumns?.narrow?.hiddenColumns)
           : this._storedColumns?.wide?.hiddenColumns
       }
     >
@@ -523,7 +646,8 @@ export class KNXProjectView extends LitElement {
               <knx-project-tree-view
                 slot="filter-pane"
                 .data=${projectData}
-                @knx-group-range-selection-changed=${this._visibleAddressesChanged}
+                .selectedRanges=${activeRanges}
+                @knx-group-range-selection-changed=${this._rangeSelectionChanged}
               ></knx-project-tree-view>
             `
           : nothing
@@ -562,18 +686,18 @@ export class KNXProjectView extends LitElement {
   );
 
   private _deviceFilterConfig = memoize(
-    (_language: string): ListFilterConfig<DeviceFilterOption> => ({
+    (_localize: unknown): ListFilterConfig<DeviceFilterOption> => ({
       idField: {
         filterable: false,
         sortable: false,
         mapper: (item: DeviceFilterOption) => item.id,
       },
       primaryField: {
-        fieldName: this.knx.localize("ui.common.name"),
+        fieldName: this.localize("ui.common.name"),
         filterable: true,
         sortable: true,
-        sortAscendingText: this.knx.localize("component.knx.config_panel.common.sort.ascending"),
-        sortDescendingText: this.knx.localize("component.knx.config_panel.common.sort.descending"),
+        sortAscendingText: this.localize("component.knx.config_panel.common.sort.ascending"),
+        sortDescendingText: this.localize("component.knx.config_panel.common.sort.descending"),
         sortDefaultDirection: "asc",
         mapper: (item: DeviceFilterOption) => item.name,
       },
@@ -590,10 +714,44 @@ export class KNXProjectView extends LitElement {
     }),
   );
 
-  private get _devicesActiveFilterGroupCount(): number {
-    return [this._devicesFilterDpt, this._devicesFilterLocation, this._devicesFilterLine].filter(
-      (filter) => filter.length,
-    ).length;
+  private _getActiveDevicesFilters = memoize(
+    (
+      projectData: KNXProject,
+      dptMetadata: KNX["dptMetadata"],
+      dpt: string[],
+      location: string[],
+      line: string[],
+    ): DevicesFilters =>
+      dropUnavailableSelections(
+        { dpt, location, line },
+        {
+          dpt: this._dptFilterOptions(this._devicesTree(projectData), dptMetadata),
+          location: this._locationFilterOptions(
+            this._locationByDevice(projectData.locations ?? null),
+          ),
+          line: this._lineFilterOptions(this._lineByDevice(projectData)),
+        },
+      ) as DevicesFilters,
+  );
+
+  /** The device filters without selections the filter pane does not offer. */
+  private _activeDevicesFilters(projectData: KNXProject): DevicesFilters {
+    return this._getActiveDevicesFilters(
+      projectData,
+      this.knx.dptMetadata,
+      this._devicesFilterDpt,
+      this._devicesFilterLocation,
+      this._devicesFilterLine,
+    );
+  }
+
+  /** Applies and stores a change; selections not offered anymore are dropped by that. */
+  private _changeDevicesFilters(changes: Partial<DevicesFilters>): void {
+    const filters = { ...this._activeDevicesFilters(this._projectData!), ...changes };
+    this._devicesFilterDpt = filters.dpt;
+    this._devicesFilterLocation = filters.location;
+    this._devicesFilterLine = filters.line;
+    this._storedDevicesFilters = filters;
   }
 
   /** Keeps the page's filter visibility in sync with the shared shell across rerenders. */
@@ -605,23 +763,21 @@ export class KNXProjectView extends LitElement {
 
   /** Resets domain filters while retaining search text and the open filter pane. */
   private _clearDevicesFilters(): void {
-    this._devicesFilterDpt = [];
-    this._devicesFilterLocation = [];
-    this._devicesFilterLine = [];
+    this._changeDevicesFilters({ dpt: [], location: [], line: [] });
   }
 
   private _devicesDptSelectionChanged(ev: HASSDomEvent<ListFilterSelectionChangedEvent>): void {
-    this._devicesFilterDpt = ev.detail.value;
+    this._changeDevicesFilters({ dpt: ev.detail.value });
   }
 
   private _devicesLocationSelectionChanged(
     ev: HASSDomEvent<ListFilterSelectionChangedEvent>,
   ): void {
-    this._devicesFilterLocation = ev.detail.value;
+    this._changeDevicesFilters({ location: ev.detail.value });
   }
 
   private _devicesLineSelectionChanged(ev: HASSDomEvent<ListFilterSelectionChangedEvent>): void {
-    this._devicesFilterLine = ev.detail.value;
+    this._changeDevicesFilters({ line: ev.detail.value });
   }
 
   private _devicesFilterExpandedChanged(ev: HASSDomEvent<ListFilterExpandedChangedEvent>): void {
@@ -634,20 +790,18 @@ export class KNXProjectView extends LitElement {
     }
   }
 
-  private _renderDevicesFilters(projectData: KNXProject): TemplateResult {
-    const config = this._deviceFilterConfig(this.hass.language);
+  private _renderDevicesFilters(projectData: KNXProject, filters: DevicesFilters): TemplateResult {
+    const config = this._deviceFilterConfig(this.localize);
     const deviceTree = this._devicesTree(projectData);
     return html`
       <knx-list-filter
         data-filter="dpt"
-        .hass=${this.hass}
-        .knx=${this.knx}
         .data=${this._dptFilterOptions(deviceTree, this.knx.dptMetadata)}
         .config=${config}
-        .selectedOptions=${this._devicesFilterDpt}
+        .selectedOptions=${filters.dpt}
         .expanded=${this._devicesExpandedFilter === "dpt"}
         .narrow=${this.narrow}
-        .filterTitle=${this.knx.localize("component.knx.config_panel.common.filter.dpt.title")}
+        .filterTitle=${this.localize("component.knx.config_panel.common.filter.dpt.title")}
         @selection-changed=${this._devicesDptSelectionChanged}
         @expanded-changed=${this._devicesFilterExpandedChanged}
       ></knx-list-filter>
@@ -655,18 +809,14 @@ export class KNXProjectView extends LitElement {
         projectData.locations
           ? html`<knx-list-filter
               data-filter="location"
-              .hass=${this.hass}
-              .knx=${this.knx}
               .data=${this._locationFilterOptions(
                 this._locationByDevice(projectData.locations ?? null),
               )}
               .config=${config}
-              .selectedOptions=${this._devicesFilterLocation}
+              .selectedOptions=${filters.location}
               .expanded=${this._devicesExpandedFilter === "location"}
               .narrow=${this.narrow}
-              .filterTitle=${this.knx.localize(
-                "component.knx.config_panel.project.devices.locations",
-              )}
+              .filterTitle=${this.localize("component.knx.config_panel.project.devices.locations")}
               @selection-changed=${this._devicesLocationSelectionChanged}
               @expanded-changed=${this._devicesFilterExpandedChanged}
             ></knx-list-filter>`
@@ -674,14 +824,12 @@ export class KNXProjectView extends LitElement {
       }
       <knx-list-filter
         data-filter="line"
-        .hass=${this.hass}
-        .knx=${this.knx}
         .data=${this._lineFilterOptions(this._lineByDevice(projectData))}
         .config=${config}
-        .selectedOptions=${this._devicesFilterLine}
+        .selectedOptions=${filters.line}
         .expanded=${this._devicesExpandedFilter === "line"}
         .narrow=${this.narrow}
-        .filterTitle=${this.knx.localize("component.knx.config_panel.project.devices.lines")}
+        .filterTitle=${this.localize("component.knx.config_panel.project.devices.lines")}
         @selection-changed=${this._devicesLineSelectionChanged}
         @expanded-changed=${this._devicesFilterExpandedChanged}
       ></knx-list-filter>
@@ -689,16 +837,10 @@ export class KNXProjectView extends LitElement {
   }
 
   private _devicesMatchingCount = memoize(
-    (
-      projectData: KNXProject,
-      searchText: string,
-      dpt: string[],
-      location: string[],
-      line: string[],
-    ): number =>
+    (projectData: KNXProject, searchText: string, filters: DevicesFilters): number =>
       filterDeviceTree(
         this._devicesTree(projectData),
-        { searchText, dpt, location, line },
+        { searchText, ...filters },
         this._locationByDevice(projectData.locations ?? null),
         this._lineByDevice(projectData),
       ).length,
@@ -707,6 +849,7 @@ export class KNXProjectView extends LitElement {
   /** Stores input from the search control, wherever the shell places it. */
   private _devicesSearchChanged(ev: HASSDomCurrentTargetEvent<HaInputSearch>): void {
     this._devicesSearchText = ev.currentTarget.value ?? "";
+    setListSearch("project-devices", this._devicesSearchText);
   }
 
   private _devicesExpandAll(): void {
@@ -722,46 +865,38 @@ export class KNXProjectView extends LitElement {
     return html`<ha-input-search
       slot="toolbar-search"
       appearance="outlined"
-      .placeholder=${this.knx.localize("ui.components.data-table.search")}
+      .placeholder=${this.localize("ui.components.data-table.search")}
       .value=${this._devicesSearchText}
       @input=${this._devicesSearchChanged}
     ></ha-input-search>`;
   }
 
   /** Supplies result information and tree actions; filter controls belong to the shared shell. */
-  private _renderDevicesActions(projectData: KNXProject): TemplateResult {
+  private _renderDevicesActions(projectData: KNXProject, filters: DevicesFilters): TemplateResult {
     const filterActive = hasDeviceTreeFilterActive({
       searchText: this._devicesSearchText,
-      dpt: this._devicesFilterDpt,
-      location: this._devicesFilterLocation,
-      line: this._devicesFilterLine,
+      ...filters,
     });
     return html`<div slot="toolbar-trailing" class="devices-actions">
       ${
         filterActive
           ? html`<span class="result-count">
-              ${this.knx.localize("ui.components.data-table.hidden", {
+              ${this.localize("ui.components.data-table.hidden", {
                 number:
                   this._devicesTree(projectData).length -
-                  this._devicesMatchingCount(
-                    projectData,
-                    this._devicesSearchText,
-                    this._devicesFilterDpt,
-                    this._devicesFilterLocation,
-                    this._devicesFilterLine,
-                  ),
+                  this._devicesMatchingCount(projectData, this._devicesSearchText, filters),
               })}
             </span>`
           : nothing
       }
       <ha-icon-button
         .path=${mdiUnfoldMoreHorizontal}
-        .label=${this.knx.localize("ui.components.subpage-data-table.expand_all_groups")}
+        .label=${this.localize("ui.components.subpage-data-table.expand_all_groups")}
         @click=${this._devicesExpandAll}
       ></ha-icon-button>
       <ha-icon-button
         .path=${mdiUnfoldLessHorizontal}
-        .label=${this.knx.localize("ui.components.subpage-data-table.collapse_all_groups")}
+        .label=${this.localize("ui.components.subpage-data-table.collapse_all_groups")}
         @click=${this._devicesCollapseAll}
       ></ha-icon-button>
     </div>`;
@@ -769,40 +904,32 @@ export class KNXProjectView extends LitElement {
 
   /** Uses `knx-tabs-subpage-data` for layout while this page retains device data, filters and tree state. */
   private _renderDevices(projectData: KNXProject): TemplateResult {
+    const filters = this._activeDevicesFilters(projectData);
     const exposesByGA = this._exposeGroupsCtx?.groups
       ? createExposesByGroupAddressMap(this._exposeGroupsCtx.groups)
       : null;
     return html`<knx-tabs-subpage-data
-      .hass=${this.hass}
       .narrow=${this.narrow}
       .route=${this.route}
       .tabs=${[projectTab]}
       .hasFilters=${true}
-      .filters=${this._devicesActiveFilterGroupCount}
+      .filters=${Object.values(filters).filter((selected) => selected.length).length}
       .showFilters=${this._devicesShowFilters}
-      .resultCount=${this._devicesMatchingCount(
-        projectData,
-        this._devicesSearchText,
-        this._devicesFilterDpt,
-        this._devicesFilterLocation,
-        this._devicesFilterLine,
-      )}
+      .resultCount=${this._devicesMatchingCount(projectData, this._devicesSearchText, filters)}
       @show-filters-changed=${this._devicesShowFiltersChanged}
       @clear-filter=${this._clearDevicesFilters}
     >
       ${this._renderViewToggle()} ${this._renderDevicesSearch()}
-      ${this._renderDevicesActions(projectData)}
-      <div slot="filter-pane">${this._renderDevicesFilters(projectData)}</div>
+      ${this._renderDevicesActions(projectData, filters)}
+      <div slot="filter-pane">${this._renderDevicesFilters(projectData, filters)}</div>
       <knx-project-devices-view
-        .hass=${this.hass}
-        .knx=${this.knx}
         .data=${projectData}
         .lastTelegrams=${this._lastTelegrams}
         .narrow=${this.narrow}
         .searchText=${this._devicesSearchText}
-        .filterDpt=${this._devicesFilterDpt}
-        .filterLocation=${this._devicesFilterLocation}
-        .filterLine=${this._devicesFilterLine}
+        .filterDpt=${filters.dpt}
+        .filterLocation=${filters.location}
+        .filterLine=${filters.line}
         .locationByDevice=${this._locationByDevice(projectData.locations ?? null)}
         .lineByDevice=${this._lineByDevice(projectData)}
         .entitiesByGroup=${this._entitiesByGroupCtx?.groups ?? null}
@@ -820,6 +947,8 @@ export class KNXProjectView extends LitElement {
       ...prev,
       [this.narrow ? "narrow" : "wide"]: { columnOrder, hiddenColumns },
     };
+    // The table applied the change itself - pass it the columns without a hidden `actions`
+    if (this.narrow) this.requestUpdate();
   }
 
   static styles = css`

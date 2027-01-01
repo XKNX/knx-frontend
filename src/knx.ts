@@ -7,7 +7,6 @@ import { HassBaseEl } from "@ha/state/hass-base-mixin";
 import { KnxEntitiesByGroupContextProvider } from "./data/knx-entities-by-group-context";
 import { KnxExposeGroupsContextProvider } from "./data/knx-expose-groups-context";
 import { KnxProjectContextProvider } from "./data/knx-project-context";
-import { localize } from "./localize/localize";
 import { KNXLogger } from "./tools/knx-logger";
 import { getKnxBaseData, getSchema } from "./services/websocket.service";
 import type { KNX } from "./types/knx";
@@ -25,12 +24,13 @@ export class KnxElement extends HassBaseEl {
 
   protected async _initKnx() {
     try {
-      const knxConfigEntries = await getConfigEntries(this.hass, { domain: "knx" });
-      const knxBase = await getKnxBaseData(this.hass);
+      // independent of each other: one round trip to the backend, not two
+      const [knxConfigEntries, knxBase] = await Promise.all([
+        getConfigEntries(this.hass, { domain: "knx" }),
+        getKnxBaseData(this.hass),
+      ]);
       this.knx = {
-        language: this.hass.language,
         config_entry: knxConfigEntries[0], // single instance allowed for knx config
-        localize: (string, replace) => localize(this.hass, string, replace),
         log: new KNXLogger(),
         connectionInfo: knxBase.connection_info,
         dptMetadata: knxBase.dpt_metadata,

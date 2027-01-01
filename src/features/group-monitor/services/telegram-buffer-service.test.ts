@@ -60,6 +60,18 @@ describe("TelegramBufferService", () => {
   });
 
   describe("Basic Operations", () => {
+    it("merges more rows than a function takes as arguments", () => {
+      const row = createTelegramRow("2024-01-01T10:00:00.000Z");
+      const rows = Array.from(
+        { length: 200_000 },
+        (_, i) => ({ ...row, id: `${i}` }) as TelegramRow,
+      );
+      service.setMaxSize(rows.length);
+
+      expect(service.merge(rows).added).toHaveLength(rows.length);
+      expect(service.length).toBe(rows.length);
+    });
+
     it("should initialize with default settings", () => {
       expect(service.maxSize).toBe(2000);
       expect(service.length).toBe(0);
@@ -227,6 +239,18 @@ describe("TelegramBufferService", () => {
       expect(snapshot[1].timestampIso).toBe("2024-01-01T10:00:02.000Z");
       expect(snapshot[2].timestampIso).toBe("2024-01-01T10:00:03.000Z");
       expect(snapshot[3].timestampIso).toBe("2024-01-01T10:00:04.000Z");
+    });
+
+    it.each(["one by one", "at once"])("keeps the order when the clocks go back, %s", (how) => {
+      const timestamps = [
+        "2026-10-25T02:50:00.000001+02:00",
+        "2026-10-25T02:10:00.000001+01:00",
+        "2026-10-25T02:55:00.000001+01:00",
+      ];
+      const rows = timestamps.map((timestamp) => createTelegramRow(timestamp));
+      if (how === "at once") service.merge([...rows].reverse());
+      else rows.forEach((row) => service.add(row));
+      expect(service.snapshot.map((row) => row.timestampIso)).toEqual(timestamps);
     });
 
     it("should filter out duplicate telegrams", () => {

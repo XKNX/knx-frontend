@@ -1,12 +1,14 @@
 import type { TemplateResult } from "lit";
 import { css, html, LitElement, nothing } from "lit";
-import { customElement, property, state } from "lit/decorators";
+import { customElement, property } from "lit/decorators";
 import { classMap } from "lit/directives/class-map";
+import memoize from "memoize-one";
 
 import { fireEvent } from "@ha/common/dom/fire_event";
 
 import type { GroupRange, KNXProject } from "../types/websocket";
 import { KNXLogger } from "../tools/knx-logger";
+import { getSelectableRanges } from "../utils/group-ranges";
 
 const logger = new KNXLogger("knx-project-tree-view");
 
@@ -18,12 +20,7 @@ declare global {
 }
 
 export interface GroupRangeSelectionChangedEvent {
-  groupAddresses: string[];
-}
-
-interface RangeInfo {
-  selected: boolean;
-  groupAddresses: string[];
+  selectedRanges: string[];
 }
 
 @customElement("knx-project-tree-view")
@@ -32,25 +29,10 @@ export class KNXProjectTreeView extends LitElement {
 
   @property({ attribute: false }) multiselect = false;
 
-  @state() private _selectableRanges: Record<string, RangeInfo> = {};
+  /** Keys of the selected ranges. Updated by user interaction before notifying the page. */
+  @property({ attribute: false }) selectedRanges: string[] = [];
 
-  connectedCallback() {
-    super.connectedCallback();
-
-    const initSelectableRanges = (data: Record<string, GroupRange>) => {
-      Object.entries(data).forEach(([key, groupRange]) => {
-        if (groupRange.group_addresses.length > 0) {
-          this._selectableRanges[key] = {
-            selected: false,
-            groupAddresses: groupRange.group_addresses,
-          };
-        }
-        initSelectableRanges(groupRange.group_ranges);
-      });
-    };
-    initSelectableRanges(this.data.group_ranges);
-    logger.debug("ranges", this._selectableRanges);
-  }
+  private _selectableRanges = memoize(getSelectableRanges);
 
   protected render(): TemplateResult {
     return html`<div class="ha-tree-view">${this._recurseData(this.data.group_ranges)}</div>`;
@@ -63,8 +45,8 @@ export class KNXProjectTreeView extends LitElement {
       if (empty) {
         return nothing;
       }
-      const selectable = key in this._selectableRanges;
-      const selected = selectable ? this._selectableRanges[key].selected : false;
+      const selectable = this._selectableRanges(this.data.group_ranges).has(key);
+      const selected = selectable && this.selectedRanges.includes(key);
       const rangeClasses = {
         "range-item": true,
         "root-range": level === 0,
@@ -105,30 +87,22 @@ export class KNXProjectTreeView extends LitElement {
 
   private _selectionChangedMulti(ev) {
     const rangeKey = (ev.target as Element).getAttribute("toggle-range")!;
-    this._selectableRanges[rangeKey].selected = !this._selectableRanges[rangeKey].selected;
-    this._selectionUpdate();
-    this.requestUpdate();
+    this._setSelection(
+      this.selectedRanges.includes(rangeKey)
+        ? this.selectedRanges.filter((key) => key !== rangeKey)
+        : [...this.selectedRanges, rangeKey],
+    );
   }
 
   private _selectionChangedSingle(ev) {
     const rangeKey = (ev.target as Element).getAttribute("toggle-range")!;
-    const rangePreviouslySelected = this._selectableRanges[rangeKey].selected;
-    Object.values(this._selectableRanges).forEach((rangeInfo) => {
-      rangeInfo.selected = false;
-    });
-    this._selectableRanges[rangeKey].selected = !rangePreviouslySelected;
-    this._selectionUpdate();
-    this.requestUpdate();
+    this._setSelection(this.selectedRanges.includes(rangeKey) ? [] : [rangeKey]);
   }
 
-  private _selectionUpdate() {
-    const _gaOfSelectedRanges = Object.values(this._selectableRanges).reduce(
-      (result, rangeInfo) =>
-        rangeInfo.selected ? result.concat(rangeInfo.groupAddresses) : result,
-      [] as string[],
-    );
-    logger.debug("selection changed", _gaOfSelectedRanges);
-    fireEvent(this, "knx-group-range-selection-changed", { groupAddresses: _gaOfSelectedRanges });
+  private _setSelection(selectedRanges: string[]) {
+    logger.debug("selection changed", selectedRanges);
+    this.selectedRanges = selectedRanges;
+    fireEvent(this, "knx-group-range-selection-changed", { selectedRanges });
   }
 
   static styles = css`

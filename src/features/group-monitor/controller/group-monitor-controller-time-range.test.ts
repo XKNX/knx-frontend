@@ -2,21 +2,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { TelegramDict } from "../../../types/websocket";
 import { GroupMonitorController } from "./group-monitor-controller";
 import { getGroupMonitorInfo, queryTelegrams } from "../../../services/websocket.service";
+import { idbMock } from "../../../../test/mocks/idb-keyval";
 
 // In-memory IDB stand-in: coverage is only recorded for rows the cache holds.
-const _idbStore = new Map<string, any>();
-
-vi.mock("idb-keyval", () => ({
-  createStore: () => "mock-store",
-  setMany: async (pairs: [string, any][]) => {
-    for (const [k, v] of pairs) _idbStore.set(k, v);
-  },
-  entries: async () => Array.from(_idbStore.entries()),
-  delMany: async (keys: string[]) => {
-    for (const k of keys) _idbStore.delete(k);
-  },
-  clear: async () => _idbStore.clear(),
-}));
+vi.mock("idb-keyval", () => import("../../../../test/mocks/idb-keyval"));
 
 vi.mock("../../../services/websocket.service", () => ({
   getGroupMonitorInfo: vi.fn(),
@@ -64,7 +53,7 @@ describe("GroupMonitorController - time-range filter", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    _idbStore.clear();
+    idbMock.reset();
     localStorage.clear();
     vi.mocked(queryTelegrams).mockReset();
     mockHost = {
@@ -119,6 +108,7 @@ describe("GroupMonitorController - time-range filter", () => {
     await seedRecent([
       createMockTelegram({ timestamp: "2024-01-01T23:00:00.000Z", source: "1.1.1" }),
     ]);
+    vi.mocked(queryTelegrams).mockClear(); // the recent load queries a count
 
     await controller.applyTimeRangeFilter(
       {} as any,
@@ -173,6 +163,56 @@ describe("GroupMonitorController - time-range filter", () => {
 
     expect(queryTelegrams).toHaveBeenCalledTimes(2);
     expect(controller.telegrams).toHaveLength(3);
+  });
+
+  it("adds the rows of all pages at once, not after every page", async () => {
+    const all = [
+      createMockTelegram({ timestamp: "2024-01-01T12:00:00.000Z", source: "1.1.1" }),
+      createMockTelegram({ timestamp: "2024-01-01T12:10:00.000Z", source: "1.1.2" }),
+    ];
+    const updatesAtQuery: number[] = [];
+    vi.mocked(queryTelegrams).mockImplementation((_hass, params: any) => {
+      updatesAtQuery.push(mockHost.requestUpdate.mock.calls.length);
+      expect(controller.telegrams).toHaveLength(0);
+      const offset = params.offset ?? 0;
+      return Promise.resolve({
+        telegrams: all.slice(offset, offset + 1),
+        total_count: all.length,
+        limit_reached: false,
+      });
+    });
+
+    await controller.applyTimeRangeFilter(
+      {} as any,
+      ms("2024-01-01T11:00:00.000Z"),
+      ms("2024-01-01T13:00:00.000Z"),
+      null,
+    );
+
+    expect(updatesAtQuery).toHaveLength(2);
+    expect(updatesAtQuery[1]).toBe(updatesAtQuery[0]);
+    expect(controller.telegrams).toHaveLength(2);
+    expect(mockHost.requestUpdate.mock.calls.length).toBeGreaterThan(updatesAtQuery[1]);
+  });
+
+  it("shows the pages loaded before a query failed", async () => {
+    vi.mocked(queryTelegrams)
+      .mockResolvedValueOnce({
+        telegrams: [createMockTelegram({ timestamp: "2024-01-01T12:00:00.000Z" })],
+        total_count: 2,
+        limit_reached: false,
+      })
+      .mockRejectedValueOnce(new Error("connection lost"));
+
+    await controller.applyTimeRangeFilter(
+      {} as any,
+      ms("2024-01-01T11:00:00.000Z"),
+      ms("2024-01-01T13:00:00.000Z"),
+      null,
+    );
+
+    expect(controller.telegrams).toHaveLength(1);
+    expect(controller.hasTimeRangeFilter).toBe(true);
   });
 
   it("clamps the start to the retention window and warns", async () => {

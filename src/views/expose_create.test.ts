@@ -1,10 +1,11 @@
+import { render } from "lit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { nextRender } from "@ha/common/util/render-status";
-import type { KNX } from "../types/knx";
 
 import { KNXCreateExpose } from "./expose_create";
+import { mockLocalize } from "../../test/helpers/localize";
 
 vi.mock("@ha/dialogs/generic/show-dialog-box", () => ({ showConfirmationDialog: vi.fn() }));
 
@@ -13,7 +14,7 @@ vi.mock("@ha/dialogs/generic/show-dialog-box", () => ({ showConfirmationDialog: 
 // pending and the editor focus after a switch is left to the real page.
 const createEditor = () => {
   const editor = new KNXCreateExpose();
-  editor.knx = { localize: (key: string) => key } as unknown as KNX;
+  mockLocalize(editor);
   return editor;
 };
 
@@ -88,5 +89,38 @@ describe("KNXCreateExpose YAML mode shortcut", () => {
     await settled();
     expect((editor as any)._mode).toBe("gui");
     expect((editor as any)._yamlErrors).toBeUndefined();
+  });
+});
+
+describe("KNXCreateExpose missing entity", () => {
+  // `stateObj` like the editor gets it: undefined without a state, null while states load.
+  // `registryEntry`: null without an entry, undefined while it loads
+  const renderAlert = (stateObj: unknown, registryEntry: unknown) => {
+    const editor = createEditor();
+    // assigned like the context delivers it: the field keeps the state of its config
+    (editor as any)._configState = { config: { state: "RUNNING" } };
+    (editor as any)._entityId = "light.gone";
+    (editor as any)._stateObj = stateObj;
+    (editor as any)._registryEntries.entries =
+      registryEntry === undefined ? {} : { "light.gone": registryEntry };
+    const container = document.createElement("div");
+    render((editor as any)._renderMissingEntityAlert(), container);
+    return container.querySelector("ha-alert");
+  };
+
+  it("warns if the entity does not exist", () => {
+    const alert = renderAlert(undefined, null)!;
+    expect(alert.getAttribute("alert-type")).toBe("warning");
+    expect(alert.textContent).toContain("expose_entity_missing_description");
+  });
+
+  it("shows no warning for an entity with a state or a registry entry", () => {
+    expect(renderAlert({ state: "on" }, null)).toBeNull();
+    expect(renderAlert(undefined, { entity_id: "light.gone", disabled_by: "user" })).toBeNull();
+  });
+
+  it("shows no warning while the states or the registry entry are loading", () => {
+    expect(renderAlert(null, null)).toBeNull();
+    expect(renderAlert(undefined, undefined)).toBeNull();
   });
 });

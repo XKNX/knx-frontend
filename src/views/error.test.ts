@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { KNXError } from "./error";
+import { provideLocalize } from "../../test/helpers/localize";
+import en from "../localize/languages/en.json";
 
 // HA's button, alert and subpage need browser APIs jsdom lacks (ElementInternals,
 // the localize context); leave them undefined so they stay plain elements.
@@ -26,13 +28,15 @@ const fakeMainWindow = vi.hoisted(() => ({
 }));
 vi.mock("@ha/common/dom/get_main_window", () => ({ mainWindow: fakeMainWindow }));
 
+// The views and knx-status-page take `localize` from context. Home Assistant has none of
+// the texts here, so its keys render as themselves and the local keys in English.
+provideLocalize();
+
 describe("KNXError", () => {
   let element: KNXError;
 
   const mount = async () => {
     element = new KNXError();
-    element.hass = { localize: (key: string) => key } as any;
-    element.knx = { localize: (key: string) => key } as any;
     document.body.appendChild(element);
     await element.updateComplete;
   };
@@ -54,14 +58,14 @@ describe("KNXError", () => {
     await mount();
     const page = element.shadowRoot?.querySelector("knx-status-page") as any;
     expect(page.getAttribute("variant")).toBe("error");
-    expect(page.eyebrow).toBe("error_eyebrow");
-    expect(page.rateUnit).toBe("status_rate_unit");
+    expect(page.eyebrow).toBe(en.error_eyebrow);
+    expect(page.rateUnit).toBe(en.status_rate_unit);
   });
 
   it("shows the error message from the history state as copyable detail", async () => {
     await mount();
     const page = element.shadowRoot?.querySelector("knx-status-page") as any;
-    expect(page.detailLabel).toBe("error_message");
+    expect(page.detailLabel).toBe(en.error_message);
     expect(page.detail).toBe("Connection lost");
     expect(page.copyable).toBe(true);
     expect(element.shadowRoot?.querySelector("ha-alert")).toBeNull();
@@ -79,9 +83,9 @@ describe("KNXError", () => {
     await mount();
     const buttons = [...(element.shadowRoot?.querySelectorAll("ha-button") ?? [])];
     expect(buttons.map((button) => button.textContent?.trim())).toEqual([
-      "status_try_again",
-      "status_go_to_dashboard",
-      "error_report",
+      en.status_try_again,
+      en.status_go_to_dashboard,
+      en.error_report,
     ]);
     expect(buttons.map((button) => button.getAttribute("appearance"))).toEqual([
       "filled",

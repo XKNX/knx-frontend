@@ -4,9 +4,8 @@ import { nothing, render } from "lit";
 import type { HaExpansionPanel } from "@ha/components/ha-expansion-panel";
 import { uploadFile } from "@ha/data/file_upload";
 import { showAlertDialog } from "@ha/dialogs/generic/show-dialog-box";
+import { connectToHassContexts } from "../../test/helpers/hass-contexts";
 import { createMockHass } from "../../test/helpers/mock-hass";
-import type { KnxLocalizeKey } from "../localize/localize";
-import { localize } from "../localize/localize";
 import { processProjectFile } from "../services/websocket.service";
 import type { KNX } from "../types/knx";
 import type { KNXProjectInfo } from "../types/websocket";
@@ -41,7 +40,8 @@ const CURRENT_PROJECT_TRANSLATIONS: Record<string, string> = {
   [`${CORE_PREFIX}.imported_with.label`]: "Imported with",
 };
 
-const createHass = (translations: Record<string, string> = {}) => createMockHass({ translations });
+const createHass = (translations: Record<string, string> = {}) =>
+  Object.assign(createMockHass({ translations }), { fetchWithAuth: vi.fn() });
 
 const createDialog = (
   projectInfo: KNXProjectInfo | null = PROJECT_INFO,
@@ -49,21 +49,17 @@ const createDialog = (
 ) => {
   const hass = createHass({ ...CURRENT_PROJECT_TRANSLATIONS, ...backendTranslations });
   const dialog = new KnxProjectUploadDialog();
-  // Like the panel's `knx.localize`, resolve against the current hass.
-  const knx = {
-    localize: (key: KnxLocalizeKey, replace?: Record<string, any>) =>
-      localize(dialog.hass, key, replace),
-    projectInfo,
-  } as unknown as KNX;
-  dialog.params = { hass, knx };
-  dialog.hass = hass;
+  const knx = { projectInfo } as unknown as KNX;
+  dialog.params = { knx };
+  // also the panel's `localize`, built from the one of `hass`
+  const contexts = connectToHassContexts(dialog, hass);
   const container = document.createElement("div");
   const rerender = () => {
     render((dialog as any).render(), container, { host: dialog });
     return container;
   };
   rerender();
-  return { dialog, hass, container, rerender };
+  return { dialog, hass, contexts, container, rerender };
 };
 
 type Rendered = ReturnType<typeof createDialog>;
@@ -150,26 +146,6 @@ describe("KnxProjectUploadDialog", () => {
       expect((dialog as any).render()).toBe(nothing);
     });
 
-    it("takes hass from the params when connected", () => {
-      const hass = createHass();
-      const dialog = new KnxProjectUploadDialog();
-      dialog.params = { hass, knx: { projectInfo: null } as unknown as KNX };
-      // Only the connect hook is under test; jsdom lacks the form APIs the HA inputs need.
-      vi.spyOn(dialog as any, "render").mockReturnValue(nothing);
-
-      document.body.appendChild(dialog);
-
-      expect(dialog.hass).toBe(hass);
-    });
-
-    it("keeps hass unset when connected without params", () => {
-      const dialog = new KnxProjectUploadDialog();
-
-      document.body.appendChild(dialog);
-
-      expect(dialog.hass).toBeUndefined();
-    });
-
     it("uses the backend translations for title, description and upload label", () => {
       const { container } = createDialog(null, {
         "component.knx.config_panel.dialogs.project_upload.title": "Import ETS project",
@@ -225,7 +201,7 @@ describe("KnxProjectUploadDialog", () => {
 
     it("updates the summary when translations change", () => {
       const rendered = createDialog();
-      rendered.dialog.hass = createHass({ [`${CORE_PREFIX}.title`]: "Aktuell geladen" });
+      rendered.contexts.set(createHass({ [`${CORE_PREFIX}.title`]: "Aktuell geladen" }));
 
       rendered.rerender();
 
@@ -614,7 +590,7 @@ describe("showKnxProjectUploadDialog", () => {
     const element = document.createElement("div");
     const listener = vi.fn();
     element.addEventListener("show-dialog", listener);
-    const params = { hass: createHass(), knx: { projectInfo: null } as unknown as KNX };
+    const params = { knx: { projectInfo: null } as unknown as KNX };
 
     showKnxProjectUploadDialog(element, params);
 

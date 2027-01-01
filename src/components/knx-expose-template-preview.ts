@@ -1,13 +1,12 @@
 import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, css, nothing } from "lit";
-import { consume, type ContextType } from "@lit/context";
 import { customElement, property, state } from "lit/decorators";
 
-import type { HassEntityStates, UnsubscribeFunc } from "home-assistant-js-websocket";
+import type { Connection, HassEntityState, UnsubscribeFunc } from "home-assistant-js-websocket";
 
-import { connectionContext, statesContext } from "@ha/data/context";
+import { consumeEntityState } from "@ha/common/decorators/consume-context-entry";
+import { ConnectionSubscriptionController } from "@ha/data/connection-subscription-controller";
 
-import { transform } from "@ha/common/decorators/transform";
 import { subscribeRenderTemplate } from "@ha/data/ws-templates";
 
 import { KNXLogger } from "../tools/knx-logger";
@@ -15,6 +14,12 @@ import { consumeKnxLocalize } from "../localize/consume-knx-localize";
 import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("knx-expose-template-preview");
+
+/** A template and the `value` variable it is rendered with. */
+interface RenderedTemplate {
+  template: string;
+  value: unknown;
+}
 
 @customElement("knx-expose-template-preview")
 export class KnxExposeTemplatePreview extends LitElement {
@@ -32,39 +37,43 @@ export class KnxExposeTemplatePreview extends LitElement {
 
   @state() private _typingIndicator = false;
 
-  @consume({ context: connectionContext })
-  private _haConnection!: ContextType<typeof connectionContext>;
+  /** What the preview is subscribed to; replaced to subscribe again. */
+  @state() private _renderedTemplate?: RenderedTemplate;
 
   @state()
-  @consume({ context: statesContext, subscribe: true })
-  @transform({
-    transformer: function (this: KnxExposeTemplatePreview, entityStates: HassEntityStates) {
-      return this.attribute
-        ? entityStates?.[this.entityId]?.attributes[this.attribute]
-        : entityStates?.[this.entityId]?.state || "";
-    },
-    watch: ["entityId", "attribute"],
-  })
-  private _stateOrAttribute?: unknown;
+  @consumeEntityState({ entityIdPath: ["entityId"] })
+  private _stateObj?: HassEntityState | null;
 
   @state()
   @consumeKnxLocalize()
   private localize!: KnxLocalizeFunc;
 
-  private _unsubRenderTemplate?: UnsubscribeFunc;
-
   private _updateDebounceHandle?: number;
 
   private _lastTemplateUpdateAt = 0;
 
-  private _updateRequestId = 0;
+  constructor() {
+    super();
+    // Subscribed while connected, and again for every new `_renderedTemplate`.
+    new ConnectionSubscriptionController(this, {
+      enabled: () => !!this._renderedTemplate,
+      key: () => this._renderedTemplate,
+      subscribe: (connection) => this._subscribeTemplate(connection, this._renderedTemplate!),
+    });
+  }
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
-    // Invalidate pending async update runs when element disconnects.
-    this._updateRequestId++;
     this._clearUpdateDebounce();
-    this._unsubscribeTemplate();
+  }
+
+  /** The `value` variable of the template: the state of the entity, or one of its attributes. */
+  private get _stateOrAttribute(): unknown {
+    return this._valueOf(this._stateObj);
+  }
+
+  private _valueOf(stateObj: HassEntityState | null | undefined): unknown {
+    return this.attribute ? stateObj?.attributes[this.attribute] : stateObj?.state || "";
   }
 
   protected willUpdate(changedProperties: PropertyValues) {
@@ -74,36 +83,41 @@ export class KnxExposeTemplatePreview extends LitElement {
       changedProperties.has("entityId") ||
       // to update value variable for template calculation
       changedProperties.has("attribute") ||
-      changedProperties.has("_stateOrAttribute")
+      // the entity is updated for other attributes too - only a new value needs a new result
+      (changedProperties.has("_stateObj") &&
+        this._valueOf(changedProperties.get("_stateObj")) !== this._stateOrAttribute)
     ) {
       this._rateLimitTemplateUpdate();
     }
   }
 
   /**
-   * Recreates the template subscription so the preview always reflects
-   * the latest template text and current input value.
+   * Replaces what the preview is subscribed to, so it always reflects the latest template text
+   * and current input value.
    */
-  private async _updateValueTemplate() {
-    const requestId = ++this._updateRequestId;
-    await this._unsubscribeTemplate();
-
-    if (requestId !== this._updateRequestId) {
-      return;
-    }
-
+  private _updateValueTemplate() {
     this._templateResult = undefined;
     if (!this.valueTemplate) {
+      this._renderedTemplate = undefined;
       this._typingIndicator = false;
       this._error = undefined;
       return;
     }
     logger.debug("Updating value template", this.valueTemplate, this._stateOrAttribute);
+    this._renderedTemplate = { template: this.valueTemplate, value: this._stateOrAttribute };
+  }
+
+  private async _subscribeTemplate(
+    connection: Connection,
+    rendered: RenderedTemplate,
+  ): Promise<UnsubscribeFunc> {
+    // A replaced subscription can still answer until it is unsubscribed.
+    const isCurrent = () => rendered === this._renderedTemplate;
     try {
-      const unsubscribe = await subscribeRenderTemplate(
-        this._haConnection.connection,
+      return await subscribeRenderTemplate(
+        connection,
         (result) => {
-          if (requestId !== this._updateRequestId) {
+          if (!isCurrent()) {
             return;
           }
 
@@ -117,31 +131,22 @@ export class KnxExposeTemplatePreview extends LitElement {
           this._templateResult = result.result;
         },
         {
-          template: this.valueTemplate,
+          template: rendered.template,
           timeout: 3,
           report_errors: true,
-          variables: { value: this._stateOrAttribute },
+          variables: { value: rendered.value },
         },
       );
-
-      if (requestId !== this._updateRequestId) {
-        unsubscribe();
-        return;
-      }
-
-      this._unsubRenderTemplate = unsubscribe;
     } catch (err) {
-      if (requestId !== this._updateRequestId) {
-        return;
+      if (isCurrent()) {
+        logger.error("Template subscription error", err);
+        this._templateResult = undefined;
+        this._error =
+          err instanceof Error
+            ? err.message
+            : this.localize("ui.panel.config.tools.tabs.templates.unknown_error_template");
       }
-
-      logger.error("Template subscription error", err);
-      this._unsubRenderTemplate = undefined;
-      this._templateResult = undefined;
-      this._error =
-        err instanceof Error
-          ? err.message
-          : this.localize("ui.panel.config.tools.tabs.templates.unknown_error_template");
+      return () => undefined;
     }
   }
 
@@ -199,20 +204,6 @@ export class KnxExposeTemplatePreview extends LitElement {
     }
     window.clearTimeout(this._updateDebounceHandle);
     this._updateDebounceHandle = undefined;
-  }
-
-  private async _unsubscribeTemplate(): Promise<void> {
-    if (!this._unsubRenderTemplate) {
-      return;
-    }
-    try {
-      this._unsubRenderTemplate();
-    } catch (err: any) {
-      logger.error("Error unsubscribing from template", err);
-    } finally {
-      this._unsubRenderTemplate = undefined;
-      logger.debug("Unsubscribed from template");
-    }
   }
 
   private _toRawValueString(value: unknown): string {

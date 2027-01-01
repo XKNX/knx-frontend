@@ -9,11 +9,11 @@ import {
 import deepClone from "deep-clone-simple";
 import type { TemplateResult, PropertyValues } from "lit";
 import { LitElement, html, css, nothing } from "lit";
-import { consume } from "@lit/context";
+import { consume } from "@ha/common/decorators/consume";
 import { customElement, property, state, query } from "lit/decorators";
 import { Task } from "@lit/task";
 
-import type { HassEntityState } from "home-assistant-js-websocket";
+import type { HassConfig, HassEntityState } from "home-assistant-js-websocket";
 
 import "@ha/layouts/hass-loading-screen";
 import "@ha/layouts/hass-subpage";
@@ -35,10 +35,11 @@ import "@ha/components/entity/ha-entity-attribute-picker";
 import { consumeEntityState } from "@ha/common/decorators/consume-context-entry";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import { throttle } from "@ha/common/util/throttle";
+import { apiContext, configContext, formattersContext } from "@ha/data/context";
 import { showConfirmationDialog } from "@ha/dialogs/generic/show-dialog-box";
 import { DirtyStateProviderMixin } from "@ha/mixins/dirty-state-provider-mixin";
 import { KeyboardShortcutMixin } from "@ha/mixins/keyboard-shortcut-mixin";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { HomeAssistantApi, HomeAssistantFormatters, Route } from "@ha/types";
 
 import "../components/knx-expose-template-preview";
 import "../components/knx-group-address-selector";
@@ -59,6 +60,8 @@ import { KnxGroupAddressUsageProvider } from "../data/knx-group-address-usage-co
 import type { KnxHaSelector, GASelectorOptions } from "../types/schema";
 import { yamlModeShortcutHint } from "../utils/common";
 import { setNestedValue } from "../utils/config-helper";
+import { EntityRegistryEntriesController } from "../data/entity-registry-entries-controller";
+import { isMissingEntity } from "../utils/missing-entity";
 import { exitFlow, navigateInFlow, navigateToError } from "../utils/navigation";
 import { PreventUnsavedMixin } from "../mixins/prevent-unsaved-mixin";
 import {
@@ -71,6 +74,8 @@ import { knxProjectContext } from "../data/knx-project-context";
 import { KNXLogger } from "../tools/knx-logger";
 import type { KNX } from "../types/knx";
 import type { KNXProject } from "../types/websocket";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 const logger = new KNXLogger("knx-create-expose");
 
@@ -144,9 +149,14 @@ const HIDDEN_ATTRIBUTES = new Set([
 export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()(
   PreventUnsavedMixin(KeyboardShortcutMixin(LitElement)),
 ) {
-  @property({ type: Object }) public hass!: HomeAssistant;
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   @property({ attribute: false }) public knx!: KNX;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ type: Object }) public route!: Route;
 
@@ -178,12 +188,33 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
   @state()
   @consumeEntityState({ entityIdPath: ["_entityId"] })
-  private _stateObj?: HassEntityState;
+  private _stateObj?: HassEntityState | null;
+
+  /** The entity of the `copy` URL parameter, whose expose options are taken over. */
+  @state() private _copyFromEntityId?: string;
+
+  @state()
+  @consumeEntityState({ entityIdPath: ["_copyFromEntityId"] })
+  private _copyFromStateObj?: HassEntityState | null;
+
+  /** Registry entry of the exposed entity; not included until loaded. */
+  private _registryEntries = new EntityRegistryEntriesController(this, () =>
+    this._entityId ? [this._entityId] : [],
+  );
+
+  @state()
+  @consume({ context: configContext, subscribe: true, transform: ({ config }) => config.state })
+  private _configState!: HassConfig["state"];
+
+  @state()
+  @consume({ context: formattersContext, subscribe: true })
+  private _formatters!: HomeAssistantFormatters;
 
   @consume({ context: exposeGroupsContext, subscribe: false })
   private _exposeGroupsCtx: ExposeGroupsContextValue | null = null;
 
-  @query("ha-alert") private _alertElement?: HTMLElement;
+  // not the warning about a missing entity
+  @query('ha-alert[alert-type="error"]') private _alertElement?: HTMLElement;
 
   private _intent?: "create" | "edit";
 
@@ -193,12 +224,12 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
       if (!entityId) return;
       // clone into this realm - the panel runs in an iframe, and the `deepEqual` used for
       // dirty state tracking compares constructors, which differ between the two realms
-      this._config = deepClone(await getExposeConfig(this.hass, entityId));
+      this._config = deepClone(await getExposeConfig(this._api, entityId));
 
       const urlParams = new URLSearchParams(mainWindow.location.search);
       const copyFrom = urlParams.get("copy");
       if (copyFrom && copyFrom !== entityId) {
-        const copyConfig = await getExposeConfig(this.hass, copyFrom);
+        const copyConfig = await getExposeConfig(this._api, copyFrom);
         logger.debug("Copying expose options from", copyFrom, copyConfig);
         this._config = deepClone(copyConfig);
       }
@@ -217,13 +248,15 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   private _backendLocalize = (key: string) => {
     const fullKey = `component.knx.config_panel.expose.create.${key}` as const;
     // Form descriptions are optional (some fields have none on purpose), so look them up
-    // via hass.localize: a missing one renders empty instead of being reported.
-    return key.endsWith(".description") ? this.hass.localize(fullKey) : this.knx.localize(fullKey);
+    // via localize.optional: a missing one renders empty instead of being reported.
+    return key.endsWith(".description") ? this.localize.optional(fullKey) : this.localize(fullKey);
   };
 
   protected willUpdate(changedProperties: PropertyValues<this>) {
     super.willUpdate(changedProperties); // unsaved changes listeners are handled by the mixin
     if (changedProperties.has("route")) {
+      this._copyFromEntityId =
+        new URLSearchParams(mainWindow.location.search).get("copy") ?? undefined;
       const intent = this.route.prefix.split("/").slice(-1)[0];
       if (intent === "create" || intent === "edit") {
         this._intent = intent;
@@ -265,7 +298,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
       error: (err) => {
         logger.error("Error loading expose config", err);
         return html`<ha-alert alert-type="error"
-          >${this.knx.localize("component.knx.config_panel.expose.create.load_error")}</ha-alert
+          >${this.localize("component.knx.config_panel.expose.create.load_error")}</ha-alert
         >`;
       },
       complete: () => {
@@ -277,7 +310,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           <div class="add-button-row">
             <ha-button @click=${this._addExpose}>
               <ha-svg-icon slot="start" .path=${mdiPlus}></ha-svg-icon>
-              ${this.knx.localize("component.knx.config_panel.expose.create.add_expose")}
+              ${this.localize("component.knx.config_panel.expose.create.add_expose")}
             </ha-button>
           </div>
         `;
@@ -293,23 +326,20 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   }
 
   private _renderEntityPicker(): TemplateResult {
-    const urlParams = new URLSearchParams(mainWindow.location.search);
-    const copyFrom = urlParams.get("copy");
+    const copyFrom = this._copyFromEntityId;
 
     return html`
       <hass-subpage
-        .hass=${this.hass}
         .narrow=${this.narrow}
         .backCallback=${this._exitExposeFlow}
-        .header=${this.knx.localize("component.knx.config_panel.expose.create.title")}
+        .header=${this.localize("component.knx.config_panel.expose.create.title")}
       >
         <div class="content">
           <ha-card outlined>
             <div class="card-content">
               <ha-entity-picker
-                .hass=${this.hass}
-                .label=${this.knx.localize("component.knx.config_panel.expose.create.entity.label")}
-                .helper=${this.knx.localize(
+                .label=${this.localize("component.knx.config_panel.expose.create.entity.label")}
+                .helper=${this.localize(
                   "component.knx.config_panel.expose.create.entity.description",
                 )}
                 .value=${""}
@@ -321,8 +351,8 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           ${
             copyFrom
               ? html` <ha-alert alert-type="info">
-                  ${this.knx.localize("component.knx.config_panel.expose.create.copy_info", {
-                    entity_name: this.hass.states[copyFrom]?.attributes.friendly_name ?? "?",
+                  ${this.localize("component.knx.config_panel.expose.create.copy_info", {
+                    entity_name: this._copyFromStateObj?.attributes.friendly_name ?? "?",
                     entity_id: copyFrom,
                   })}
                 </ha-alert>`
@@ -338,24 +368,23 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
     return html`
       <hass-subpage
-        .hass=${this.hass}
         .narrow=${this.narrow}
         .backPath=${this.backPath}
         .backCallback=${create ? this._backToEntityPicker : this._exitExposeFlow}
         .scrollable=${this._mode === "gui"}
         .header=${
           create
-            ? this.knx.localize("component.knx.config_panel.expose.create.title")
-            : `${this.knx.localize("ui.common.edit")}: ${this._entityId}`
+            ? this.localize("component.knx.config_panel.expose.create.title")
+            : `${this.localize("ui.common.edit")}: ${this._entityId}`
         }
       >
         <ha-icon-button
           slot="toolbar-icon"
-          .label=${`${this.knx.localize(
+          .label=${`${this.localize(
             this._mode === "gui"
               ? "ui.panel.config.automation.editor.edit_yaml"
               : "ui.panel.config.automation.editor.edit_ui",
-          )} (${yamlModeShortcutHint(this.knx.localize)})`}
+          )} (${yamlModeShortcutHint(this.localize)})`}
           .path=${this._mode === "gui" ? mdiCodeBraces : mdiPlaylistEdit}
           @click=${this._toggleMode}
         ></ha-icon-button>
@@ -367,7 +396,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
         >
           <div class="entity-column">
             <div class="entity-sticky-stack">
-              ${this._renderEntityInfo()}
+              ${this._renderMissingEntityAlert()} ${this._renderEntityInfo()}
               ${!this.narrow && this._mode === "gui" ? this._renderNotesCard() : nothing}
             </div>
           </div>
@@ -382,7 +411,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
                       @value-changed=${this._yamlChanged}
                     ></ha-yaml-editor>
                     <p class="yaml-hint">
-                      ${this.knx.localize("component.knx.config_panel.expose.create.yaml.mode_hint")}
+                      ${this.localize("component.knx.config_panel.expose.create.yaml.mode_hint")}
                     </p>
                   `
             }
@@ -399,7 +428,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           }
         >
           <ha-svg-icon slot="start" .path=${create ? mdiPlus : mdiFloppy}></ha-svg-icon>
-          ${create ? this.knx.localize("ui.common.create") : this.knx.localize("ui.common.save")}
+          ${create ? this.localize("ui.common.create") : this.localize("ui.common.save")}
         </ha-button>
         ${
           this.narrow && this._entityId && this._mode === "gui"
@@ -411,12 +440,25 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
                   @click=${this._openNotesDialog}
                 >
                   <ha-svg-icon slot="start" .path=${mdiFileDocumentEdit}></ha-svg-icon>
-                  ${this.knx.localize("component.knx.config_panel.expose.create.notes.label")}
+                  ${this.localize("component.knx.config_panel.expose.create.notes.label")}
                 </ha-button>
               `
             : nothing
         }
       </hass-subpage>
+    `;
+  }
+
+  private _renderMissingEntityAlert(): TemplateResult | typeof nothing {
+    const entityId = this._entityId!;
+    const registryEntry = this._registryEntries.entries[entityId];
+    if (!isMissingEntity(this._stateObj, registryEntry, this._configState)) {
+      return nothing;
+    }
+    return html`
+      <ha-alert alert-type="warning" .title=${this.localize("expose_entity_missing_title")}>
+        ${this.localize("expose_entity_missing_description")}
+      </ha-alert>
     `;
   }
 
@@ -432,11 +474,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
         <div class="entity-info">
           <div class="entity-info-header">
             <div class="entity-info-title">
-              <ha-state-icon
-                class="entity-icon"
-                .hass=${this.hass}
-                .stateObj=${stateObj}
-              ></ha-state-icon>
+              <ha-state-icon class="entity-icon" .stateObj=${stateObj}></ha-state-icon>
               <div class="entity-info-text">
                 <div class="entity-name">${name}</div>
                 <div class="entity-id">${this._entityId}</div>
@@ -444,9 +482,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             </div>
             <div class="raw-toggle-row">
               <span class="raw-toggle-label"
-                >${this.knx.localize(
-                  "component.knx.config_panel.expose.create.show_raw_values",
-                )}</span
+                >${this.localize("component.knx.config_panel.expose.create.show_raw_values")}</span
               >
               <ha-switch
                 .checked=${this._showRawValues}
@@ -457,13 +493,13 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           <div class="entity-attrs">
             <div class="entity-attr">
               <span class="attr-name"
-                >${this.knx.localize("ui.components.selectors.selector.types.state")}</span
+                >${this.localize("ui.components.selectors.selector.types.state")}</span
               >
               <span class="attr-value"
                 >${
                   this._showRawValues
                     ? this._toRawValueString(stateObj.state)
-                    : this.hass.formatEntityState(stateObj)
+                    : this._formatters.formatEntityState(stateObj)
                 }</span
               >
             </div>
@@ -471,13 +507,13 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
               (attr) => html`
                 <div class="entity-attr">
                   <span class="attr-name"
-                    >${this.hass.formatEntityAttributeName(stateObj, attr)}</span
+                    >${this._formatters.formatEntityAttributeName(stateObj, attr)}</span
                   >
                   <span class="attr-value"
                     >${
                       this._showRawValues
                         ? this._toRawValueString(stateObj.attributes[attr])
-                        : this.hass.formatEntityAttributeValue(stateObj, attr)
+                        : this._formatters.formatEntityAttributeValue(stateObj, attr)
                     }</span
                   >
                 </div>
@@ -501,7 +537,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
       <ha-alert alert-type="error">
         <details>
           <summary>
-            <b>${this.knx.localize("component.knx.config_panel.expose.create.validation_error")}</b>
+            <b>${this.localize("component.knx.config_panel.expose.create.validation_error")}</b>
           </summary>
           <p>${this._validationBaseError}</p>
           ${
@@ -527,10 +563,10 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
     if (this._mode === "yaml") {
       if (this._yamlErrors) {
         const confirmed = await showConfirmationDialog(this, {
-          text: `${this.knx.localize("component.knx.config_panel.expose.create.yaml.yaml_error")} ${this._yamlErrors}`,
-          confirmText: this.knx.localize("ui.common.continue"),
+          text: `${this.localize("component.knx.config_panel.expose.create.yaml.yaml_error")} ${this._yamlErrors}`,
+          confirmText: this.localize("ui.common.continue"),
           destructive: true,
-          dismissText: this.knx.localize("ui.common.cancel"),
+          dismissText: this.localize("ui.common.cancel"),
         });
         if (!confirmed) return;
       }
@@ -560,12 +596,12 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
     return html`
       <ha-card outlined>
         <div class="card-header">
-          ${this.knx.localize("component.knx.config_panel.expose.create.notes.label")}
+          ${this.localize("component.knx.config_panel.expose.create.notes.label")}
         </div>
         <div class="card-content">
           <ha-textarea
             class="notes-textarea"
-            .placeholder=${this.knx.localize(
+            .placeholder=${this.localize(
               "component.knx.config_panel.expose.create.notes.placeholder",
             )}
             .rows=${this._getNotesRows()}
@@ -580,15 +616,14 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   private _renderNotesDialog(): TemplateResult {
     return html`
       <ha-adaptive-dialog
-        .hass=${this.hass}
         .open=${this._showNotesDialog}
         @closed=${this._closeNotesDialog}
-        .headerTitle=${this.knx.localize("component.knx.config_panel.expose.create.notes.label")}
+        .headerTitle=${this.localize("component.knx.config_panel.expose.create.notes.label")}
       >
         <ha-textarea
           .rows=${this._getNotesRows()}
           class="notes-textarea"
-          .placeholder=${this.knx.localize(
+          .placeholder=${this.localize(
             "component.knx.config_panel.expose.create.notes.placeholder",
           )}
           .value=${this._config.notes ?? ""}
@@ -641,8 +676,8 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
     const gaErrors = extractValidationErrors(optionErrors, "ga");
     const title = this._stateObj
       ? option.attribute
-        ? this.hass.formatEntityAttributeName(this._stateObj, option.attribute)
-        : this.knx.localize("ui.components.selectors.selector.types.state")
+        ? this._formatters.formatEntityAttributeName(this._stateObj, option.attribute)
+        : this.localize("ui.components.selectors.selector.types.state")
       : "";
     const gaName = option.ga?.write
       ? (this._projectData?.group_addresses[option.ga.write]?.name ?? option.ga.write)
@@ -656,7 +691,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
                   slot="icons"
                   data-idx=${idx}
                   .path=${mdiDelete}
-                  .label=${this.knx.localize("ui.common.delete")}
+                  .label=${this.localize("ui.common.delete")}
                   @click=${this._removeExpose}
                 ></ha-icon-button>
               `
@@ -671,12 +706,11 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           <ha-entity-attribute-picker
             data-idx=${idx}
             allow-custom-value
-            .hass=${this.hass}
             .key=${"attribute"}
             .entityId=${this._entityId}
             .value=${option.attribute ?? ""}
-            .label=${this.knx.localize("ui.components.selectors.selector.types.attribute")}
-            .helper=${this.knx.localize(
+            .label=${this.localize("ui.components.selectors.selector.types.attribute")}
+            .helper=${this.localize(
               "component.knx.config_panel.expose.create.attribute.description",
             )}
             .hideAttributes=${[...HIDDEN_ATTRIBUTES]}
@@ -689,24 +723,22 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
           }
           <knx-group-address-selector
             data-idx=${idx}
-            .hass=${this.hass}
             .knx=${this.knx}
             .key=${"ga"}
             .options=${GA_SELECTOR_OPTIONS}
             .config=${option.ga ?? {}}
-            .label=${this.knx.localize("component.knx.config_panel.expose.create.ga.label")}
+            .label=${this.localize("component.knx.config_panel.expose.create.ga.label")}
             .localizeFunction=${this._backendLocalize}
             .validationErrors=${gaErrors}
             @value-changed=${this._updateExposeOptionAtIndex}
           ></knx-group-address-selector>
           <ha-expansion-panel
-            .header=${this.knx.localize(
+            .header=${this.localize(
               "component.knx.config_panel.expose.create.section_advanced_options.title",
             )}
           >
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"default"}
               .selector=${DEFAULT_SELECTOR}
               .value=${option.default ?? undefined}
@@ -716,7 +748,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             ></knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"value_template"}
               .selector=${VALUE_TEMPLATE_SELECTOR}
               .value=${option.value_template}
@@ -732,7 +763,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             </knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"cooldown"}
               .selector=${COOLDOWN_SELECTOR}
               .value=${option.cooldown}
@@ -742,7 +772,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             ></knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"send_on_init"}
               .selector=${SEND_ON_INIT_SELECTOR}
               .value=${option.send_on_init}
@@ -752,7 +781,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             ></knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"periodic_send"}
               .selector=${PERIODIC_SEND_SELECTOR}
               .value=${option.periodic_send}
@@ -762,7 +790,6 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
             ></knx-selector-row>
             <knx-selector-row
               data-idx=${idx}
-              .hass=${this.hass}
               .key=${"respond_to_read"}
               .selector=${RESPOND_TO_READ_SELECTOR}
               .value=${option.respond_to_read}
@@ -815,9 +842,9 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   protected override async promptDiscardChanges(): Promise<boolean> {
     if (!this.hasUnsavedChanges()) return true;
     return showConfirmationDialog(this, {
-      text: this.knx.localize("ui.panel.config.common.editor.confirm_unsaved"),
-      confirmText: this.knx.localize("ui.common.leave"),
-      dismissText: this.knx.localize("ui.common.stay"),
+      text: this.localize("ui.panel.config.common.editor.confirm_unsaved"),
+      confirmText: this.localize("ui.common.leave"),
+      dismissText: this.localize("ui.common.stay"),
       destructive: true,
     });
   }
@@ -872,7 +899,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
 
   private _validate = throttle(() => {
     if (!this._entityId) return;
-    validateExposeConfig(this.hass, this._entityId, this._config)
+    validateExposeConfig(this._api, this._entityId, this._config)
       .then((result) => this._handleResult(result, false))
       .catch((err) => {
         logger.error("validateExposeConfig", err);
@@ -885,7 +912,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
     if (!this._entityId) return;
     try {
       logger.debug("Saving expose config", this._config);
-      const result = await updateExpose(this.hass, this._entityId, this._config);
+      const result = await updateExpose(this._api, this._entityId, this._config);
       if (this._handleResult(result, true)) return;
       logger.debug("Successfully saved expose", this._entityId);
       this._markDirtyStateClean();
@@ -900,7 +927,7 @@ export class KNXCreateExpose extends DirtyStateProviderMixin<ExposeConfigData>()
   private _handleResult(result: ExposeResult, final: boolean): boolean {
     if (!result.success) {
       logger.warn("Validation error", result);
-      this._validationErrors = localizeValidationErrors(this.hass.localize, result.errors);
+      this._validationErrors = localizeValidationErrors(this.localize.optional, result.errors);
       this._validationBaseError = result.error_base;
       if (final) {
         setTimeout(() => this._alertElement?.scrollIntoView({ behavior: "smooth" }));

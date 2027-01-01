@@ -6,17 +6,19 @@ import {
   mdiViewList,
   mdiExport,
 } from "@mdi/js";
-import { customElement, property } from "lit/decorators";
+import { customElement, property, state } from "lit/decorators";
 
 import type { RouterOptions } from "@ha/layouts/hass-router-page";
 import { HassRouterPage } from "@ha/layouts/hass-router-page";
-import type { HomeAssistant, Route } from "@ha/types";
+import type { Route } from "@ha/types";
 import type { PageNavigation } from "@ha/layouts/hass-tabs-subpage";
 import { mainWindow } from "@ha/common/dom/get_main_window";
 import type { KNX } from "./types/knx";
 import { KNXLogger } from "./tools/knx-logger";
 import type { KnxPageNavigation, KnxTranslationKey } from "./types/navigation";
 import type { KnxNotFound } from "./views/not_found";
+import { consumeKnxLocalize } from "./localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "./localize/localize";
 
 const logger = new KNXLogger("router");
 
@@ -100,9 +102,11 @@ export const knxMainTabs = (hasProject: boolean): KnxPageNavigation[] => [
 
 @customElement("knx-router")
 export class KnxRouter extends HassRouterPage {
-  @property({ attribute: false }) public hass!: HomeAssistant;
-
   @property({ attribute: false }) public knx!: KNX;
+
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   @property({ attribute: false }) public route!: Route;
 
@@ -203,7 +207,7 @@ export class KnxRouter extends HassRouterPage {
   private _statusPageTitle(tag: string): string | undefined {
     switch (tag) {
       case "knx-not-found":
-        return this.knx.localize("panel.notfound");
+        return this.localize("panel.notfound");
       case "knx-error":
         return "";
       default:
@@ -219,9 +223,9 @@ export class KnxRouter extends HassRouterPage {
       // sub-routers will not have a matching pageNavigation
       // but the parent router will and title will stay at the set value of parent router
       // status pages have no tab - they must not keep the title of the previous page
-      // hass.localize on purpose: an empty title falls back to "KNX - Home Assistant".
+      // optional on purpose: an empty title falls back to "KNX - Home Assistant".
       const title = pageNavigation
-        ? this.hass.localize(pageNavigation.translationKey)
+        ? this.localize.optional(pageNavigation.translationKey)
         : this._statusPageTitle(el.localName);
       if (title !== undefined) {
         mainWindow.document.title = !title
@@ -230,7 +234,6 @@ export class KnxRouter extends HassRouterPage {
       }
     }
 
-    el.hass = this.hass;
     el.knx = this.knx;
     el.route = this.routeTail;
     el.narrow = this.narrow;

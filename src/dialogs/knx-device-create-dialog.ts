@@ -22,7 +22,7 @@
  */
 
 import { LitElement, html, css } from "lit";
-import { customElement, property, state } from "lit/decorators";
+import { customElement, state } from "lit/decorators";
 
 import "@ha/components/ha-area-picker";
 import "@ha/components/ha-dialog";
@@ -30,12 +30,16 @@ import "@ha/components/ha-button";
 import "@ha/components/ha-selector/ha-selector-text";
 
 import type { DeviceRegistryEntry } from "@ha/data/device/device_registry";
-import type { HomeAssistant } from "@ha/types";
+import { consume } from "@ha/common/decorators/consume";
+import { apiContext } from "@ha/data/context";
+import type { HomeAssistantApi } from "@ha/types";
 import type { HassDialog } from "@ha/dialogs/make-dialog-manager";
 
 import { createDevice } from "../services/websocket.service";
 import { navigateToError } from "../utils/navigation";
 import { KNXLogger } from "../tools/knx-logger";
+import { consumeKnxLocalize } from "../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../localize/localize";
 
 // ============================================================================
 // Component Logging
@@ -75,7 +79,12 @@ export class DeviceCreateDialog
    * Home Assistant instance for accessing global functionality
    * Required for API calls, localization, and component integration
    */
-  @property({ attribute: false }) public hass!: HomeAssistant;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
+
+  @consume({ context: apiContext, subscribe: true })
+  private _api!: HomeAssistantApi;
 
   // ============================================================================
   // Internal State
@@ -176,7 +185,7 @@ export class DeviceCreateDialog
    * error details for user troubleshooting and support.
    */
   private _createDevice(): void {
-    createDevice(this.hass, { name: this._deviceName!, area_id: this._area })
+    createDevice(this._api, { name: this._deviceName!, area_id: this._area })
       .then((resultDevice) => {
         if (this._params?.onClose) {
           this._params.onClose(resultDevice);
@@ -213,7 +222,6 @@ export class DeviceCreateDialog
       <span slot="headerTitle">Create new device</span>
 
       <ha-selector-text
-        .hass=${this.hass}
         .label=${"Name"}
         .required=${true}
         .selector=${{ text: {} }}
@@ -222,7 +230,6 @@ export class DeviceCreateDialog
         @value-changed=${this._valueChanged}
       ></ha-selector-text>
       <ha-area-picker
-        .hass=${this.hass}
         .label=${"Area"}
         .key=${"_area"}
         .value=${this._area}
@@ -232,10 +239,10 @@ export class DeviceCreateDialog
 
       <div slot="footer">
         <ha-button appearance="plain" @click=${this._cancel}>
-          ${this.hass.localize("ui.common.cancel")}
+          ${this.localize("ui.common.cancel")}
         </ha-button>
         <ha-button .disabled=${!this._deviceName} @click=${this._createDevice}>
-          ${this.hass.localize("ui.common.add")}
+          ${this.localize("ui.common.add")}
         </ha-button>
       </div>
     </ha-dialog>`;

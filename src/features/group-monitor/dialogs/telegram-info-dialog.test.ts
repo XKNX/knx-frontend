@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { render } from "lit";
+import { mockLocalize } from "../../../../test/helpers/localize";
 import { TelegramRow } from "../types/telegram-row";
 import { GroupMonitorTelegramInfoDialog } from "./telegram-info-dialog";
 
@@ -31,14 +32,13 @@ describe("GroupMonitorTelegramInfoDialog", () => {
     });
     (window.parent as { customPanel?: HTMLElement }).customPanel = customPanel;
     const dialog = new GroupMonitorTelegramInfoDialog();
-    dialog.hass = { localize: vi.fn((key) => key) } as any;
+    mockLocalize(dialog);
     let closed = false;
     dialog.addEventListener("dialog-closed", () => {
       closed = true;
     });
 
     await dialog.showDialog({
-      knx: { localize: vi.fn((key) => key) } as any,
       telegram,
       narrow: false,
       filteredTelegrams: [telegram],
@@ -76,16 +76,21 @@ describe("GroupMonitorTelegramInfoDialog", () => {
       unit: null,
     });
     const dialog = new GroupMonitorTelegramInfoDialog();
-    dialog.hass = { localize: vi.fn((key) => key) } as any;
+    mockLocalize(dialog);
     const entity = { entity_id: "light.ceiling", ui: true, disabled: false };
     (dialog as any)._entitiesByGroupCtx = { groups: { "1/2/3": [entity] } };
     // the backend maps expose entity ids to their group addresses
     (dialog as any)._exposeGroupsCtx = {
-      groups: { "sensor.outdoor": ["1/2/3", "1/2/3"], "sensor.other": ["9/9/9"] },
+      groups: {
+        "sensor.outdoor": [
+          { ga: "1/2/3", ui: true },
+          { ga: "1/2/3", ui: false },
+        ],
+        "sensor.other": [{ ga: "9/9/9", ui: true }],
+      },
     };
 
     await dialog.showDialog({
-      knx: { localize: vi.fn((key) => key) } as any,
       telegram,
       narrow: false,
       filteredTelegrams: [telegram],
@@ -95,6 +100,9 @@ describe("GroupMonitorTelegramInfoDialog", () => {
     const related = container.querySelector("knx-data-table-related-label") as any;
 
     expect(related.entities).toEqual([entity]);
-    expect(related.exposes).toEqual(["sensor.outdoor"]);
+    expect(related.exposes).toEqual([
+      { entity_id: "sensor.outdoor", ui: true },
+      { entity_id: "sensor.outdoor", ui: false },
+    ]);
   });
 });

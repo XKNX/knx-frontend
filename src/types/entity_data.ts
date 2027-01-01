@@ -18,20 +18,24 @@ export interface BaseEntityData {
 export interface EntityData {
   entity: BaseEntityData;
   knx: Record<string, unknown>;
+  // only of a new entity: applied once to its registry entry, not stored
+  registry?: EntityRegistryOptions;
 }
 
 export interface CreateEntityData {
   platform: SupportedPlatform;
   data: EntityData;
-  // applied once to the registry entry of a new entity - added by
-  // https://github.com/home-assistant/core/pull/195147
-  registry?: EntityRegistryOptions;
+}
+
+/** Only one of both - an existing area, or the area of a space of the project to get or create. */
+export interface RegistryAreaOption {
+  area_id?: string;
+  area_from_space?: string;
 }
 
 export interface EntityRegistryOptions {
-  // only one of both - an existing area, or the area of a space of the project to get or create
-  area_id?: string;
-  area_from_space?: string;
+  area?: RegistryAreaOption;
+  device_class?: string;
 }
 
 export interface UpdateEntityData extends CreateEntityData {

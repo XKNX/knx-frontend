@@ -13,12 +13,13 @@
  */
 
 import { html, css, nothing } from "lit";
-import { customElement, property } from "lit/decorators";
+import { customElement, property, state } from "lit/decorators";
 import { mdiFilterVariant, mdiFilterVariantRemove } from "@mdi/js";
 import "@ha/components/ha-icon-button";
 
-import type { KNX } from "../../../types/knx";
 import { KnxTableCell } from "./knx-table-cell";
+import { consumeKnxLocalize } from "../../../localize/consume-knx-localize";
+import type { KnxLocalizeFunc } from "../../../localize/localize";
 
 // ============================================================================
 // Type Definitions
@@ -37,11 +38,9 @@ export interface ToggleFilterEvent {
 
 @customElement("knx-table-cell-filterable")
 export class KnxTableCellFilterable extends KnxTableCell {
-  /**
-   * KNX integration instance for localization support
-   * Required for generating accessible tooltips and UI text
-   */
-  @property({ type: Object }) public knx!: KNX;
+  @state()
+  @consumeKnxLocalize()
+  private localize!: KnxLocalizeFunc;
 
   /**
    * The unique identifier value used for filtering operations
@@ -117,7 +116,7 @@ export class KnxTableCellFilterable extends KnxTableCell {
                   <ha-icon-button
                     .path=${this.filterActive ? mdiFilterVariantRemove : mdiFilterVariant}
                     @click=${this._handleFilterClick}
-                    .title=${this.knx.localize(
+                    .title=${this.localize(
                       this.filterActive
                         ? "component.knx.config_panel.common.filter.remove_tooltip"
                         : "component.knx.config_panel.common.filter.set_tooltip",
