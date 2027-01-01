@@ -34,11 +34,11 @@ export interface GroupNode {
 }
 
 /**
- * Rows rendered when the dialog opens, and added each time the end of the list comes near.
- * Rendering a row for every group address of a large project blocks the dialog while it opens
- * and on every change of the search.
+ * Rows rendered when the dialog opens - enough to fill the list. All others follow in a task
+ * of their own: rendering a row for every group address of a large project at once keeps the
+ * dialog from showing.
  */
-export const ROWS_PER_PAGE = 100;
+export const FIRST_ROWS = 50;
 
 /**
  * The first `limit` group addresses of the groups, in the order they are rendered.
@@ -96,15 +96,12 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
   /** Height of the list container when the dialog opened - keeps the dialog from shrinking while filtering */
   @state() private _listMinHeight?: number;
 
-  /** Number of rows rendered - grows as the list is scrolled, starts over with a new filter. */
-  @state() private _rowLimit = ROWS_PER_PAGE;
+  /** Only the first rows are rendered - until the others followed, right after opening. */
+  @state() private _firstRowsOnly = true;
 
   @query(".ga-list-container") private _listContainer?: HTMLElement;
 
-  /** Follows the list: only rendered while rows are left out. */
-  @query(".more-rows") private _moreRows?: HTMLElement;
-
-  private _moreRowsObserver?: IntersectionObserver;
+  private _remainingRowsTimeout?: number;
 
   @state()
   @consumeKnxLocalize()
@@ -121,33 +118,32 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
 
   public disconnectedCallback() {
     super.disconnectedCallback();
-    this._moreRowsObserver?.disconnect();
-    this._moreRowsObserver = undefined;
+    this._cancelRemainingRows();
   }
 
   protected updated(changedProps: PropertyValues) {
     super.updated(changedProps);
-    this._observeMoreRows();
+    this._scheduleRemainingRows();
   }
 
   /**
-   * Renders the next rows before the end of the rendered ones is scrolled into view.
+   * Renders the rows left out in a task of its own.
    *
-   * Observing anew reports the current position, so rows are added until they fill the list.
+   * The browser gets to paint the first rows before, and the list is complete shortly after -
+   * independent of scrolling, so the scrollbar covers all rows.
    */
-  private _observeMoreRows(): void {
-    this._moreRowsObserver?.disconnect();
-    if (!this._moreRows || !this._listContainer) return;
-    this._moreRowsObserver ??= new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          this._rowLimit += ROWS_PER_PAGE;
-        }
-      },
-      // ahead of the visible part: the rows are there before scrolling reaches them
-      { root: this._listContainer, rootMargin: "0px 0px 1200px 0px" },
-    );
-    this._moreRowsObserver.observe(this._moreRows);
+  private _scheduleRemainingRows(): void {
+    if (this._remainingRowsTimeout !== undefined || !this._visibleGroups().truncated) return;
+    this._remainingRowsTimeout = window.setTimeout(() => {
+      this._remainingRowsTimeout = undefined;
+      this._firstRowsOnly = false;
+    });
+  }
+
+  private _cancelRemainingRows(): void {
+    if (this._remainingRowsTimeout === undefined) return;
+    window.clearTimeout(this._remainingRowsTimeout);
+    this._remainingRowsTimeout = undefined;
   }
 
   private _cancel(): void {
@@ -201,7 +197,6 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
 
   private _onFilterChanged(ev: InputEvent): void {
     this._filter = (ev.target as HaInputSearch).value ?? "";
-    this._rowLimit = ROWS_PER_PAGE;
   }
 
   private _groupItems = memoize(
@@ -303,6 +298,17 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
 
   private _limitGroupItems = memoize(limitGroupItems);
 
+  /** The groups matching the filter, with the rows rendered so far. */
+  private _visibleGroups(): { groups: GroupNode[]; truncated: boolean } {
+    const groupItems =
+      this._groupAddresses?.length > 0
+        ? this._groupItems(this._filter, this._groupAddresses, this._projectData)
+        : [];
+    return this._firstRowsOnly
+      ? this._limitGroupItems(groupItems, FIRST_ROWS)
+      : { groups: groupItems, truncated: false };
+  }
+
   private _renderGroup(group: GroupNode) {
     return html`
       <div class="group-section">
@@ -345,15 +351,8 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
 
     const noProjectData = !this._projectData?.group_ranges;
     const hasAddresses = this._groupAddresses?.length > 0;
-    const groupItems = hasAddresses
-      ? this._groupItems(this._filter, this._groupAddresses, this._projectData)
-      : [];
-    const hasFilteredItems = groupItems.length > 0;
-    // without an observer nothing would add the rows left out
-    const { groups: renderedGroups, truncated } =
-      typeof IntersectionObserver === "undefined"
-        ? { groups: groupItems, truncated: false }
-        : this._limitGroupItems(groupItems, this._rowLimit);
+    const visibleGroups = this._visibleGroups().groups;
+    const hasFilteredItems = visibleGroups.length > 0;
 
     return html`<ha-dialog
       open
@@ -387,8 +386,7 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
                       "component.knx.config_panel.entities.create._.knx.knx_group_address.group_address_none_for_filter",
                     )}
                   </div>`
-                : html`${renderedGroups.map((group) => this._renderGroup(group))}
-                  ${truncated ? html`<div class="more-rows"></div>` : nothing}`
+                : visibleGroups.map((group) => this._renderGroup(group))
           }
         </div>
       </div>
@@ -450,11 +448,6 @@ export class KnxGaSelectDialog extends DialogMixin<KnxGaSelectDialogParams>(LitE
           color: var(--primary-text-color);
           background: var(--primary-background-color);
           border-bottom: 1px solid var(--divider-color);
-        }
-
-        /* observed to render the next rows - see _observeMoreRows */
-        .more-rows {
-          height: 1px;
         }
 
         .empty-state {

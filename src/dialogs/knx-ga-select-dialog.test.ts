@@ -6,7 +6,7 @@ import type { GroupAddressUsageMap } from "../data/knx-group-address-usage-conte
 import type { GroupAddress, KNXProject } from "../types/websocket";
 
 import type { GroupNode } from "./knx-ga-select-dialog";
-import { KnxGaSelectDialog, ROWS_PER_PAGE, limitGroupItems } from "./knx-ga-select-dialog";
+import { KnxGaSelectDialog, FIRST_ROWS, limitGroupItems } from "./knx-ga-select-dialog";
 
 // HA elements are not needed to check the rendered rows - keep them plain elements.
 vi.mock("@ha/components/ha-dialog", () => ({}));
@@ -83,7 +83,6 @@ const createDialog = async (
 
 afterEach(() => {
   document.body.innerHTML = "";
-  vi.unstubAllGlobals();
 });
 
 /** A project with more addresses in one range than the dialog renders at once. */
@@ -97,41 +96,6 @@ const manyAddresses = (count: number) => {
     },
   } as unknown as KNXProject;
   return { groupAddresses, project };
-};
-
-/** jsdom has no IntersectionObserver: `reachEnd` reports the observed element as visible. */
-const stubIntersectionObserver = () => {
-  const observers: { callback: IntersectionObserverCallback; targets: Element[] }[] = [];
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      private _entry: (typeof observers)[number];
-
-      constructor(callback: IntersectionObserverCallback) {
-        this._entry = { callback, targets: [] };
-        observers.push(this._entry);
-      }
-
-      observe(target: Element) {
-        this._entry.targets.push(target);
-      }
-
-      disconnect() {
-        this._entry.targets = [];
-      }
-    },
-  );
-  return {
-    reachEnd: () =>
-      observers.forEach(({ callback, targets }) => {
-        if (targets.length) {
-          callback(
-            targets.map((target) => ({ target, isIntersecting: true })) as any,
-            undefined as any,
-          );
-        }
-      }),
-  };
 };
 
 describe("knx-ga-select-dialog", () => {
@@ -218,62 +182,58 @@ describe("knx-ga-select-dialog", () => {
       const { groupAddresses, project } = manyAddresses(count);
       const { dialog, root } = await createDialog(undefined, groupAddresses, project);
       const rows = () => root.querySelectorAll("ha-list-item-button");
-      return { dialog, rows };
+      /** Lets the task adding the remaining rows run and waits for them to be rendered. */
+      const remainingRows = async () => {
+        await new Promise((resolve) => {
+          setTimeout(resolve);
+        });
+        await dialog.updateComplete;
+      };
+      const search = async (value: string) => {
+        const input = dialog.shadowRoot!.querySelector("ha-input-search") as HTMLElement & {
+          value: string;
+        };
+        input.value = value;
+        input.dispatchEvent(new Event("input"));
+        await dialog.updateComplete;
+      };
+      return { dialog, rows, remainingRows, search };
     };
 
-    it("renders the first rows only and the next ones when their end is reached", async () => {
-      const { reachEnd } = stubIntersectionObserver();
-      const { dialog, rows } = await createLargeDialog(ROWS_PER_PAGE * 2 + 10);
+    it("renders the first rows when it opens and all others right after", async () => {
+      const { rows, remainingRows } = await createLargeDialog(FIRST_ROWS * 5);
 
-      expect(rows()).toHaveLength(ROWS_PER_PAGE);
+      expect(rows()).toHaveLength(FIRST_ROWS);
 
-      reachEnd();
-      await dialog.updateComplete;
-      expect(rows()).toHaveLength(ROWS_PER_PAGE * 2);
-
-      reachEnd();
-      await dialog.updateComplete;
-      expect(rows()).toHaveLength(ROWS_PER_PAGE * 2 + 10);
-      // nothing is left out: nothing is observed anymore
-      expect(dialog.shadowRoot!.querySelector(".more-rows")).toBeNull();
+      await remainingRows();
+      expect(rows()).toHaveLength(FIRST_ROWS * 5);
     });
 
     it("searches the addresses that are not rendered yet", async () => {
-      stubIntersectionObserver();
-      const { dialog, rows } = await createLargeDialog(ROWS_PER_PAGE * 3);
-      const last = `2/0/${ROWS_PER_PAGE * 3 - 1}`;
+      const { rows, search } = await createLargeDialog(FIRST_ROWS * 3);
+      const last = `2/0/${FIRST_ROWS * 3 - 1}`;
 
-      const search = dialog.shadowRoot!.querySelector("ha-input-search") as HTMLElement & {
-        value: string;
-      };
-      search.value = last;
-      search.dispatchEvent(new Event("input"));
-      await dialog.updateComplete;
+      await search(last);
 
       expect([...rows()].map((row) => row.getAttribute("value"))).toEqual([last]);
     });
 
-    it("starts with the first rows again when the search changes", async () => {
-      const { reachEnd } = stubIntersectionObserver();
-      const { dialog, rows } = await createLargeDialog(ROWS_PER_PAGE * 3);
-      reachEnd();
-      await dialog.updateComplete;
-      expect(rows()).toHaveLength(ROWS_PER_PAGE * 2);
+    it("keeps all rows when the search changes", async () => {
+      const { rows, remainingRows, search } = await createLargeDialog(FIRST_ROWS * 3);
+      await remainingRows();
 
-      const search = dialog.shadowRoot!.querySelector("ha-input-search") as HTMLElement & {
-        value: string;
-      };
-      search.value = "address";
-      search.dispatchEvent(new Event("input"));
-      await dialog.updateComplete;
+      await search("address");
 
-      expect(rows()).toHaveLength(ROWS_PER_PAGE);
+      expect(rows()).toHaveLength(FIRST_ROWS * 3);
     });
 
-    it("renders every row where the end of the list can't be observed", async () => {
-      const { rows } = await createLargeDialog(ROWS_PER_PAGE + 5);
+    it("adds no rows after it is removed", async () => {
+      const { dialog, rows, remainingRows } = await createLargeDialog(FIRST_ROWS * 3);
 
-      expect(rows()).toHaveLength(ROWS_PER_PAGE + 5);
+      dialog.remove();
+      await remainingRows();
+
+      expect(rows()).toHaveLength(FIRST_ROWS);
     });
   });
 
